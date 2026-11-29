@@ -9,7 +9,8 @@ export interface AccessUser {
   staffId?: string | null;
 }
 
-const isAdmin = (role: UserRole) => role === UserRole.ADMINISTRATOR || role === UserRole.SUPER_ADMIN;
+const isAdmin = (role: UserRole) =>
+  role === UserRole.ADMINISTRATOR || role === UserRole.SUPER_ADMIN;
 
 /**
  * Staff access to administrator features (R2.7, R2.8, R3).
@@ -35,6 +36,14 @@ export class StaffAccessService {
     return rows.map((r) => r.permission);
   }
 
+  /** A staff member's job title and department, for showing who is signed in. */
+  async staffTitle(staffId: string): Promise<{ designation: string; department: string } | null> {
+    return this.prisma.staff.findUnique({
+      where: { id: staffId },
+      select: { designation: true, department: true },
+    });
+  }
+
   async has(user: AccessUser, permission: StaffPermissionType): Promise<boolean> {
     return (await this.permissionsOf(user)).includes(permission);
   }
@@ -44,7 +53,9 @@ export class StaffAccessService {
     if (isAdmin(user.role)) return;
     const held = await this.permissionsOf(user);
     if (!permissions.some((p) => held.includes(p))) {
-      throw new ForbiddenException(`Access denied. Required permission: ${permissions.join(' or ')}`);
+      throw new ForbiddenException(
+        `Access denied. Required permission: ${permissions.join(' or ')}`
+      );
     }
   }
 
@@ -66,7 +77,7 @@ export class StaffAccessService {
       throw new ForbiddenException(
         role === UserRole.STUDENT || role === UserRole.STAFF
           ? `Access denied. Required permission: ${role === UserRole.STUDENT ? 'MANAGE_STUDENTS' : 'MANAGE_STAFF'}`
-          : 'Only administrators can create administrator accounts',
+          : 'Only administrators can create administrator accounts'
       );
     }
   }
@@ -79,7 +90,10 @@ export class StaffAccessService {
     }
     const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      select: { role: true, staffProfile: { select: { permissions: { select: { permission: true } } } } },
+      select: {
+        role: true,
+        staffProfile: { select: { permissions: { select: { permission: true } } } },
+      },
     });
     // Unknown users fall through to the service's 404
     if (!target) return;
@@ -91,7 +105,7 @@ export class StaffAccessService {
           ? 'Access denied. Required permission: MANAGE_STUDENTS'
           : target.role === UserRole.STAFF
             ? 'Access denied. Required permission: MANAGE_STAFF'
-            : 'Only administrators can manage administrator accounts',
+            : 'Only administrators can manage administrator accounts'
       );
     }
 
@@ -101,22 +115,34 @@ export class StaffAccessService {
       const extra = theirs.filter((p) => !held.includes(p));
       if (extra.length > 0) {
         throw new ForbiddenException(
-          `This staff member has permissions you don't have (${extra.join(', ')}); ask an administrator`,
+          `This staff member has permissions you don't have (${extra.join(', ')}); ask an administrator`
         );
       }
     }
   }
 
   /** Same check, starting from a Student or Staff profile ID. */
-  async assertCanManageProfile(user: AccessUser, kind: 'student' | 'staff', profileId: string): Promise<void> {
+  async assertCanManageProfile(
+    user: AccessUser,
+    kind: 'student' | 'staff',
+    profileId: string
+  ): Promise<void> {
     if (isAdmin(user.role)) return;
     const profile =
       kind === 'student'
-        ? await this.prisma.student.findUnique({ where: { id: profileId }, select: { userId: true } })
-        : await this.prisma.staff.findUnique({ where: { id: profileId }, select: { userId: true } });
+        ? await this.prisma.student.findUnique({
+            where: { id: profileId },
+            select: { userId: true },
+          })
+        : await this.prisma.staff.findUnique({
+            where: { id: profileId },
+            select: { userId: true },
+          });
     if (!profile) {
       // Still require the permission, so unknown IDs don't reveal anything
-      await this.assertAny(user, [kind === 'student' ? StaffPermissionType.MANAGE_STUDENTS : StaffPermissionType.MANAGE_STAFF]);
+      await this.assertAny(user, [
+        kind === 'student' ? StaffPermissionType.MANAGE_STUDENTS : StaffPermissionType.MANAGE_STAFF,
+      ]);
       return;
     }
     await this.assertCanManageUser(user, profile.userId);

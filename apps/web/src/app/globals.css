@@ -89,3 +89,432 @@ body {
     transform: translateY(0) rotate(0);
   }
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * App splash (components/shared/app-splash.tsx): shown when opened as the Android app or the
+ * installed app, once per launch. The mark sits exactly where the native launch screen puts it.
+ * ------------------------------------------------------------------------------------------- */
+#app-splash {
+  display: none;
+}
+html.tb-splash body {
+  overflow: hidden;
+}
+html.tb-splash #app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: block;
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 50%, rgb(31 122 140 / 0.55) 0, rgb(31 122 140 / 0) 42vmin),
+    linear-gradient(180deg, #0f4c5c 0%, #0b3a47 100%);
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+}
+html.tb-splash-out #app-splash {
+  opacity: 0;
+  visibility: hidden;
+}
+.app-splash__frame {
+  position: absolute;
+  inset: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 5px rgb(15 76 92 / 0.6), inset 0 0 0 6px rgb(255 255 255 / 0.05);
+}
+.app-splash__mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 112px;
+  height: auto;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.25));
+}
+.app-splash__brand {
+  position: absolute;
+  top: calc(50% + 74px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  animation: app-splash-rise 0.7s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.app-splash__name {
+  margin: 0;
+  padding-left: 0.34em; /* balances the letter-spacing after the last letter */
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+  line-height: 1.1;
+}
+.app-splash__rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+.app-splash__rule span {
+  width: 44px;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(245 158 11 / 0), rgb(245 158 11 / 0.9));
+}
+.app-splash__rule span:last-child {
+  transform: scaleX(-1);
+}
+.app-splash__rule i {
+  width: 6px;
+  height: 6px;
+  background: #f59e0b;
+  transform: rotate(45deg);
+}
+.app-splash__tagline {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 0.78);
+}
+.app-splash__foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: app-splash-fade 0.6s 0.4s ease both;
+}
+.app-splash__bar {
+  position: relative;
+  width: 120px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.14);
+}
+.app-splash__bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 2px;
+  background: #f59e0b;
+  animation: app-splash-load 1.2s ease-in-out infinite;
+}
+.app-splash__foot p {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.55);
+}
+@keyframes app-splash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes app-splash-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes app-splash-load {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-splash__brand,
+  .app-splash__foot,
+  .app-splash__bar span {
+    animation: none;
+  }
+  html.tb-splash #app-splash {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * TAXBROS wave loaders (components/ui/wave-loader.tsx). Used for every loading state.
+ * ------------------------------------------------------------------------------------------- */
+.tb-wave {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.tb-wave__disc {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, var(--color-brand-soft) 75%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(31 122 140 / 0.25),
+    0 10px 24px -12px rgb(15 76 92 / 0.55);
+}
+/* Water: rises and settles gently while the two wave layers slide past each other */
+.tb-wave__water {
+  position: absolute;
+  inset: 0;
+  animation: tb-wave-level 2.8s ease-in-out infinite;
+}
+.tb-wave__layer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 66%;
+}
+.tb-wave__layer--back {
+  fill: var(--color-brand);
+  opacity: 0.45;
+  animation: tb-wave-slide 3.2s linear infinite reverse;
+}
+.tb-wave__layer--front {
+  bottom: -10%;
+  fill: var(--color-brand-strong);
+  opacity: 0.92;
+  animation: tb-wave-slide 2.1s linear infinite;
+}
+.tb-wave__mark {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 2;
+  height: auto;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 3px rgb(11 59 71 / 0.35));
+  animation: tb-wave-bob 2.8s ease-in-out infinite;
+}
+/* Ripples spreading from the disc, like a drop in water */
+.tb-wave__ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--color-brand);
+  opacity: 0;
+  animation: tb-wave-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.tb-wave__ripple--late {
+  animation-delay: 1.2s;
+}
+.tb-wave__label {
+  animation: tb-wave-label 2.4s ease-in-out infinite;
+}
+@keyframes tb-wave-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes tb-wave-level {
+  0%,
+  100% {
+    transform: translateY(6%);
+  }
+  50% {
+    transform: translateY(-4%);
+  }
+}
+@keyframes tb-wave-bob {
+  0%,
+  100% {
+    transform: translate(-50%, -50%);
+  }
+  50% {
+    transform: translate(-50%, -58%);
+  }
+}
+@keyframes tb-wave-ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes tb-wave-label {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Inline wave: four bars rising and falling one after another (buttons, inline text) */
+.tb-inline-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 1em;
+  vertical-align: middle;
+}
+.tb-inline-wave i {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center;
+  animation: tb-inline-wave 0.9s ease-in-out infinite;
+}
+.tb-inline-wave i:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.tb-inline-wave i:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.tb-inline-wave i:nth-child(4) {
+  animation-delay: 0.36s;
+}
+@keyframes tb-inline-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* Activity bar: a thin wave sweeping under the top of the screen while requests are in flight */
+.tb-activity {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 70;
+  height: 4px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+.tb-activity--on {
+  opacity: 1;
+  transform: none;
+}
+.tb-activity::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(242 140 40 / 0.85) 45%, var(--color-brand) 70%, transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: tb-activity-sweep 1.3s ease-in-out infinite;
+}
+.tb-activity__wave {
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  height: 100%;
+  fill: none;
+  stroke: var(--color-brand);
+  stroke-width: 1.5;
+  opacity: 0.6;
+  animation: tb-wave-slide 1.1s linear infinite;
+}
+@keyframes tb-activity-sweep {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+
+/* Content refreshing in place (keeps its height and scroll position) */
+.tb-refreshing {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-wave__water,
+  .tb-wave__layer,
+  .tb-wave__mark,
+  .tb-wave__ripple,
+  .tb-wave__label,
+  .tb-inline-wave i,
+  .tb-activity::before,
+  .tb-activity__wave {
+    animation: none;
+  }
+  .tb-inline-wave i {
+    opacity: 0.8;
+    transform: scaleY(0.7);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Entrances for menus, dialogs and toasts. The tailwindcss-animate plugin isn't installed, so the
+ * `animate-in` classes in the shadcn components did nothing. These use the standalone `scale` and
+ * `translate` properties so they never fight a component's own `transform` (centring, swiping).
+ * ------------------------------------------------------------------------------------------- */
+@keyframes tb-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -4px;
+  }
+}
+@keyframes tb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tb-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+.tb-pop {
+  transform-origin: top right;
+  animation: tb-pop-in 0.16s ease-out;
+}
+/* Dialogs are centred with Tailwind's translate utilities (the `translate` property), so their
+   entrance animates only opacity and scale and never moves them off-centre */
+[role='dialog'][data-state='open'] {
+  animation: tb-dialog-in 0.18s ease-out;
+}
+@keyframes tb-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+div[data-state='open'].fixed.inset-0 {
+  animation: tb-fade-in 0.18s ease-out;
+}
+li[role='status'][data-state='open'] {
+  animation: tb-toast-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-pop,
+  [role='dialog'][data-state='open'],
+  div[data-state='open'].fixed.inset-0,
+  li[role='status'][data-state='open'] {
+    animation: none;
+  }
+}

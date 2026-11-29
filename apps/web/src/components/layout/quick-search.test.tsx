@@ -9,7 +9,12 @@ describe('filterNav (quick page search)', () => {
 
   it('matches page names and section names, ignoring case', () => {
     expect(filterNav(ADMIN_NAV, 'QUIZ').map((i) => i.label)).toEqual(['Quizzes']);
-    expect(filterNav(ADMIN_NAV, 'attendance').map((i) => i.label)).toEqual(['Class Register', 'Staff Attendance', 'Reports']);
+    expect(filterNav(ADMIN_NAV, 'attendance').map((i) => i.label)).toEqual([
+      'Attendance Tracker',
+      'Class Register',
+      'Staff Attendance',
+      'Reports',
+    ]);
     expect(filterNav(ADMIN_NAV, 'staff att').map((i) => i.label)).toEqual(['Staff Attendance']);
   });
 

@@ -22,5 +22,9 @@
     <p>TAXBROS LMS needs an internet connection. Check your Wi-Fi or mobile data, then try again.</p>
     <button type="button" onclick="location.reload()">Try again</button>
   </main>
+  <script>
+    // Close the launch screen so this message is visible
+    try { window.Capacitor && window.Capacitor.Plugins.SplashScreen.hide(); } catch (e) {}
+  </script>
 </body>
 </html>

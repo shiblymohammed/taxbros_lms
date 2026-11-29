@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CheckCircle2, Clock, Loader2, QrCode } from 'lucide-react';
+import { CheckCircle2, Clock, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/layout/page-header';
 import { getApiErrorMessage } from '@/lib/lab-validation';
@@ -16,6 +16,7 @@ import {
   type StudentToday,
 } from '@/lib/self-attendance';
 import { cn } from '@/lib/utils';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const STATUS_STYLE: Record<string, string> = {
   PRESENT: 'bg-emerald-50 text-emerald-700',
@@ -29,7 +30,7 @@ export default function StudentCheckInPage() {
     <Suspense
       fallback={
         <div className="flex justify-center py-16">
-          <Loader2 className="h-8 w-8 animate-spin text-brand" />
+          <WaveLoader size="md" label="Loading…" />
         </div>
       }
     >
@@ -90,7 +91,7 @@ function CheckIn() {
         setBusy(false);
       }
     },
-    [usesLocation, load],
+    [usesLocation, load]
   );
 
   // Opened from the QR code: check in straight away, then tidy the address bar
@@ -111,15 +112,21 @@ function CheckIn() {
     <PageContainer className="max-w-xl space-y-5">
       <div>
         <h1 className="font-display text-2xl font-extrabold text-slate-900">Class check-in</h1>
-        <p className="text-sm text-slate-500">Scan the QR code on your teacher&apos;s screen, or type the code under it.</p>
+        <p className="text-sm text-slate-500">
+          Scan the QR code on your teacher&apos;s screen, or type the code under it.
+        </p>
       </div>
 
       {done && (
-        <section role="status" className="flex items-start gap-3 rounded-[1.25rem] border border-emerald-200 bg-emerald-50 p-4">
+        <section
+          role="status"
+          className="flex items-start gap-3 rounded-[1.25rem] border border-emerald-200 bg-emerald-50 p-4"
+        >
           <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" aria-hidden="true" />
           <div>
             <p className="font-semibold text-emerald-900">
-              {done.alreadyMarked ? 'Already marked' : 'You are checked in'}: {statusLabel(done.status)}
+              {done.alreadyMarked ? 'Already marked' : 'You are checked in'}:{' '}
+              {statusLabel(done.status)}
             </p>
             <p className="text-sm text-emerald-800">
               {done.className} · {clockTime(done.markedAt, timeZone)}
@@ -129,7 +136,10 @@ function CheckIn() {
       )}
 
       <form onSubmit={onSubmit} className="rounded-[1.25rem] border bg-white p-5 shadow-sm">
-        <label htmlFor="check-in-code" className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <label
+          htmlFor="check-in-code"
+          className="flex items-center gap-2 text-sm font-semibold text-slate-900"
+        >
           <QrCode className="h-4 w-4 text-brand" aria-hidden="true" /> Code on the screen
         </label>
         <div className="mt-3 flex gap-2">
@@ -145,7 +155,7 @@ function CheckIn() {
             aria-invalid={!!error}
           />
           <Button type="submit" className="h-12 px-5" disabled={busy || code.length !== 6}>
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Check in'}
+            {busy ? <InlineWave /> : 'Check in'}
           </Button>
         </div>
         {error && (
@@ -154,7 +164,9 @@ function CheckIn() {
           </p>
         )}
         {today?.requiresPlace && (
-          <p className="mt-3 text-xs text-slate-500">You need to be at the institute (on its Wi-Fi, or with location turned on).</p>
+          <p className="mt-3 text-xs text-slate-500">
+            You need to be at the institute (on its Wi-Fi, or with location turned on).
+          </p>
         )}
       </form>
 
@@ -162,16 +174,20 @@ function CheckIn() {
         <h2 className="text-base font-bold text-slate-900">Today&apos;s classes</h2>
         {!today ? (
           <div className="flex justify-center py-6">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <WaveLoader size="sm" />
           </div>
         ) : today.classes.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No class register is open for you today yet. Your teacher opens it in class.</p>
+          <p className="mt-2 text-sm text-slate-500">
+            No class register is open for you today yet. Your teacher opens it in class.
+          </p>
         ) : (
           <ul className="mt-2 divide-y">
             {today.classes.map((c) => (
               <li key={c.registerId} className="flex items-center justify-between gap-3 py-3">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-slate-900">{c.className}</span>
+                  <span className="block truncate text-sm font-semibold text-slate-900">
+                    {c.className}
+                  </span>
                   <span className="block text-xs text-slate-500">
                     {c.status
                       ? `${c.selfMarked ? 'Checked in' : 'Marked by teacher'} · ${clockTime(c.markedAt, timeZone)}`
@@ -181,12 +197,19 @@ function CheckIn() {
                   </span>
                 </span>
                 {c.status ? (
-                  <span className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', STATUS_STYLE[c.status])}>{statusLabel(c.status)}</span>
+                  <span
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-xs font-semibold',
+                      STATUS_STYLE[c.status]
+                    )}
+                  >
+                    {statusLabel(c.status)}
+                  </span>
                 ) : (
                   <span
                     className={cn(
                       'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold',
-                      c.open ? 'bg-brand-soft text-brand-strong' : 'bg-slate-100 text-slate-500',
+                      c.open ? 'bg-brand-soft text-brand-strong' : 'bg-slate-100 text-slate-500'
                     )}
                   >
                     <Clock className="h-3 w-3" aria-hidden="true" /> {c.open ? 'Open' : 'Waiting'}

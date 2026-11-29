@@ -10,6 +10,7 @@ export type NavIcon =
   | 'quizzes'
   | 'labs'
   | 'register'
+  | 'tracker'
   | 'check-in'
   | 'staff-attendance'
   | 'reports'

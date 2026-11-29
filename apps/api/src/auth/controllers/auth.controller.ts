@@ -11,13 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-  ApiBody,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
 import { AuthService } from '../services/auth.service';
 import { LoginDto } from '../dto/login.dto';
 import { ChangePasswordDto } from '../dto/change-password.dto';
@@ -28,14 +22,14 @@ import { StaffAccessService } from '../staff-access.service';
 
 /**
  * Authentication Controller
- * 
+ *
  * Handles user authentication operations including login, token refresh, and logout.
- * 
+ *
  * Endpoints:
  * - POST /auth/login - User login with email/password
  * - POST /auth/refresh - Token refresh using httpOnly cookie
  * - POST /auth/logout - User logout and token invalidation
- * 
+ *
  * **Validates Requirements:** R2 (RBAC), R36 (Authentication), R37 (Session Management)
  */
 @ApiTags('Authentication')
@@ -43,19 +37,19 @@ import { StaffAccessService } from '../staff-access.service';
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
-    private readonly staffAccess: StaffAccessService,
+    private readonly staffAccess: StaffAccessService
   ) {}
 
   /**
    * Login endpoint
-   * 
+   *
    * Authenticates user with email and password, returns access token and user info.
    * Sets refresh token as httpOnly cookie (7-day expiry).
-   * 
+   *
    * @param loginDto - Email and password credentials
    * @param res - Express response object for setting cookies
    * @returns Access token and user information
-   * 
+   *
    * **Validates Requirements:** R2, R36
    */
   @Public()
@@ -117,13 +111,10 @@ export class AuthController {
       },
     },
   })
-  async login(
-    @Body() loginDto: LoginDto,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { accessToken, refreshToken, user } = await this.authService.login(
       loginDto.email,
-      loginDto.password,
+      loginDto.password
     );
 
     // Set refresh token in httpOnly cookie
@@ -149,14 +140,14 @@ export class AuthController {
 
   /**
    * Refresh token endpoint
-   * 
+   *
    * Validates refresh token from httpOnly cookie and returns new access token.
    * Implements token rotation: invalidates old refresh token and issues new one.
-   * 
+   *
    * @param req - Express request object for reading cookies
    * @param res - Express response object for setting new cookie
    * @returns New access token
-   * 
+   *
    * **Validates Requirements:** R2, R36
    */
   @Public()
@@ -192,10 +183,7 @@ export class AuthController {
       },
     },
   })
-  async refresh(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     // Extract refresh token from httpOnly cookie
     const refreshToken = req.cookies?.refreshToken;
 
@@ -223,14 +211,14 @@ export class AuthController {
 
   /**
    * Logout endpoint
-   * 
+   *
    * Invalidates refresh token and clears httpOnly cookie.
    * Requires authentication (valid access token).
-   * 
+   *
    * @param req - Express request object for reading cookies
    * @param res - Express response object for clearing cookies
    * @returns Success message
-   * 
+   *
    * **Validates Requirements:** R2, R36
    */
   @UseGuards(JwtAuthGuard)
@@ -264,10 +252,7 @@ export class AuthController {
       },
     },
   })
-  async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     // Extract refresh token from cookie
     const refreshToken = req.cookies?.refreshToken;
 
@@ -294,13 +279,19 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Current user', description: 'Identity, role and profile IDs of the signed-in user.' })
+  @ApiOperation({
+    summary: 'Current user',
+    description: 'Identity, role and profile IDs of the signed-in user.',
+  })
   @ApiResponse({ status: 200, description: 'Current user' })
   @ApiResponse({ status: 401, description: 'Not signed in' })
   async me(@Req() req: Request & { user?: any }) {
     const user = req.user;
     // Staff permissions, read fresh so a revoked permission disappears from the app at once (R3.5)
-    const permissions = await this.staffAccess.permissionsOf(user);
+    const [permissions, staffTitle] = await Promise.all([
+      this.staffAccess.permissionsOf(user),
+      user.staffId ? this.staffAccess.staffTitle(user.staffId) : Promise.resolve(null),
+    ]);
     const profile = user.studentProfile ?? user.staffProfile;
     return {
       id: user.userId,
@@ -311,6 +302,9 @@ export class AuthController {
       staffId: user.staffId ?? null,
       firstName: profile?.firstName ?? null,
       lastName: profile?.lastName ?? null,
+      // Staff job title, shown under their name in the app
+      designation: staffTitle?.designation ?? null,
+      department: staffTitle?.department ?? null,
       permissions,
     };
   }
@@ -327,20 +321,27 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Change password',
-    description: 'Verifies the current password, applies the password policy, revokes all refresh tokens and returns a new access token.',
+    description:
+      'Verifies the current password, applies the password policy, revokes all refresh tokens and returns a new access token.',
   })
   @ApiBody({ type: ChangePasswordDto })
-  @ApiResponse({ status: 200, description: 'Password changed; new access token returned and refresh cookie set' })
-  @ApiResponse({ status: 400, description: 'Current password wrong, policy not met, or same as the old password' })
+  @ApiResponse({
+    status: 200,
+    description: 'Password changed; new access token returned and refresh cookie set',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Current password wrong, policy not met, or same as the old password',
+  })
   async changePassword(
     @CurrentUser('userId') userId: string,
     @Body() dto: ChangePasswordDto,
-    @Res({ passthrough: true }) res: Response,
+    @Res({ passthrough: true }) res: Response
   ) {
     const { accessToken, refreshToken } = await this.authService.changePassword(
       userId,
       dto.currentPassword,
-      dto.newPassword,
+      dto.newPassword
     );
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,

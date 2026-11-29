@@ -1,11 +1,4 @@
-import {
-  Controller,
-  Get,
-  Query,
-  UseGuards,
-  Request,
-  Param,
-} from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Request, Param } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -15,6 +8,7 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
+import { ClassAccessService } from '../attendance/class-access.service';
 import { MonthlyStudentAttendanceQueryDto } from './dto/monthly-student-attendance-query.dto';
 import { MonthlyStaffAttendanceQueryDto } from './dto/monthly-staff-attendance-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -28,13 +22,13 @@ import { UnauthorizedException } from '@nestjs/common';
 
 /**
  * Reports Controller
- * 
+ *
  * Manages attendance report generation and history retrieval
- * 
+ *
  * Student Reports:
  * - GET /reports/attendance/student/monthly - Monthly attendance report
  * - GET /reports/attendance/student/:studentId/history - Student attendance history
- * 
+ *
  * Staff Reports:
  * - GET /reports/attendance/staff/monthly - Monthly staff attendance report
  * - GET /reports/attendance/staff/:staffId/history - Staff attendance history
@@ -44,17 +38,20 @@ import { UnauthorizedException } from '@nestjs/common';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) {}
+  constructor(
+    private readonly reportsService: ReportsService,
+    private readonly classAccess: ClassAccessService
+  ) {}
 
   /**
    * Get monthly student attendance report
-   * 
+   *
    * Requires: ADMINISTRATOR role or STAFF with VIEW_REPORTS permission
    * Query params: year, month, optional classId
-   * 
+   *
    * Returns attendance summary for all students or filtered by class
    * Includes: student name, admission ID, class, present/late/absent counts, percentage
-   * 
+   *
    * Percentage calculation: 100 × (present + late) / (present + late + absent)
    * Excludes unmarked entries from denominator
    */
@@ -104,16 +101,20 @@ export class ReportsController {
   })
   async getMonthlyStudentAttendanceReport(
     @Query() query: MonthlyStudentAttendanceQueryDto,
+    @Request() req: any
   ) {
-    return this.reportsService.getMonthlyStudentAttendanceReport(query);
+    // Staff see their own classes only
+    const own = await this.classAccess.teachableClassIds(req.user);
+    if (own && query.classId) await this.classAccess.assertCanTeach(req.user, query.classId);
+    return this.reportsService.getMonthlyStudentAttendanceReport(query, own ?? undefined);
   }
 
   /**
    * Get attendance history for a specific student
-   * 
+   *
    * Requires: ADMINISTRATOR, STAFF, or the student themselves
    * Query params: dateFrom, dateTo, classId, status (optional filters)
-   * 
+   *
    * Returns attendance records ordered by date descending
    * Students can only view their own records
    * Administrators and staff can view any student's records
@@ -125,7 +126,7 @@ export class ReportsController {
     description:
       'Retrieves attendance history for a student with optional filtering by date range, class, and status. ' +
       'Students can only view their own records. ' +
-      'Administrators and staff can view any student\'s records. ' +
+      "Administrators and staff can view any student's records. " +
       'Returns records ordered by date descending.',
   })
   @ApiParam({
@@ -180,7 +181,7 @@ export class ReportsController {
     @Query('dateTo') dateTo?: string,
     @Query('classId') classId?: string,
     @Query('status') status?: AttendanceStatus,
-    @Request() req?: any,
+    @Request() req?: any
   ) {
     // If the user is a student, enforce data isolation
     if (req.user.role === UserRole.STUDENT) {
@@ -191,9 +192,7 @@ export class ReportsController {
 
       // Verify the student is requesting their own records
       if (!student || student.id !== studentId) {
-        throw new UnauthorizedException(
-          'Students can only view their own attendance records',
-        );
+        throw new UnauthorizedException('Students can only view their own attendance records');
       }
     }
 
@@ -207,19 +206,18 @@ export class ReportsController {
 
   /**
    * Get monthly staff attendance report
-   * 
+   *
    * Requires: ADMINISTRATOR role or STAFF with VIEW_REPORTS permission
    * Query params: year, month, optional department, optional category
-   * 
+   *
    * Returns attendance summary for all staff or filtered by department/category
    * Includes: staff name, staff ID, designation, department, present/late/absent counts, percentage
-   * 
+   *
    * Percentage calculation: 100 × (present + late) / (present + late + absent)
    */
   @Get('attendance/staff/monthly')
-  @Roles(UserRole.ADMINISTRATOR, UserRole.STAFF)
-  @UseGuards(PermissionsGuard)
-  @RequirePermission(StaffPermissionType.VIEW_REPORTS)
+  // Staff attendance across the institute is for administrators
+  @Roles(UserRole.ADMINISTRATOR)
   @ApiOperation({
     summary: 'Get monthly staff attendance report',
     description:
@@ -262,18 +260,16 @@ export class ReportsController {
     status: 400,
     description: 'Invalid month or year',
   })
-  async getMonthlyStaffAttendanceReport(
-    @Query() query: MonthlyStaffAttendanceQueryDto,
-  ) {
+  async getMonthlyStaffAttendanceReport(@Query() query: MonthlyStaffAttendanceQueryDto) {
     return this.reportsService.getMonthlyStaffAttendanceReport(query);
   }
 
   /**
    * Get attendance history for a specific staff member
-   * 
+   *
    * Requires: ADMINISTRATOR, or the staff member themselves
    * Query params: dateFrom, dateTo (optional filters)
-   * 
+   *
    * Returns attendance records ordered by date descending
    * Staff members can only view their own records
    * Administrators can view any staff member's records
@@ -285,7 +281,7 @@ export class ReportsController {
     description:
       'Retrieves attendance history for a staff member with optional filtering by date range. ' +
       'Staff members can only view their own records. ' +
-      'Administrators can view any staff member\'s records. ' +
+      "Administrators can view any staff member's records. " +
       'Returns records ordered by date descending.',
   })
   @ApiParam({
@@ -324,7 +320,7 @@ export class ReportsController {
     @Param('staffId') staffId: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
-    @Request() req?: any,
+    @Request() req?: any
   ) {
     // If the user is a staff member, enforce data isolation
     if (req.user.role === UserRole.STAFF) {
@@ -335,9 +331,7 @@ export class ReportsController {
 
       // Verify the staff member is requesting their own records
       if (!staff || staff.id !== staffId) {
-        throw new UnauthorizedException(
-          'Staff members can only view their own attendance records',
-        );
+        throw new UnauthorizedException('Staff members can only view their own attendance records');
       }
     }
 

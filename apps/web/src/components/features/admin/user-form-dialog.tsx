@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +13,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   generateTemporaryPassword,
   usersApi,
@@ -23,6 +29,7 @@ import {
 } from '@/lib/admin-api';
 import type { UserRole } from '@/lib/auth';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 type FormRole = 'STUDENT' | 'STAFF' | 'ADMINISTRATOR';
 
@@ -63,7 +70,9 @@ function emptyForm(role: FormRole = 'STUDENT'): FormState {
 }
 
 function fromUser(user: AdminUser): FormState {
-  const base = emptyForm(user.role === 'STAFF' ? 'STAFF' : user.role === 'STUDENT' ? 'STUDENT' : 'ADMINISTRATOR');
+  const base = emptyForm(
+    user.role === 'STAFF' ? 'STAFF' : user.role === 'STUDENT' ? 'STUDENT' : 'ADMINISTRATOR'
+  );
   const s = user.studentProfile;
   const st = user.staffProfile;
   return {
@@ -116,7 +125,14 @@ interface UserFormDialogProps {
   onSaved: (user: AdminUser, temporaryPassword?: string) => void;
 }
 
-export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['STUDENT', 'STAFF'], onClose, onSaved }: UserFormDialogProps) {
+export function UserFormDialog({
+  open,
+  user,
+  canCreateAdmins,
+  allowedRoles = ['STUDENT', 'STAFF'],
+  onClose,
+  onSaved,
+}: UserFormDialogProps) {
   const isEdit = !!user;
   const [form, setForm] = useState<FormState>(emptyForm());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -132,7 +148,8 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, user]);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -187,7 +204,11 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
     }
   };
 
-  const field = (key: keyof FormState, label: string, props: React.ComponentProps<typeof Input> = {}) => (
+  const field = (
+    key: keyof FormState,
+    label: string,
+    props: React.ComponentProps<typeof Input> = {}
+  ) => (
     <div className="space-y-1.5">
       <Label htmlFor={`user-${key}`}>{label}</Label>
       <Input
@@ -220,7 +241,10 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate className="space-y-4">
           {serverError && (
-            <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
               {serverError}
             </div>
           )}
@@ -228,7 +252,11 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="user-role">Role</Label>
-              <Select value={form.role} onValueChange={(v) => set('role', v as FormRole)} disabled={isEdit || saving}>
+              <Select
+                value={form.role}
+                onValueChange={(v) => set('role', v as FormRole)}
+                disabled={isEdit || saving}
+              >
                 <SelectTrigger id="user-role" aria-label="Role">
                   <SelectValue />
                 </SelectTrigger>
@@ -236,7 +264,9 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
                   {(allowedRoles.includes('STUDENT') || form.role === 'STUDENT') && (
                     <SelectItem value="STUDENT">Student</SelectItem>
                   )}
-                  {(allowedRoles.includes('STAFF') || form.role === 'STAFF') && <SelectItem value="STAFF">Staff</SelectItem>}
+                  {(allowedRoles.includes('STAFF') || form.role === 'STAFF') && (
+                    <SelectItem value="STAFF">Staff</SelectItem>
+                  )}
                   {(canCreateAdmins || form.role === 'ADMINISTRATOR') && (
                     <SelectItem value="ADMINISTRATOR">Administrator</SelectItem>
                   )}
@@ -296,7 +326,11 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
               {field('department', 'Department')}
               <div className="space-y-1.5">
                 <Label htmlFor="user-category">Category</Label>
-                <Select value={form.category} onValueChange={(v) => set('category', v as StaffCategory)} disabled={saving}>
+                <Select
+                  value={form.category}
+                  onValueChange={(v) => set('category', v as StaffCategory)}
+                  disabled={saving}
+                >
                   <SelectTrigger id="user-category" aria-label="Category">
                     <SelectValue />
                   </SelectTrigger>
@@ -315,7 +349,7 @@ export function UserFormDialog({ open, user, canCreateAdmins, allowedRoles = ['S
               Cancel
             </Button>
             <Button type="submit" disabled={saving} className="gap-2">
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              {saving && <InlineWave />}
               {isEdit ? 'Save changes' : 'Create user'}
             </Button>
           </DialogFooter>

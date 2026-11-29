@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  Activity,
   QrCode,
   BarChart3,
   BookOpen,
@@ -34,6 +35,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   quizzes: ListChecks,
   labs: FlaskConical,
   register: CalendarCheck,
+  tracker: Activity,
   'check-in': QrCode,
   'staff-attendance': UserCheck,
   reports: BarChart3,
@@ -70,15 +72,39 @@ interface SidebarProps {
 }
 
 /** Role-based navigation menu (design.md: Layout Components → Sidebar). */
-export function Sidebar({ nav, pathname, roleLabel, collapsed = false, onToggleCollapsed, onNavigate }: SidebarProps) {
+export function Sidebar({
+  nav,
+  pathname,
+  roleLabel,
+  collapsed = false,
+  onToggleCollapsed,
+  onNavigate,
+}: SidebarProps) {
   const active = activeNavItem(nav, pathname);
 
   return (
     <div className="flex h-full flex-col bg-sidebar bg-gradient-to-b from-[#0f4c5c] to-[#0a3440] text-sidebar-foreground">
-      <div className={cn('flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border', collapsed ? 'justify-center px-2' : 'px-5')}>
-        <Link href={nav[0]?.href ?? '/'} onClick={onNavigate} className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border',
+          collapsed ? 'justify-center px-2' : 'px-5'
+        )}
+      >
+        <Link
+          href={nav[0]?.href ?? '/'}
+          onClick={onNavigate}
+          className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/95">
-            <Image src="/logo-mark.webp" alt="" width={28} height={25} priority unoptimized className="h-6 w-auto" />
+            <Image
+              src="/logo-mark.webp"
+              alt=""
+              width={28}
+              height={25}
+              priority
+              unoptimized
+              className="h-6 w-auto"
+            />
           </span>
           {!collapsed && (
             <span className="leading-tight">
@@ -94,9 +120,13 @@ export function Sidebar({ nav, pathname, roleLabel, collapsed = false, onToggleC
         {groupNav(nav).map(({ group, items }) => (
           <div key={group ?? 'main'} className="mb-5 last:mb-0">
             {group && !collapsed && (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{group}</p>
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
+                {group}
+              </p>
             )}
-            {group && collapsed && <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />}
+            {group && collapsed && (
+              <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
+            )}
             <ul className="space-y-0.5">
               {items.map((item) => {
                 const Icon = item.icon ? ICONS[item.icon] : ClipboardList;
@@ -112,10 +142,18 @@ export function Sidebar({ nav, pathname, roleLabel, collapsed = false, onToggleC
                         'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
                         collapsed && 'justify-center px-0',
-                        isActive ? 'bg-white text-brand-strong shadow-sm' : 'hover:bg-white/10 hover:text-white',
+                        isActive
+                          ? 'bg-white text-brand-strong shadow-sm'
+                          : 'hover:bg-white/10 hover:text-white'
                       )}
                     >
-                      <Icon className={cn('h-[18px] w-[18px] shrink-0', isActive ? 'text-brand' : 'text-sidebar-muted group-hover:text-white')} aria-hidden="true" />
+                      <Icon
+                        className={cn(
+                          'h-[18px] w-[18px] shrink-0',
+                          isActive ? 'text-brand' : 'text-sidebar-muted group-hover:text-white'
+                        )}
+                        aria-hidden="true"
+                      />
                       <span className={cn('truncate', collapsed && 'sr-only')}>{item.label}</span>
                     </Link>
                   </li>
@@ -135,10 +173,14 @@ export function Sidebar({ nav, pathname, roleLabel, collapsed = false, onToggleC
             className={cn(
               'flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
-              collapsed && 'justify-center px-0',
+              collapsed && 'justify-center px-0'
             )}
           >
-            {collapsed ? <ChevronsRight className="h-[18px] w-[18px]" /> : <ChevronsLeft className="h-[18px] w-[18px]" />}
+            {collapsed ? (
+              <ChevronsRight className="h-[18px] w-[18px]" />
+            ) : (
+              <ChevronsLeft className="h-[18px] w-[18px]" />
+            )}
             {!collapsed && 'Collapse'}
           </button>
         </div>

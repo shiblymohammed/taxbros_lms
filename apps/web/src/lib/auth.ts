@@ -15,6 +15,35 @@ export interface SessionUser {
   mustChangePassword?: boolean;
   /** Staff permissions from GET /auth/me (administrators hold all of them) */
   permissions?: string[];
+  /** From the student or staff profile (GET /auth/me); administrators have none */
+  firstName?: string | null;
+  lastName?: string | null;
+  /** Staff job title, e.g. "Senior Faculty" */
+  designation?: string | null;
+}
+
+/** "Anita Menon", or a readable form of the email for accounts without a profile (administrators). */
+export function userDisplayName(
+  user: Pick<SessionUser, 'email' | 'firstName' | 'lastName'>
+): string {
+  const full = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+  if (full) return full;
+  const local = (user.email ?? '')
+    .split('@')[0]
+    .replace(/[._-]+/g, ' ')
+    .replace(/\d+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : user.email;
+}
+
+/** Two-letter initials for the avatar: first and last name, else from the email. */
+export function userInitials(user: Pick<SessionUser, 'email' | 'firstName' | 'lastName'>): string {
+  if (user.firstName || user.lastName) {
+    return ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')).toUpperCase() || '?';
+  }
+  const parts = userDisplayName(user).split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? parts[0]?.[1] ?? '')).toUpperCase() || '?';
 }
 
 const TOKEN_KEY = 'accessToken';
@@ -80,14 +109,19 @@ const ROLE_AREAS: Record<UserRole, string[]> = {
 
 export function canAccessPath(role: UserRole | undefined, path: string): boolean {
   if (!role) return false;
-  return (ROLE_AREAS[role] ?? []).some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  return (ROLE_AREAS[role] ?? []).some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`)
+  );
 }
 
 /**
  * Only follow `next` if it is a same-origin, in-app path the role may open.
  * Prevents open redirects such as `?next=//evil.example`.
  */
-export function safeRedirectPath(next: string | null | undefined, role: UserRole | undefined): string {
+export function safeRedirectPath(
+  next: string | null | undefined,
+  role: UserRole | undefined
+): string {
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
     const pathOnly = next.split(/[?#]/)[0];
     if (canAccessPath(role, pathOnly)) return next;
@@ -96,7 +130,9 @@ export function safeRedirectPath(next: string | null | undefined, role: UserRole
 }
 
 /** Read the role/sub from a JWT without verifying it (display/routing only; the API verifies). */
-export function decodeToken(token: string): { sub?: string; email?: string; role?: UserRole; exp?: number } | null {
+export function decodeToken(
+  token: string
+): { sub?: string; email?: string; role?: UserRole; exp?: number } | null {
   try {
     const payload = token.split('.')[1];
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
@@ -129,13 +165,15 @@ export function refreshAccessToken(): Promise<string | null> {
         const user: SessionUser | undefined =
           claims?.sub && claims.role
             ? {
+                // Keep what we already know (name, title, permissions) across token refreshes
+                ...(existing?.id === claims.sub ? existing : {}),
                 id: claims.sub,
                 email: claims.email ?? existing?.email ?? '',
                 role: claims.role,
                 mustChangePassword: existing?.mustChangePassword,
                 permissions: existing?.permissions,
               }
-            : existing ?? undefined;
+            : (existing ?? undefined);
         setSession(data.accessToken, user);
         return data.accessToken;
       } catch {
@@ -168,6 +206,9 @@ export async function logout(): Promise<void> {
 }
 
 export function loginRedirectUrl(currentPath?: string): string {
-  const path = currentPath ?? (isBrowser() ? window.location.pathname + window.location.search : '');
-  return path && path !== '/' && !path.startsWith('/login') ? `/login?next=${encodeURIComponent(path)}` : '/login';
+  const path =
+    currentPath ?? (isBrowser() ? window.location.pathname + window.location.search : '');
+  return path && path !== '/' && !path.startsWith('/login')
+    ? `/login?next=${encodeURIComponent(path)}`
+    : '/login';
 }

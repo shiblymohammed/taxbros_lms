@@ -11,24 +11,34 @@ import {
   Clock,
   FlaskConical,
   Hourglass,
-  Loader2,
   Play,
   Sparkles,
   Target,
   Trophy,
 } from 'lucide-react';
-import { CourseProgressCard, ProgressBar } from '@/components/features/courses/course-progress-card';
+import {
+  CourseProgressCard,
+  ProgressBar,
+} from '@/components/features/courses/course-progress-card';
 import {
   ComingSoonPill,
-  InitialsAvatar,
   LabShortcuts,
   QuietNote,
   SectionHeading,
 } from '@/components/features/student/student-ui';
 import { PageContainer } from '@/components/layout/page-header';
 import { continueCourse, greeting, type StudentCourse } from '@/hooks/use-student-progress';
-import { groupByModule, hasNoLessons, nextStep, testAverage, useStudentOverview, type NextStep } from '@/hooks/use-student-overview';
+import {
+  groupByModule,
+  hasNoLessons,
+  nextStep,
+  testAverage,
+  useStudentOverview,
+  type NextStep,
+} from '@/hooks/use-student-overview';
 import { cn } from '@/lib/utils';
+import { MobileMenuButton } from '@/components/layout/mobile-menu';
+import { WaveLoader } from '@/components/ui/wave-loader';
 
 const heroClass =
   'relative overflow-hidden rounded-[1.6rem] bg-gradient-to-br from-brand-strong via-[#135d6e] to-brand p-5 text-white shadow-lg sm:p-7';
@@ -36,21 +46,31 @@ const heroClass =
 function HeroDecor() {
   return (
     <>
-      <span className="pointer-events-none absolute -right-12 -top-16 h-52 w-52 rounded-full bg-white/10" aria-hidden="true" />
-      <span className="pointer-events-none absolute -bottom-24 right-20 h-44 w-44 rounded-full bg-white/5" aria-hidden="true" />
-      <Calculator className="pointer-events-none absolute -right-3 bottom-3 h-28 w-28 rotate-[-12deg] text-white/[0.07] sm:h-36 sm:w-36" aria-hidden="true" />
+      <span
+        className="pointer-events-none absolute -right-12 -top-16 h-52 w-52 rounded-full bg-white/10"
+        aria-hidden="true"
+      />
+      <span
+        className="pointer-events-none absolute -bottom-24 right-20 h-44 w-44 rounded-full bg-white/5"
+        aria-hidden="true"
+      />
+      <Calculator
+        className="pointer-events-none absolute -right-3 bottom-3 h-28 w-28 rotate-[-12deg] text-white/[0.07] sm:h-36 sm:w-36"
+        aria-hidden="true"
+      />
     </>
   );
 }
 
 /** Student Home (TAXBROS mobile design: greeting, Continue Learning, shortcuts, This Week's Focus). */
 export default function StudentDashboardPage() {
-  const { progress, lessonsByCourse, quizzesByCourse, quizzes, loading, error } = useStudentOverview();
+  const { progress, lessonsByCourse, quizzesByCourse, quizzes, loading, error } =
+    useStudentOverview();
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center" role="status">
-        <Loader2 className="h-8 w-8 animate-spin text-brand" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <WaveLoader size="md" label="Loading…" />
         <span className="sr-only">Loading your dashboard…</span>
       </div>
     );
@@ -59,7 +79,10 @@ export default function StudentDashboardPage() {
   if (error) {
     return (
       <PageContainer>
-        <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </p>
       </PageContainer>
@@ -72,28 +95,40 @@ export default function StudentDashboardPage() {
   const active = courses.filter((c) => c.enrollmentStatus === 'ACTIVE');
   const withLessons = active.filter((c) => !hasNoLessons(c));
   const waiting = active.filter(hasNoLessons);
-  const completedCount = courses.filter((c) => c.enrollmentStatus === 'COMPLETED' || c.progressPercentage >= 100).length;
+  const completedCount = courses.filter(
+    (c) => c.enrollmentStatus === 'COMPLETED' || c.progressPercentage >= 100
+  ).length;
   const pendingQuizzes = quizzes.filter((q) => !q.passed);
   const average = testAverage(quizzes);
   const nothingPublished = courses.every(hasNoLessons);
   const current = continueCourse(withLessons);
   // Next step in learning order: a lesson to watch, or a quiz to pass before the next lesson opens
-  const stepIn = (courseId: string) => nextStep(courseId, lessonsByCourse.get(courseId), quizzesByCourse.get(courseId));
+  const stepIn = (courseId: string) =>
+    nextStep(courseId, lessonsByCourse.get(courseId), quizzesByCourse.get(courseId));
   const currentNext = current ? stepIn(current.courseId) : undefined;
   // "Direct Tax – Module 3" over the module name, as in the mobile design
   const currentModule =
-    current && currentNext ? groupByModule(lessonsByCourse.get(current.courseId) ?? []).find((g) => g.title === currentNext.moduleTitle) : undefined;
+    current && currentNext
+      ? groupByModule(lessonsByCourse.get(current.courseId) ?? []).find(
+          (g) => g.title === currentNext.moduleTitle
+        )
+      : undefined;
 
   // This week's focus: the next lesson in each course, then quizzes (passed ones ticked)
   const steps = withLessons
     .map((c) => ({ course: c, next: stepIn(c.courseId) }))
     .filter((f): f is { course: StudentCourse; next: NextStep } => !!f.next)
     .slice(0, 3);
-  const stepQuizIds = new Set(steps.flatMap((f) => (f.next.kind === 'quiz' ? [f.next.quiz.quizId] : [])));
+  const stepQuizIds = new Set(
+    steps.flatMap((f) => (f.next.kind === 'quiz' ? [f.next.quiz.quizId] : []))
+  );
   const focus = [
     ...steps.map(({ course, next }) => ({
       key: `step-${course.courseId}`,
-      label: next.kind === 'quiz' ? `Pass “${next.title}” to unlock the next lesson` : `Complete “${next.title}”`,
+      label:
+        next.kind === 'quiz'
+          ? `Pass “${next.title}” to unlock the next lesson`
+          : `Complete “${next.title}”`,
       hint: course.courseTitle,
       href: next.href,
       done: false,
@@ -103,12 +138,12 @@ export default function StudentDashboardPage() {
       .filter((q) => !stepQuizIds.has(q.id))
       .slice(0, 3)
       .map((q) => ({
-      key: `quiz-${q.id}`,
-      label: q.passed ? `Passed “${q.title}”` : `Attempt “${q.title}”`,
-      hint: q.courseTitle,
-      href: `/student/quizzes/${q.id}`,
-      done: q.passed,
-    })),
+        key: `quiz-${q.id}`,
+        label: q.passed ? `Passed “${q.title}”` : `Attempt “${q.title}”`,
+        hint: q.courseTitle,
+        href: `/student/quizzes/${q.id}`,
+        done: q.passed,
+      })),
   ];
 
   const header = (
@@ -119,9 +154,7 @@ export default function StudentDashboardPage() {
           {firstName} <span aria-hidden="true">👋</span>
         </h1>
       </div>
-      <Link href="/student/profile" aria-label="Your profile" className="rounded-full md:hidden">
-        <InitialsAvatar name={name} />
-      </Link>
+      <MobileMenuButton framed className="md:hidden" />
     </div>
   );
 
@@ -137,16 +170,24 @@ export default function StudentDashboardPage() {
               <span className="relative inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Welcome to TAXBROS
               </span>
-              <h2 className="relative mt-3 font-display text-xl font-extrabold leading-tight sm:text-2xl">Your courses will appear here</h2>
+              <h2 className="relative mt-3 font-display text-xl font-extrabold leading-tight sm:text-2xl">
+                Your courses will appear here
+              </h2>
               <p className="relative mt-1.5 max-w-lg text-sm text-white/80 sm:text-base">
-                The institute enrols you in courses after admission. Until then, the practice labs are open: try filing a GST
-                return with sample data.
+                The institute enrols you in courses after admission. Until then, the practice labs
+                are open: try filing a GST return with sample data.
               </p>
               <div className="relative mt-5 flex flex-wrap gap-2.5">
-                <Link href="/student/labs" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft">
+                <Link
+                  href="/student/labs"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft"
+                >
                   <FlaskConical className="h-4 w-4" aria-hidden="true" /> Open practice labs
                 </Link>
-                <Link href="/student/profile" className="inline-flex h-11 items-center rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
+                <Link
+                  href="/student/profile"
+                  className="inline-flex h-11 items-center rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25"
+                >
                   View my profile
                 </Link>
               </div>
@@ -163,8 +204,12 @@ export default function StudentDashboardPage() {
                     <Check className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span>
-                    <span className="block text-sm font-semibold text-slate-900">Your account is ready</span>
-                    <span className="block text-xs text-slate-500 sm:text-sm">You can sign in on any phone or computer.</span>
+                    <span className="block text-sm font-semibold text-slate-900">
+                      Your account is ready
+                    </span>
+                    <span className="block text-xs text-slate-500 sm:text-sm">
+                      You can sign in on any phone or computer.
+                    </span>
                   </span>
                 </li>
                 <li className="flex items-start gap-3.5 py-3.5">
@@ -172,25 +217,39 @@ export default function StudentDashboardPage() {
                     2
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-slate-900">Get enrolled in a course</span>
-                    <span className="block text-xs text-slate-500 sm:text-sm">Your institute administrator adds you to your batch&apos;s courses.</span>
+                    <span className="block text-sm font-semibold text-slate-900">
+                      Get enrolled in a course
+                    </span>
+                    <span className="block text-xs text-slate-500 sm:text-sm">
+                      Your institute administrator adds you to your batch&apos;s courses.
+                    </span>
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
                     <Hourglass className="h-3.5 w-3.5" aria-hidden="true" /> Waiting
                   </span>
                 </li>
                 <li className="flex items-start gap-3.5 py-3.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-400">3</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-400">
+                    3
+                  </span>
                   <span>
-                    <span className="block text-sm font-semibold text-slate-500">Watch your first lesson</span>
-                    <span className="block text-xs text-slate-500 sm:text-sm">Lessons, tests and your progress show up here.</span>
+                    <span className="block text-sm font-semibold text-slate-500">
+                      Watch your first lesson
+                    </span>
+                    <span className="block text-xs text-slate-500 sm:text-sm">
+                      Lessons, tests and your progress show up here.
+                    </span>
                   </span>
                 </li>
               </ol>
             </section>
 
             <section>
-              <SectionHeading title="Practise while you wait" href="/student/labs" linkLabel="All labs" />
+              <SectionHeading
+                title="Practise while you wait"
+                href="/student/labs"
+                linkLabel="All labs"
+              />
               <LabShortcuts />
             </section>
           </div>
@@ -216,8 +275,20 @@ export default function StudentDashboardPage() {
 
   /* ---------- Enrolled ---------- */
   const tiles = [
-    { href: '/student/courses', icon: BookOpen, title: 'My Courses', text: `${courses.length} Enrolled`, tone: 'bg-brand-soft text-brand-strong' },
-    { href: '/student/labs', icon: FlaskConical, title: 'Practice Labs', text: 'GST · ITR · MCA', tone: 'bg-orange-50 text-flame' },
+    {
+      href: '/student/courses',
+      icon: BookOpen,
+      title: 'My Courses',
+      text: `${courses.length} Enrolled`,
+      tone: 'bg-brand-soft text-brand-strong',
+    },
+    {
+      href: '/student/labs',
+      icon: FlaskConical,
+      title: 'Practice Labs',
+      text: 'GST · ITR · MCA',
+      tone: 'bg-orange-50 text-flame',
+    },
     {
       href: '/student/quizzes',
       icon: ClipboardCheck,
@@ -247,7 +318,9 @@ export default function StudentDashboardPage() {
           {currentModule && ` – Module ${currentModule.number}`}
         </h2>
         <p className="relative mt-1 line-clamp-1 text-sm text-white/80">
-          {currentModule ? currentModule.title : `${current.completedLessons} of ${current.totalLessons} lessons done`}
+          {currentModule
+            ? currentModule.title
+            : `${current.completedLessons} of ${current.totalLessons} lessons done`}
         </p>
         {currentNext && (
           <p className="relative mt-0.5 line-clamp-1 text-xs text-white/60">
@@ -257,7 +330,9 @@ export default function StudentDashboardPage() {
         <div className="relative mt-5 flex items-end gap-4">
           <div className="min-w-0 flex-1">
             <ProgressBar value={current.progressPercentage} tone="light" className="h-2" />
-            <p className="mt-2 text-sm font-semibold text-white/90">{current.progressPercentage}% Completed</p>
+            <p className="mt-2 text-sm font-semibold text-white/90">
+              {current.progressPercentage}% Completed
+            </p>
           </div>
           <Link
             href={currentNext ? currentNext.href : `/student/courses/${current.courseId}`}
@@ -275,15 +350,24 @@ export default function StudentDashboardPage() {
       <section className={heroClass}>
         <HeroDecor />
         <ComingSoonPill className="relative" />
-        <h2 className="relative mt-3 line-clamp-2 font-display text-xl font-extrabold leading-tight sm:text-2xl">{course.courseTitle}</h2>
+        <h2 className="relative mt-3 line-clamp-2 font-display text-xl font-extrabold leading-tight sm:text-2xl">
+          {course.courseTitle}
+        </h2>
         <p className="relative mt-1.5 max-w-lg text-sm text-white/80 sm:text-base">
-          You are enrolled. Your instructor is still preparing the lessons, and they will appear here as soon as they are published.
+          You are enrolled. Your instructor is still preparing the lessons, and they will appear
+          here as soon as they are published.
         </p>
         <div className="relative mt-5 flex flex-wrap gap-2.5">
-          <Link href={`/student/courses/${course.courseId}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft">
+          <Link
+            href={`/student/courses/${course.courseId}`}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft"
+          >
             View course <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
-          <Link href="/student/labs" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25">
+          <Link
+            href="/student/labs"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold hover:bg-white/25"
+          >
             <FlaskConical className="h-4 w-4" aria-hidden="true" /> Practise in a lab
           </Link>
         </div>
@@ -296,10 +380,17 @@ export default function StudentDashboardPage() {
         <span className="relative inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
           <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> All caught up
         </span>
-        <h2 className="relative mt-3 font-display text-xl font-extrabold leading-tight sm:text-2xl">You have finished every lesson</h2>
-        <p className="relative mt-1.5 max-w-lg text-sm text-white/80 sm:text-base">Review a course, retake a test, or keep your skills sharp in the practice labs.</p>
+        <h2 className="relative mt-3 font-display text-xl font-extrabold leading-tight sm:text-2xl">
+          You have finished every lesson
+        </h2>
+        <p className="relative mt-1.5 max-w-lg text-sm text-white/80 sm:text-base">
+          Review a course, retake a test, or keep your skills sharp in the practice labs.
+        </p>
         <div className="relative mt-5 flex flex-wrap gap-2.5">
-          <Link href="/student/courses" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft">
+          <Link
+            href="/student/courses"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-strong shadow-sm hover:bg-brand-soft"
+          >
             Review courses <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -315,7 +406,10 @@ export default function StudentDashboardPage() {
         <div className="min-w-0 space-y-6">
           {hero}
 
-          <section aria-label="Shortcuts" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <section
+            aria-label="Shortcuts"
+            className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
+          >
             {tiles.map(({ href, icon: Icon, title, text, tone }) => (
               <Link
                 key={title}
@@ -338,14 +432,22 @@ export default function StudentDashboardPage() {
             <SectionHeading title="My Courses" href="/student/courses" />
             <div className="grid gap-4 sm:grid-cols-2">
               {courses.slice(0, 4).map((course) => (
-                <CourseProgressCard key={course.enrollmentId} course={course} href={`/student/courses/${course.courseId}`} />
+                <CourseProgressCard
+                  key={course.enrollmentId}
+                  course={course}
+                  href={`/student/courses/${course.courseId}`}
+                />
               ))}
             </div>
           </section>
 
           {!current && waiting.length > 0 && (
             <section>
-              <SectionHeading title="Practise while you wait" href="/student/labs" linkLabel="All labs" />
+              <SectionHeading
+                title="Practise while you wait"
+                href="/student/labs"
+                linkLabel="All labs"
+              />
               <LabShortcuts />
             </section>
           )}
@@ -354,7 +456,10 @@ export default function StudentDashboardPage() {
         <aside className="hidden min-w-0 space-y-6 lg:block">
           <FocusCard focus={focus} nothingPublished={nothingPublished} />
           <section className="rounded-[1.25rem] border bg-white p-5 shadow-sm">
-            <SectionHeading title="Tests & Exams" href={quizzes.length > 0 ? '/student/quizzes' : undefined} />
+            <SectionHeading
+              title="Tests & Exams"
+              href={quizzes.length > 0 ? '/student/quizzes' : undefined}
+            />
             {quizzes.length === 0 ? (
               <QuietNote icon={ClipboardCheck} title="No tests yet">
                 Tests appear when your instructor publishes them.
@@ -367,14 +472,31 @@ export default function StudentDashboardPage() {
                       href={`/student/quizzes/${quiz.id}`}
                       className="flex items-center gap-3 rounded-xl border p-3 transition-colors hover:border-brand/40 hover:bg-brand-soft/30"
                     >
-                      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', quiz.passed ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500')}>
-                        {quiz.passed ? <Trophy className="h-4 w-4" /> : <ClipboardCheck className="h-4 w-4" />}
+                      <span
+                        className={cn(
+                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+                          quiz.passed
+                            ? 'bg-emerald-50 text-emerald-600'
+                            : 'bg-rose-50 text-rose-500'
+                        )}
+                      >
+                        {quiz.passed ? (
+                          <Trophy className="h-4 w-4" />
+                        ) : (
+                          <ClipboardCheck className="h-4 w-4" />
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-900">{quiz.title}</span>
-                        <span className="block truncate text-xs text-slate-500">{quiz.courseTitle}</span>
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {quiz.title}
+                        </span>
+                        <span className="block truncate text-xs text-slate-500">
+                          {quiz.courseTitle}
+                        </span>
                       </span>
-                      <span className="text-xs font-semibold text-brand-strong">{quiz.passed ? 'Passed' : quiz.attemptCount > 0 ? 'Retake' : 'Start'}</span>
+                      <span className="text-xs font-semibold text-brand-strong">
+                        {quiz.passed ? 'Passed' : quiz.attemptCount > 0 ? 'Retake' : 'Start'}
+                      </span>
                     </Link>
                   </li>
                 ))}
@@ -396,10 +518,22 @@ interface FocusItem {
 }
 
 /** "This Week's Focus" checklist; honest wording when there is nothing to do yet. */
-function FocusCard({ focus, nothingPublished, className }: { focus: FocusItem[]; nothingPublished: boolean; className?: string }) {
+function FocusCard({
+  focus,
+  nothingPublished,
+  className,
+}: {
+  focus: FocusItem[];
+  nothingPublished: boolean;
+  className?: string;
+}) {
   return (
     <section className={cn('rounded-[1.25rem] border bg-white p-5 shadow-sm', className)}>
-      <SectionHeading title="This Week's Focus" icon={Target} href={focus.length > 0 ? '/student/courses' : undefined} />
+      <SectionHeading
+        title="This Week's Focus"
+        icon={Target}
+        href={focus.length > 0 ? '/student/courses' : undefined}
+      />
       {focus.length === 0 ? (
         nothingPublished ? (
           <QuietNote icon={Clock} title="Nothing to watch yet">
@@ -414,21 +548,31 @@ function FocusCard({ focus, nothingPublished, className }: { focus: FocusItem[];
         <ul className="space-y-0.5">
           {focus.map((f) => (
             <li key={f.key}>
-              <Link href={f.href} className="group flex items-start gap-3 rounded-lg py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              <Link
+                href={f.href}
+                className="group flex items-start gap-3 rounded-lg py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
                 <span
                   className={cn(
                     'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2',
-                    f.done ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white',
+                    f.done ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white'
                   )}
                   aria-label={f.done ? 'Done' : 'To do'}
                 >
                   {f.done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn('block text-sm font-medium text-slate-800 group-hover:text-brand-strong', f.done && 'text-slate-400 line-through')}>
+                  <span
+                    className={cn(
+                      'block text-sm font-medium text-slate-800 group-hover:text-brand-strong',
+                      f.done && 'text-slate-400 line-through'
+                    )}
+                  >
                     {f.label}
                   </span>
-                  {f.hint && <span className="block truncate text-xs text-slate-500">{f.hint}</span>}
+                  {f.hint && (
+                    <span className="block truncate text-xs text-slate-500">{f.hint}</span>
+                  )}
                 </span>
               </Link>
             </li>

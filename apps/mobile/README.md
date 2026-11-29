@@ -4,17 +4,30 @@ A Capacitor 8 wrapper around the hosted web app (R33). The app opens `CAP_SERVER
 PWA and Android app share one backend, one login and the same records. If the server can't be reached,
 the app shows a bundled "You're offline" page with a Try again button.
 
-| Setting | Value | Where |
-|---|---|---|
-| App name | TAXBROS LMS | `capacitor.config.ts`, `android/app/src/main/res/values/strings.xml` |
-| Package ID | `in.taxbros.lms` (placeholder: confirm with the institute before the first release) | `CAP_APP_ID` / `capacitor.config.ts`, `android/app/build.gradle` |
-| Server URL | `https://taxbros.acharyaprofessionalaccountants.in` (placeholder) | `CAP_SERVER_URL` |
-| Min / target Android | 7.0 (API 24) / API 36 | `android/variables.gradle` (Capacitor 8 defaults) |
-| Icon, splash | Generated from `assets/icon-only.png` (TAXBROS logo) | `pnpm assets` |
+| Setting              | Value                                                                               | Where                                                                |
+| -------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| App name             | TAXBROS LMS                                                                         | `capacitor.config.ts`, `android/app/src/main/res/values/strings.xml` |
+| Package ID           | `in.taxbros.lms` (placeholder: confirm with the institute before the first release) | `CAP_APP_ID` / `capacitor.config.ts`, `android/app/build.gradle`     |
+| Server URL           | `https://taxbros.acharyaprofessionalaccountants.in` (placeholder)                   | `CAP_SERVER_URL`                                                     |
+| Min / target Android | 7.0 (API 24) / API 36                                                               | `android/variables.gradle` (Capacitor 8 defaults)                    |
+| Icon                 | Generated from `assets/icon-only.png` (TAXBROS logo)                                | `pnpm assets`                                                        |
+| Splash               | TAXBROS mark on brand teal (`#0f4c5c`), drawn from `apps/web/public/logo.webp`      | `pnpm splash`                                                        |
 
 The package ID can't be changed after the app is installed on devices, so settle it first. To change it,
 edit `appId`, then `namespace`/`applicationId` in `android/app/build.gradle`, the strings in `strings.xml`,
 and move `android/app/src/main/java/in/taxbros/lms/MainActivity.java` to the matching folder.
+
+## Splash screen
+
+Launching the app shows the splash in two parts that look like one:
+
+1. **Native launch screen** (instant): the TAXBROS mark on brand teal. Android 12+ uses `splash_icon.png` on
+   `@color/splash_background`; older Android uses the full `splash.png`. Redraw both with `pnpm --filter mobile splash`
+   after changing the logo or colours (see `scripts/generate-splash.cjs`).
+2. **Branded splash** (from the web app, `apps/web/src/components/shared/app-splash.tsx`): the same mark in the same
+   place, then the name, tagline and a loading bar; it closes the native screen and fades into the app. It shows once
+   per launch, only in the app (the app adds `TaxbrosApp` to its user agent) or the installed PWA. Preview it in a
+   browser with `?splash=1`.
 
 ## One-time setup
 

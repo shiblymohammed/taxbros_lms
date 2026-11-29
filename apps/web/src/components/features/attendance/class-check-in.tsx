@@ -2,14 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Loader2, QrCode, Users } from 'lucide-react';
+import { QrCode, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import type { AttendanceRegister } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { checkInLink, selfAttendanceApi, type ClassCheckInState } from '@/lib/self-attendance';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const POLL_MS = 3000;
 
@@ -75,7 +82,8 @@ export function ClassCheckIn({
   });
   useEffect(() => {
     if (markedCount === undefined) return;
-    if (lastMarked.current !== undefined && markedCount !== lastMarked.current) onChangedRef.current();
+    if (lastMarked.current !== undefined && markedCount !== lastMarked.current)
+      onChangedRef.current();
     lastMarked.current = markedCount;
   }, [markedCount]);
 
@@ -83,7 +91,10 @@ export function ClassCheckIn({
   useEffect(() => {
     if (!state?.open || !state.code || codeRef.current === state.code) return;
     codeRef.current = state.code;
-    QRCode.toDataURL(checkInLink(window.location.origin, state.registerId, state.code), { width: 360, margin: 1 })
+    QRCode.toDataURL(checkInLink(window.location.origin, state.registerId, state.code), {
+      width: 360,
+      margin: 1,
+    })
       .then(setQr)
       .catch(() => setQr(null));
   }, [state]);
@@ -106,7 +117,11 @@ export function ClassCheckIn({
       setState(await selfAttendanceApi.startClass(register.id));
       setShowing(true);
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not start check-in', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not start check-in',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusy(false);
     }
@@ -118,11 +133,21 @@ export function ClassCheckIn({
       const updated = await selfAttendanceApi.closeClass(register.id);
       setConfirmClose(false);
       setShowing(false);
-      setState((s) => (s ? { ...s, open: false, code: null, closedAt: new Date().toISOString() } : s));
+      setState((s) =>
+        s ? { ...s, open: false, code: null, closedAt: new Date().toISOString() } : s
+      );
       onRegisterChanged(updated);
-      toast({ title: 'Check-in closed', description: 'Students who did not check in are marked Absent. You can still correct any mark.' });
+      toast({
+        title: 'Check-in closed',
+        description:
+          'Students who did not check in are marked Absent. You can still correct any mark.',
+      });
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not close check-in', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not close check-in',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusy(false);
     }
@@ -157,7 +182,7 @@ export function ClassCheckIn({
             </>
           ) : (
             <Button onClick={start} disabled={busy} className="gap-2">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}
+              {busy ? <InlineWave /> : <QrCode className="h-4 w-4" />}
               {state?.closedAt ? 'Reopen check-in' : 'Start self check-in'}
             </Button>
           )}
@@ -169,25 +194,39 @@ export function ClassCheckIn({
           <DialogHeader>
             <DialogTitle>Check in to {register.className}</DialogTitle>
             <DialogDescription>
-              Scan with your phone camera, or open TAXBROS → Attendance and type the code. The code changes every 30 seconds.
+              Scan with your phone camera, or open TAXBROS → Attendance and type the code. The code
+              changes every 30 seconds.
             </DialogDescription>
           </DialogHeader>
           {running && state?.code ? (
             <div className="flex flex-col items-center gap-3">
               {qr ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qr} alt={`QR code for checking in to ${register.className}`} className="h-72 w-72 rounded-lg border" />
+                <img
+                  src={qr}
+                  alt={`QR code for checking in to ${register.className}`}
+                  className="h-72 w-72 rounded-lg border"
+                />
               ) : (
                 <div className="flex h-72 w-72 items-center justify-center rounded-lg border">
-                  <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+                  <WaveLoader size="sm" />
                 </div>
               )}
-              <p className="font-mono text-4xl font-bold tracking-[0.3em] text-gray-900" aria-label={`Code ${state.code.split('').join(' ')}`}>
+              <p
+                className="font-mono text-4xl font-bold tracking-[0.3em] text-gray-900"
+                aria-label={`Code ${state.code.split('').join(' ')}`}
+              >
                 {state.code}
               </p>
-              <p className="text-xs text-gray-500">{secondsLeft !== null ? `New code in ${secondsLeft}s` : ''}</p>
-              <p className="flex items-center gap-1.5 text-sm font-medium text-gray-700" aria-live="polite">
-                <Users className="h-4 w-4" aria-hidden="true" /> {state.checkedIn} of {state.total} checked in
+              <p className="text-xs text-gray-500">
+                {secondsLeft !== null ? `New code in ${secondsLeft}s` : ''}
+              </p>
+              <p
+                className="flex items-center gap-1.5 text-sm font-medium text-gray-700"
+                aria-live="polite"
+              >
+                <Users className="h-4 w-4" aria-hidden="true" /> {state.checkedIn} of {state.total}{' '}
+                checked in
               </p>
               <p className="text-center text-xs text-gray-500">
                 After {state.lateAfterMinutes} minutes students are marked Late.
@@ -196,14 +235,19 @@ export function ClassCheckIn({
                 <Button variant="outline" className="flex-1" onClick={hide}>
                   Hide code
                 </Button>
-                <Button variant="destructive" className="flex-1" onClick={() => setConfirmClose(true)} disabled={busy}>
+                <Button
+                  variant="destructive"
+                  className="flex-1"
+                  onClick={() => setConfirmClose(true)}
+                  disabled={busy}
+                >
                   Close check-in
                 </Button>
               </div>
             </div>
           ) : (
             <div className="flex justify-center py-10">
-              <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+              <WaveLoader size="sm" />
             </div>
           )}
         </DialogContent>

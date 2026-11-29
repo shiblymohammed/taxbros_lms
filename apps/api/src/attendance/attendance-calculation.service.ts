@@ -22,7 +22,7 @@ export interface MonthlyAttendanceStats {
 
 /**
  * Attendance Calculation Service
- * 
+ *
  * Provides monthly attendance calculation utilities for students and staff.
  * Implements the formula: 100 × (present + late) / (present + late + absent)
  * Excludes unmarked entries from calculation.
@@ -33,7 +33,7 @@ export class AttendanceCalculationService {
 
   /**
    * Calculate monthly attendance for all students
-   * 
+   *
    * @param year - Year (YYYY)
    * @param month - Month (1-12)
    * @param classId - Optional class filter
@@ -43,6 +43,8 @@ export class AttendanceCalculationService {
     year: number,
     month: number,
     classId?: string,
+    /** Limit to these classes (a staff member's own classes) */
+    classIds?: string[]
   ): Promise<MonthlyAttendanceStats[]> {
     // Calendar month as UTC dates, matching the date-only attendance columns (R6.6)
     const { startDate, endDate } = monthRange(year, month);
@@ -57,6 +59,8 @@ export class AttendanceCalculationService {
 
     if (classId) {
       registerWhere.classId = classId;
+    } else if (classIds) {
+      registerWhere.classId = { in: classIds };
     }
 
     // Get all attendance registers for the month
@@ -88,7 +92,7 @@ export class AttendanceCalculationService {
 
       for (const studentId of rosterSnapshot) {
         const key = `${studentId}-${register.classId}`;
-        
+
         if (!studentAttendanceMap.has(key)) {
           studentAttendanceMap.set(key, {
             studentId,
@@ -105,9 +109,7 @@ export class AttendanceCalculationService {
         stats.totalDates.add(dateStr);
 
         // Find attendance record for this student
-        const attendance = register.attendanceRecords.find(
-          (a) => a.studentId === studentId,
-        );
+        const attendance = register.attendanceRecords.find((a) => a.studentId === studentId);
 
         if (attendance) {
           // Marked entry
@@ -151,12 +153,13 @@ export class AttendanceCalculationService {
       if (!student) continue;
 
       const unmarkedCount = stats.unmarkedDates.size;
-      
+
       // Calculate percentage: exclude unmarked from denominator
       const denominator = stats.presentCount + stats.lateCount + stats.absentCount;
-      const percentage = denominator > 0
-        ? Math.round((100 * (stats.presentCount + stats.lateCount)) / denominator)
-        : null;
+      const percentage =
+        denominator > 0
+          ? Math.round((100 * (stats.presentCount + stats.lateCount)) / denominator)
+          : null;
 
       const classEnrollment = student.classEnrollments[0];
       const className = classEnrollment?.class.name || 'Unknown';
@@ -179,7 +182,7 @@ export class AttendanceCalculationService {
 
   /**
    * Calculate monthly attendance for a specific student
-   * 
+   *
    * @param studentId - Student ID
    * @param year - Year (YYYY)
    * @param month - Month (1-12)
@@ -190,20 +193,16 @@ export class AttendanceCalculationService {
     studentId: string,
     year: number,
     month: number,
-    classId?: string,
+    classId?: string
   ): Promise<MonthlyAttendanceStats | null> {
-    const allStats = await this.calculateMonthlyStudentAttendance(
-      year,
-      month,
-      classId,
-    );
+    const allStats = await this.calculateMonthlyStudentAttendance(year, month, classId);
 
     return allStats.find((s) => s.id === studentId) || null;
   }
 
   /**
    * Calculate monthly attendance for all staff
-   * 
+   *
    * @param year - Year (YYYY)
    * @param month - Month (1-12)
    * @param department - Optional department filter
@@ -214,7 +213,7 @@ export class AttendanceCalculationService {
     year: number,
     month: number,
     department?: string,
-    category?: string,
+    category?: string
   ): Promise<MonthlyAttendanceStats[]> {
     // Calendar month as UTC dates, matching the date-only attendance columns (R6.6)
     const { startDate, endDate } = monthRange(year, month);
@@ -278,9 +277,8 @@ export class AttendanceCalculationService {
 
       // Calculate percentage
       const denominator = presentCount + lateCount + absentCount;
-      const percentage = denominator > 0
-        ? Math.round((100 * (presentCount + lateCount)) / denominator)
-        : null;
+      const percentage =
+        denominator > 0 ? Math.round((100 * (presentCount + lateCount)) / denominator) : null;
 
       results.push({
         id: staff.id,
@@ -301,7 +299,7 @@ export class AttendanceCalculationService {
 
   /**
    * Calculate monthly attendance for a specific staff member
-   * 
+   *
    * @param staffId - Staff ID
    * @param year - Year (YYYY)
    * @param month - Month (1-12)
@@ -310,7 +308,7 @@ export class AttendanceCalculationService {
   async calculateStaffMonthlyStats(
     staffId: string,
     year: number,
-    month: number,
+    month: number
   ): Promise<MonthlyAttendanceStats | null> {
     const allStats = await this.calculateMonthlyStaffAttendance(year, month);
     return allStats.find((s) => s.id === staffId) || null;
@@ -319,7 +317,7 @@ export class AttendanceCalculationService {
   /**
    * Helper method to get working days count in a month
    * This is a simplified version - can be extended to exclude weekends/holidays
-   * 
+   *
    * @param year - Year (YYYY)
    * @param month - Month (1-12)
    * @returns Number of days in the month

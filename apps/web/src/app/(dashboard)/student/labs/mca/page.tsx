@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, CheckCircle2, ScrollText, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, ScrollText, Plus, Trash2 } from 'lucide-react';
 import { labsApi, type Lab, type McaFormData, type McaResult } from '@/lib/api';
 import {
   getApiErrorMessage,
@@ -20,6 +20,7 @@ import { useToast } from '@/hooks/use-toast';
 import { SimulationWarning } from '@/components/features/labs/simulation-warning';
 import { FormField } from '@/components/features/labs/form-field';
 import { DummyChecklist, allChecked } from '@/components/features/labs/dummy-checklist';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 /**
  * MCA company incorporation lab (Task 56, Requirement R30)
@@ -67,9 +68,10 @@ const newDirector = (d: Partial<DirectorState> = {}): DirectorState => ({
 
 function fromSample(sample: Record<string, any> | undefined): McaFormState {
   const s = sample ?? {};
-  const directors = Array.isArray(s.directors) && s.directors.length
-    ? s.directors.map((d: any) => newDirector(d))
-    : [newDirector()];
+  const directors =
+    Array.isArray(s.directors) && s.directors.length
+      ? s.directors.map((d: any) => newDirector(d))
+      : [newDirector()];
   return {
     companyName: s.companyName ?? '',
     registeredAddress: s.registeredAddress ?? '',
@@ -127,7 +129,11 @@ export default function McaIncorporationLabPage() {
     clearError(field);
   };
 
-  const updateDirector = (index: number, field: keyof Omit<DirectorState, 'key'>, value: string) => {
+  const updateDirector = (
+    index: number,
+    field: keyof Omit<DirectorState, 'key'>,
+    value: string
+  ) => {
     setForm((prev) => ({
       ...prev,
       directors: prev.directors.map((d, i) => (i === index ? { ...d, [field]: value } : d)),
@@ -144,7 +150,7 @@ export default function McaIncorporationLabPage() {
     setForm((prev) => ({ ...prev, directors: prev.directors.filter((_, i) => i !== index) }));
     // Director error keys are index-based, so re-validate on next submit
     setErrors((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('directors.'))),
+      Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('directors.')))
     );
   };
 
@@ -168,7 +174,8 @@ export default function McaIncorporationLabPage() {
       const dinError = validateFictionalDin(d.din);
       set(`directors.${i}.din`, dinError);
       const din = d.din.trim().toUpperCase();
-      if (!dinError && dins.has(din)) next[`directors.${i}.din`] = 'Each director needs a different DIN';
+      if (!dinError && dins.has(din))
+        next[`directors.${i}.din`] = 'Each director needs a different DIN';
       dins.add(din);
       set(`directors.${i}.email`, validateEmail(d.email));
     });
@@ -209,7 +216,10 @@ export default function McaIncorporationLabPage() {
       setSubmitting(true);
       const response = await labsApi.submitMcaLab(payload);
       setResult(response.result);
-      toast({ title: 'Incorporation approved (simulated)', description: 'A fictional CIN was issued.' });
+      toast({
+        title: 'Incorporation approved (simulated)',
+        description: 'A fictional CIN was issued.',
+      });
     } catch (err) {
       toast({
         title: 'Submission failed',
@@ -231,7 +241,7 @@ export default function McaIncorporationLabPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <WaveLoader size="md" label="Loading…" />
         <span className="sr-only">Loading lab…</span>
       </div>
     );
@@ -266,7 +276,9 @@ export default function McaIncorporationLabPage() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-6 w-6 text-green-600" />
-                <CardTitle className="text-green-900">Certificate of Incorporation (Simulated)</CardTitle>
+                <CardTitle className="text-green-900">
+                  Certificate of Incorporation (Simulated)
+                </CardTitle>
               </div>
               <CardDescription className="text-green-800">
                 This certificate is fictional and has no legal validity.
@@ -274,20 +286,30 @@ export default function McaIncorporationLabPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="rounded-lg border-2 border-dashed border-green-300 bg-white p-4 sm:p-6 text-center">
-                <p className="text-sm uppercase tracking-wide text-gray-500">This is to certify that</p>
-                <p className="mt-2 text-xl sm:text-2xl font-bold text-gray-900 break-words">{result.companyName}</p>
-                <p className="mt-2 text-sm text-gray-600">is incorporated (in this training simulation only)</p>
+                <p className="text-sm uppercase tracking-wide text-gray-500">
+                  This is to certify that
+                </p>
+                <p className="mt-2 text-xl sm:text-2xl font-bold text-gray-900 break-words">
+                  {result.companyName}
+                </p>
+                <p className="mt-2 text-sm text-gray-600">
+                  is incorporated (in this training simulation only)
+                </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Tile label="Corporate Identity Number (CIN)">
                   <p className="text-base sm:text-lg font-mono font-bold break-all">{result.cin}</p>
                 </Tile>
                 <Tile label="Registration Number">
-                  <p className="text-base sm:text-lg font-mono font-bold">{result.registrationNumber}</p>
+                  <p className="text-base sm:text-lg font-mono font-bold">
+                    {result.registrationNumber}
+                  </p>
                 </Tile>
                 <Tile label="Certificate Date">
                   <p className="font-semibold">
-                    {new Date(result.certificateDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+                    {new Date(result.certificateDate).toLocaleDateString('en-IN', {
+                      dateStyle: 'medium',
+                    })}
                   </p>
                 </Tile>
                 <Tile label="Status">
@@ -307,8 +329,12 @@ export default function McaIncorporationLabPage() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6" noValidate>
             {errorCount > 0 && (
-              <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800" role="alert">
-                {errorCount} field{errorCount === 1 ? '' : 's'} need{errorCount === 1 ? 's' : ''} correcting.
+              <p
+                className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+                role="alert"
+              >
+                {errorCount} field{errorCount === 1 ? '' : 's'} need{errorCount === 1 ? 's' : ''}{' '}
+                correcting.
               </p>
             )}
 
@@ -318,7 +344,12 @@ export default function McaIncorporationLabPage() {
                 <CardDescription>Use a fictional company name.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                <FormField id="companyName" label="Proposed Company Name" required error={errors.companyName}>
+                <FormField
+                  id="companyName"
+                  label="Proposed Company Name"
+                  required
+                  error={errors.companyName}
+                >
                   <Input
                     id="companyName"
                     value={form.companyName}
@@ -327,7 +358,12 @@ export default function McaIncorporationLabPage() {
                     className={errors.companyName ? 'border-red-500' : ''}
                   />
                 </FormField>
-                <FormField id="authorizedCapital" label="Authorised Capital (₹)" required error={errors.authorizedCapital}>
+                <FormField
+                  id="authorizedCapital"
+                  label="Authorised Capital (₹)"
+                  required
+                  error={errors.authorizedCapital}
+                >
                   <Input
                     id="authorizedCapital"
                     type="number"
@@ -348,9 +384,16 @@ export default function McaIncorporationLabPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
                     <CardTitle>Directors</CardTitle>
-                    <CardDescription>At least one director. Use fictional DINs such as TEST0001.</CardDescription>
+                    <CardDescription>
+                      At least one director. Use fictional DINs such as TEST0001.
+                    </CardDescription>
                   </div>
-                  <Button type="button" variant="outline" onClick={addDirector} className="sm:w-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addDirector}
+                    className="sm:w-auto"
+                  >
                     <Plus className="h-4 w-4" /> Add Director
                   </Button>
                 </div>
@@ -372,13 +415,22 @@ export default function McaIncorporationLabPage() {
                         onClick={() => removeDirector(i)}
                         disabled={form.directors.length === 1}
                         aria-label={`Remove director ${i + 1}`}
-                        title={form.directors.length === 1 ? 'At least one director is required' : 'Remove director'}
+                        title={
+                          form.directors.length === 1
+                            ? 'At least one director is required'
+                            : 'Remove director'
+                        }
                       >
                         <Trash2 className="h-4 w-4 text-red-600" />
                       </Button>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <FormField id={`director-${d.key}-name`} label="Full Name" required error={errors[`directors.${i}.name`]}>
+                      <FormField
+                        id={`director-${d.key}-name`}
+                        label="Full Name"
+                        required
+                        error={errors[`directors.${i}.name`]}
+                      >
                         <Input
                           id={`director-${d.key}-name`}
                           value={d.name}
@@ -387,7 +439,12 @@ export default function McaIncorporationLabPage() {
                           className={errors[`directors.${i}.name`] ? 'border-red-500' : ''}
                         />
                       </FormField>
-                      <FormField id={`director-${d.key}-din`} label="DIN (fictional)" required error={errors[`directors.${i}.din`]}>
+                      <FormField
+                        id={`director-${d.key}-din`}
+                        label="DIN (fictional)"
+                        required
+                        error={errors[`directors.${i}.din`]}
+                      >
                         <Input
                           id={`director-${d.key}-din`}
                           value={d.din}
@@ -398,7 +455,13 @@ export default function McaIncorporationLabPage() {
                           className={`font-mono ${errors[`directors.${i}.din`] ? 'border-red-500' : ''}`}
                         />
                       </FormField>
-                      <FormField id={`director-${d.key}-email`} label="Email" required error={errors[`directors.${i}.email`]} hint="Use a fictional address, e.g. director1@example.com">
+                      <FormField
+                        id={`director-${d.key}-email`}
+                        label="Email"
+                        required
+                        error={errors[`directors.${i}.email`]}
+                        hint="Use a fictional address, e.g. director1@example.com"
+                      >
                         <Input
                           id={`director-${d.key}-email`}
                           type="email"
@@ -427,7 +490,12 @@ export default function McaIncorporationLabPage() {
                 <CardTitle>Registered Office</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                <FormField id="registeredAddress" label="Address" required error={errors.registeredAddress}>
+                <FormField
+                  id="registeredAddress"
+                  label="Address"
+                  required
+                  error={errors.registeredAddress}
+                >
                   <Input
                     id="registeredAddress"
                     value={form.registeredAddress}
@@ -438,10 +506,18 @@ export default function McaIncorporationLabPage() {
                 </FormField>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <FormField id="city" label="City">
-                    <Input id="city" value={form.city} onChange={(e) => updateField('city', e.target.value)} />
+                    <Input
+                      id="city"
+                      value={form.city}
+                      onChange={(e) => updateField('city', e.target.value)}
+                    />
                   </FormField>
                   <FormField id="state" label="State">
-                    <Input id="state" value={form.state} onChange={(e) => updateField('state', e.target.value)} />
+                    <Input
+                      id="state"
+                      value={form.state}
+                      onChange={(e) => updateField('state', e.target.value)}
+                    />
                   </FormField>
                   <FormField id="pincode" label="Pincode" error={errors.pincode}>
                     <Input
@@ -469,13 +545,19 @@ export default function McaIncorporationLabPage() {
             />
 
             <div className="flex flex-col sm:flex-row gap-3">
-              <Button type="button" variant="outline" onClick={handleReset} className="flex-1" disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleReset}
+                className="flex-1"
+                disabled={submitting}
+              >
                 Reset to Sample Data
               </Button>
               <Button type="submit" className="flex-1" disabled={submitting}>
                 {submitting ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <InlineWave className="mr-2" />
                     Submitting…
                   </>
                 ) : (

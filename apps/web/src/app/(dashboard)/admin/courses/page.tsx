@@ -6,7 +6,14 @@ import Image from 'next/image';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -14,6 +21,7 @@ import { coursesApi, Course } from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Trash2 } from 'lucide-react';
+import { PageLoader } from '@/components/ui/wave-loader';
 
 export default function CoursesPage() {
   const router = useRouter();
@@ -65,15 +73,15 @@ export default function CoursesPage() {
         title: newCourse.title,
         description: newCourse.description || undefined,
       });
-      
+
       toast({
         title: 'Success',
         description: 'Course created successfully',
       });
-      
+
       setIsCreateModalOpen(false);
       setNewCourse({ title: '', description: '' });
-      
+
       // Navigate to the editor page
       router.push(`/admin/courses/${created.id}`);
     } catch (err: any) {
@@ -115,10 +123,13 @@ export default function CoursesPage() {
   };
 
   // Archived courses are hidden unless asked for (a course with enrolments is archived when "deleted")
-  const archivedCount = useMemo(() => courses.filter((c) => c.status === 'ARCHIVED').length, [courses]);
+  const archivedCount = useMemo(
+    () => courses.filter((c) => c.status === 'ARCHIVED').length,
+    [courses]
+  );
   const visibleCourses = useMemo(
     () => (showArchived ? courses : courses.filter((c) => c.status !== 'ARCHIVED')),
-    [courses, showArchived],
+    [courses, showArchived]
   );
 
   const handleDelete = async () => {
@@ -126,7 +137,10 @@ export default function CoursesPage() {
     setDeleting(true);
     try {
       const result = await coursesApi.deleteCourse(toDelete.id);
-      toast({ title: result.action === 'deleted' ? 'Course deleted' : 'Course archived', description: result.message });
+      toast({
+        title: result.action === 'deleted' ? 'Course deleted' : 'Course archived',
+        description: result.message,
+      });
       setToDelete(null);
       fetchCourses();
     } catch (err: any) {
@@ -146,7 +160,11 @@ export default function CoursesPage() {
       toast({ title: 'Course restored', description: `"${course.title}" is a draft again.` });
       fetchCourses();
     } catch (err: any) {
-      toast({ title: 'Not restored', description: err.response?.data?.message || 'Failed to restore course', variant: 'destructive' });
+      toast({
+        title: 'Not restored',
+        description: err.response?.data?.message || 'Failed to restore course',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -163,15 +181,9 @@ export default function CoursesPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading courses...</p>
-        </div>
-      </div>
-    );
+  // Full-page loader only before the first load; later refreshes update the list in place
+  if (loading && courses.length === 0 && !error) {
+    return <PageLoader label="Loading courses…" />;
   }
 
   if (error) {
@@ -208,9 +220,7 @@ export default function CoursesPage() {
                 Show archived ({archivedCount})
               </label>
             )}
-            <Button onClick={() => setIsCreateModalOpen(true)}>
-              + New Course
-            </Button>
+            <Button onClick={() => setIsCreateModalOpen(true)}>+ New Course</Button>
           </div>
         </div>
 
@@ -218,9 +228,7 @@ export default function CoursesPage() {
         {visibleCourses.length === 0 ? (
           <Card className="p-12 text-center">
             <p className="text-gray-500 text-lg mb-4">No courses yet</p>
-            <Button onClick={() => setIsCreateModalOpen(true)}>
-              Create Your First Course
-            </Button>
+            <Button onClick={() => setIsCreateModalOpen(true)}>Create Your First Course</Button>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -237,9 +245,7 @@ export default function CoursesPage() {
                       className="object-cover"
                     />
                   )}
-                  <div className="absolute top-4 right-4">
-                    {getStatusBadge(course.status)}
-                  </div>
+                  <div className="absolute top-4 right-4">{getStatusBadge(course.status)}</div>
                 </div>
 
                 {/* Course Info */}
@@ -248,7 +254,7 @@ export default function CoursesPage() {
                   {course.description && (
                     <p className="text-gray-600 text-sm mb-4 line-clamp-2">{course.description}</p>
                   )}
-                  
+
                   <div className="text-xs text-gray-500 mb-4">
                     Created: {new Date(course.createdAt).toLocaleDateString()}
                   </div>
@@ -262,7 +268,11 @@ export default function CoursesPage() {
                       Edit
                     </Button>
                     {course.status === 'ARCHIVED' ? (
-                      <Button onClick={() => handleRestore(course)} variant="outline" className="flex-1">
+                      <Button
+                        onClick={() => handleRestore(course)}
+                        variant="outline"
+                        className="flex-1"
+                      >
                         Restore
                       </Button>
                     ) : (
@@ -309,11 +319,16 @@ export default function CoursesPage() {
         />
 
         {/* Create Course Modal */}
-        <Dialog open={isCreateModalOpen} onOpenChange={(open) => !isCreating && setIsCreateModalOpen(open)}>
+        <Dialog
+          open={isCreateModalOpen}
+          onOpenChange={(open) => !isCreating && setIsCreateModalOpen(open)}
+        >
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle>Create new course</DialogTitle>
-              <DialogDescription>New courses start as drafts; students see them once published.</DialogDescription>
+              <DialogDescription>
+                New courses start as drafts; students see them once published.
+              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
@@ -342,7 +357,11 @@ export default function CoursesPage() {
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button onClick={() => setIsCreateModalOpen(false)} variant="outline" disabled={isCreating}>
+              <Button
+                onClick={() => setIsCreateModalOpen(false)}
+                variant="outline"
+                disabled={isCreating}
+              >
                 Cancel
               </Button>
               <Button onClick={handleCreateCourse} disabled={isCreating}>

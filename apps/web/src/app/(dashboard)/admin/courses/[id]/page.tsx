@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Image from 'next/image';
+import { Layers, Plus } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CourseEnrollmentsCard } from '@/components/features/admin/course-enrollments-card';
@@ -13,6 +14,15 @@ import { Label } from '@/components/ui/label';
 import { coursesApi, modulesApi, lessonsApi, CourseWithModules, Module, Lesson } from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AddQuizDialog,
+  QuizSlot,
+  type QuizTarget,
+} from '@/components/features/admin/course-quizzes';
+import { InlineWave, PageLoader } from '@/components/ui/wave-loader';
+import { LessonDialog, type LessonDialogTarget } from '@/components/features/admin/lesson-dialog';
+import { quizAdminApi, type AdminQuiz } from '@/lib/admin-api';
 
 export default function CourseEditorPage() {
   const router = useRouter();
@@ -29,48 +39,91 @@ export default function CourseEditorPage() {
   const [editedTitle, setEditedTitle] = useState('');
   const [editedDescription, setEditedDescription] = useState('');
   const [coverImageFile, setCoverImageFile] = useState<File | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<{ kind: 'module' | 'lesson'; id: string; title: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'module' | 'lesson';
+    id: string;
+    title: string;
+  } | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [coverImagePreview, setCoverImagePreview] = useState<string | null>(null);
 
   // Module/Lesson modals
   const [isAddModuleOpen, setIsAddModuleOpen] = useState(false);
-  const [isAddLessonOpen, setIsAddLessonOpen] = useState(false);
-  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [editingModule, setEditingModule] = useState<Module | null>(null);
-  const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  const [savingModule, setSavingModule] = useState(false);
+  const [lessonTarget, setLessonTarget] = useState<LessonDialogTarget | null>(null);
+
+  // Quizzes of this course: after a lesson, at the end of a module, or for the whole course
+  const [quizzes, setQuizzes] = useState<AdminQuiz[]>([]);
+  const [quizTarget, setQuizTarget] = useState<QuizTarget | null>(null);
+  const loadQuizzes = useCallback(async () => {
+    try {
+      const all = await quizAdminApi.list();
+      setQuizzes(all.filter((q) => q.owningCourseId === courseId));
+    } catch {
+      // The builder still works; the quiz places show as empty
+    }
+  }, [courseId]);
+  useEffect(() => {
+    let cancelled = false;
+    quizAdminApi
+      .list()
+      .then((all) => !cancelled && setQuizzes(all.filter((q) => q.owningCourseId === courseId)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
+  const quizzesFor = (type: QuizTarget['type'], id: string) =>
+    quizzes.filter(
+      (q) =>
+        q.attachmentType === type &&
+        (type === 'LESSON'
+          ? q.lessonId === id
+          : type === 'MODULE'
+            ? q.moduleId === id
+            : q.courseId === id)
+    );
 
   // Form states
   const [moduleForm, setModuleForm] = useState({ title: '', description: '' });
-  const [lessonForm, setLessonForm] = useState({ title: '', description: '', videoUrl: '', duration: '' });
 
-  const fetchCourse = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await coursesApi.getCourseWithModules(courseId);
-      setCourse(data);
-      setEditedTitle(data.title);
-      setEditedDescription(data.description || '');
-      setCoverImagePreview(data.coverImage || null);
-      setError(null);
-    } catch (err: any) {
-      console.error('Failed to fetch course:', err);
-      setError(err.response?.data?.message || 'Failed to load course');
-    } finally {
-      setLoading(false);
-    }
-  }, [courseId]);
+  /**
+   * Loads the course. Only the first load shows the page loader; later calls (after adding or
+   * editing a module or lesson) refresh the data in place, so the page keeps its scroll position.
+   * The course details form keeps what the user typed unless asked to reset it.
+   */
+  const fetchCourse = useCallback(
+    async (opts: { resetForm?: boolean } = {}) => {
+      try {
+        const data = await coursesApi.getCourseWithModules(courseId);
+        setCourse(data);
+        if (opts.resetForm) {
+          setEditedTitle(data.title);
+          setEditedDescription(data.description || '');
+          setCoverImagePreview(data.coverImage || null);
+        }
+        setError(null);
+      } catch (err: any) {
+        console.error('Failed to fetch course:', err);
+        setError(err.response?.data?.message || 'Failed to load course');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [courseId]
+  );
 
   useEffect(() => {
     if (courseId) {
-      fetchCourse();
+      fetchCourse({ resetForm: true });
     }
   }, [courseId, fetchCourse]);
 
   const handleSaveCourse = async () => {
     if (!editedTitle.trim()) {
       toast({
-        title: 'Validation Error',
+        title: 'Check the form',
         description: 'Course title is required',
         variant: 'destructive',
       });
@@ -94,16 +147,14 @@ export default function CourseEditorPage() {
         coverImage: coverImageUrl ?? undefined,
       });
 
-      toast({
-        title: 'Success',
-        description: 'Course updated successfully',
-      });
-
-      fetchCourse();
+      toast({ title: 'Course saved', description: 'Your changes to the course details are live.' });
+      setCoverImageFile(null);
+      // Stay here: refresh in place so the editor keeps its position
+      fetchCourse({ resetForm: true });
     } catch (err: any) {
       console.error('Failed to update course:', err);
       toast({
-        title: 'Error',
+        title: 'Something went wrong',
         description: err.response?.data?.message || 'Failed to update course',
         variant: 'destructive',
       });
@@ -117,7 +168,7 @@ export default function CourseEditorPage() {
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
         toast({
-          title: 'Error',
+          title: 'Something went wrong',
           description: 'Image size must be less than 2MB',
           variant: 'destructive',
         });
@@ -134,19 +185,19 @@ export default function CourseEditorPage() {
 
   const handleTogglePublish = async () => {
     if (!course) return;
-    
+
     try {
       if (course.status === 'PUBLISHED') {
         await coursesApi.unpublishCourse(courseId);
-        toast({ title: 'Success', description: 'Course unpublished' });
+        toast({ title: 'Course unpublished', description: 'Students can no longer open it.' });
       } else {
         await coursesApi.publishCourse(courseId);
-        toast({ title: 'Success', description: 'Course published' });
+        toast({ title: 'Course published', description: 'Enrolled students can now see it.' });
       }
       fetchCourse();
     } catch (err: any) {
       toast({
-        title: 'Error',
+        title: 'Something went wrong',
         description: err.response?.data?.message || 'Failed to update status',
         variant: 'destructive',
       });
@@ -156,13 +207,14 @@ export default function CourseEditorPage() {
   const handleAddModule = async () => {
     if (!moduleForm.title.trim()) {
       toast({
-        title: 'Validation Error',
+        title: 'Check the form',
         description: 'Module title is required',
         variant: 'destructive',
       });
       return;
     }
 
+    setSavingModule(true);
     try {
       const displayOrder = course?.modules?.length || 0;
       await modulesApi.createModule(courseId, {
@@ -171,16 +223,21 @@ export default function CourseEditorPage() {
         displayOrder,
       });
 
-      toast({ title: 'Success', description: 'Module added' });
+      toast({
+        title: 'Module added',
+        description: `“${moduleForm.title.trim()}” is ready for lessons.`,
+      });
       setIsAddModuleOpen(false);
       setModuleForm({ title: '', description: '' });
-      fetchCourse();
+      await fetchCourse();
     } catch (err: any) {
       toast({
-        title: 'Error',
+        title: 'Module not added',
         description: err.response?.data?.message || 'Failed to add module',
         variant: 'destructive',
       });
+    } finally {
+      setSavingModule(false);
     }
   };
 
@@ -188,29 +245,32 @@ export default function CourseEditorPage() {
     if (!editingModule) return;
     if (!moduleForm.title.trim()) {
       toast({
-        title: 'Validation Error',
+        title: 'Check the form',
         description: 'Module title is required',
         variant: 'destructive',
       });
       return;
     }
 
+    setSavingModule(true);
     try {
       await modulesApi.updateModule(editingModule.id, {
         title: moduleForm.title,
         description: moduleForm.description || undefined,
       });
 
-      toast({ title: 'Success', description: 'Module updated' });
+      toast({ title: 'Module updated' });
       setEditingModule(null);
       setModuleForm({ title: '', description: '' });
-      fetchCourse();
+      await fetchCourse();
     } catch (err: any) {
       toast({
-        title: 'Error',
+        title: 'Module not updated',
         description: err.response?.data?.message || 'Failed to update module',
         variant: 'destructive',
       });
+    } finally {
+      setSavingModule(false);
     }
   };
 
@@ -225,6 +285,8 @@ export default function CourseEditorPage() {
       toast({ title: kind === 'module' ? 'Module deleted' : 'Lesson deleted' });
       setPendingDelete(null);
       fetchCourse();
+      // Its quizzes went with it
+      loadQuizzes();
     } catch (err: any) {
       toast({
         title: kind === 'module' ? 'Module not deleted' : 'Lesson not deleted',
@@ -236,92 +298,47 @@ export default function CourseEditorPage() {
     }
   };
 
-  const handleAddLesson = async () => {
-    if (!selectedModuleId) return;
-    if (!lessonForm.title.trim() || !lessonForm.videoUrl.trim()) {
-      toast({
-        title: 'Validation Error',
-        description: 'Lesson title and video URL are required',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      const targetModule = course?.modules.find(m => m.id === selectedModuleId);
-      const displayOrder = targetModule?.lessons?.length || 0;
-
-      await lessonsApi.createLesson(selectedModuleId, {
-        title: lessonForm.title,
-        description: lessonForm.description || undefined,
-        videoUrl: lessonForm.videoUrl,
-        duration: lessonForm.duration ? parseInt(lessonForm.duration) : undefined,
-        displayOrder,
-      });
-
-      toast({ title: 'Success', description: 'Lesson added' });
-      setIsAddLessonOpen(false);
-      setSelectedModuleId(null);
-      setLessonForm({ title: '', description: '', videoUrl: '', duration: '' });
-      fetchCourse();
-    } catch (err: any) {
-      toast({
-        title: 'Error',
-        description: err.response?.data?.message || 'Failed to add lesson',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleUpdateLesson = async () => {
-    if (!editingLesson) return;
-    if (!lessonForm.title.trim() || !lessonForm.videoUrl.trim()) {
-      toast({
-        title: 'Validation Error',
-        description: 'Lesson title and video URL are required',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      await lessonsApi.updateLesson(editingLesson.id, {
-        title: lessonForm.title,
-        description: lessonForm.description || undefined,
-        videoUrl: lessonForm.videoUrl,
-        duration: lessonForm.duration ? parseInt(lessonForm.duration) : undefined,
-      });
-
-      toast({ title: 'Success', description: 'Lesson updated' });
-      setEditingLesson(null);
-      setLessonForm({ title: '', description: '', videoUrl: '', duration: '' });
-      fetchCourse();
-    } catch (err: any) {
-      toast({
-        title: 'Error',
-        description: err.response?.data?.message || 'Failed to update lesson',
-        variant: 'destructive',
-      });
-    }
-  };
-
   const handleToggleLessonPublish = async (lesson: Lesson) => {
     try {
       if (lesson.status === 'PUBLISHED') {
         await lessonsApi.unpublishLesson(lesson.id);
-        toast({ title: 'Success', description: 'Lesson unpublished' });
+        toast({
+          title: 'Lesson unpublished',
+          description: `“${lesson.title}” is hidden from students.`,
+        });
       } else {
         await lessonsApi.publishLesson(lesson.id);
-        toast({ title: 'Success', description: 'Lesson published' });
+        toast({
+          title: 'Lesson published',
+          description: `“${lesson.title}” is visible to students.`,
+        });
       }
       fetchCourse();
     } catch (err: any) {
       toast({
-        title: 'Error',
+        title: 'Something went wrong',
         description: err.response?.data?.message || 'Failed to update lesson status',
         variant: 'destructive',
       });
     }
+  };
+
+  /** Edit a lesson (and its quiz); `withQuiz` opens it with "requires a quiz" switched on. */
+  const openLessonEditor = (
+    module: Module,
+    moduleIndex: number,
+    lesson: Lesson,
+    withQuiz = false
+  ) => {
+    const quiz = quizzesFor('LESSON', lesson.id)[0];
+    setLessonTarget({
+      mode: 'edit',
+      moduleId: module.id,
+      moduleLabel: `${moduleIndex + 1}. ${module.title}`,
+      lesson,
+      quiz,
+      startWithQuiz: withQuiz,
+    });
   };
 
   const openEditModule = (module: Module) => {
@@ -332,25 +349,8 @@ export default function CourseEditorPage() {
     });
   };
 
-  const openEditLesson = (lesson: Lesson) => {
-    setEditingLesson(lesson);
-    setLessonForm({
-      title: lesson.title,
-      description: lesson.description || '',
-      videoUrl: lesson.videoUrl,
-      duration: lesson.duration?.toString() || '',
-    });
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading course...</p>
-        </div>
-      </div>
-    );
+  if (loading && !course) {
+    return <PageLoader label="Loading course…" />;
   }
 
   if (error || !course) {
@@ -370,7 +370,7 @@ export default function CourseEditorPage() {
     <div className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-6 flex justify-between items-start">
+        <div className="mb-6 flex items-start justify-between gap-3">
           <div>
             <Button
               onClick={() => router.push('/admin/courses')}
@@ -379,19 +379,25 @@ export default function CourseEditorPage() {
             >
               ← Back to Courses
             </Button>
-            <h1 className="text-3xl font-bold text-gray-900">Course Editor</h1>
+            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Course Editor</h1>
           </div>
           <div className="flex gap-2">
-            <Badge className={course.status === 'PUBLISHED' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}>
+            <Badge
+              className={
+                course.status === 'PUBLISHED'
+                  ? 'bg-green-100 text-green-800'
+                  : 'bg-yellow-100 text-yellow-800'
+              }
+            >
               {course.status}
             </Badge>
           </div>
         </div>
 
         {/* Course Details Card */}
-        <Card className="p-6 mb-6">
+        <Card className="mb-6 p-4 sm:p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-4">Course Details</h2>
-          
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Cover Image */}
             <div>
@@ -458,18 +464,15 @@ export default function CourseEditorPage() {
                   />
                 </div>
 
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button
                     onClick={handleSaveCourse}
-                   
+
                     disabled={isSaving}
                   >
                     {isSaving ? 'Saving...' : 'Save Changes'}
                   </Button>
-                  <Button
-                    onClick={handleTogglePublish}
-                    variant="outline"
-                  >
+                  <Button onClick={handleTogglePublish} variant="outline">
                     {course.status === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
                   </Button>
                 </div>
@@ -479,14 +482,11 @@ export default function CourseEditorPage() {
         </Card>
 
         {/* Modules Section */}
-        <Card className="p-6">
-          <div className="flex justify-between items-center mb-4">
+        <Card className="p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold text-gray-900">Modules & Lessons</h2>
-            <Button
-              onClick={() => setIsAddModuleOpen(true)}
-              className="bg-green-600 hover:bg-green-700"
-            >
-              + Add Module
+            <Button onClick={() => setIsAddModuleOpen(true)} className="gap-1.5">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add module
             </Button>
           </div>
 
@@ -495,9 +495,9 @@ export default function CourseEditorPage() {
               {course.modules
                 .sort((a, b) => a.displayOrder - b.displayOrder)
                 .map((module, moduleIndex) => (
-                  <Card key={module.id} className="p-4 bg-gray-50">
-                    <div className="flex justify-between items-start mb-3">
-                      <div className="flex-1">
+                  <Card key={module.id} className="bg-gray-50 p-3 sm:p-4">
+                    <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
                         <h3 className="text-lg font-semibold text-gray-900">
                           {moduleIndex + 1}. {module.title}
                         </h3>
@@ -505,7 +505,7 @@ export default function CourseEditorPage() {
                           <p className="text-gray-600 text-sm mt-1">{module.description}</p>
                         )}
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex shrink-0 flex-wrap gap-2">
                         <Button
                           onClick={() => openEditModule(module)}
                           variant="outline"
@@ -514,16 +514,22 @@ export default function CourseEditorPage() {
                           Edit
                         </Button>
                         <Button
-                          onClick={() => {
-                            setSelectedModuleId(module.id);
-                            setIsAddLessonOpen(true);
-                          }}
+                          onClick={() =>
+                            setLessonTarget({
+                              mode: 'create',
+                              moduleId: module.id,
+                              moduleLabel: `${moduleIndex + 1}. ${module.title}`,
+                              displayOrder: module.lessons?.length ?? 0,
+                            })
+                          }
                           className="text-sm"
                         >
                           + Lesson
                         </Button>
                         <Button
-                          onClick={() => setPendingDelete({ kind: 'module', id: module.id, title: module.title })}
+                          onClick={() =>
+                            setPendingDelete({ kind: 'module', id: module.id, title: module.title })
+                          }
                           variant="outline"
                           className="text-sm text-red-600 hover:text-red-700"
                         >
@@ -534,75 +540,147 @@ export default function CourseEditorPage() {
 
                     {/* Lessons */}
                     {module.lessons && module.lessons.length > 0 ? (
-                      <div className="space-y-2 mt-3 pl-4">
+                      <div className="mt-3 space-y-2 sm:pl-4">
                         {module.lessons
                           .sort((a, b) => a.displayOrder - b.displayOrder)
                           .map((lesson, lessonIndex) => (
-                            <div
-                              key={lesson.id}
-                              className="flex justify-between items-center p-3 bg-white rounded border border-gray-200"
-                            >
-                              <div className="flex-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-medium text-gray-900">
-                                    {moduleIndex + 1}.{lessonIndex + 1} {lesson.title}
-                                  </span>
-                                  <Badge
-                                    className={
-                                      lesson.status === 'PUBLISHED'
-                                        ? 'bg-green-100 text-green-800 text-xs'
-                                        : 'bg-gray-100 text-gray-800 text-xs'
-                                    }
-                                  >
-                                    {lesson.status}
-                                  </Badge>
+                            <div key={lesson.id} className="space-y-1.5">
+                              <div className="flex flex-col gap-3 rounded border border-gray-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-medium text-gray-900">
+                                      {moduleIndex + 1}.{lessonIndex + 1} {lesson.title}
+                                    </span>
+                                    <Badge
+                                      className={
+                                        lesson.status === 'PUBLISHED'
+                                          ? 'bg-green-100 text-green-800 text-xs'
+                                          : 'bg-gray-100 text-gray-800 text-xs'
+                                      }
+                                    >
+                                      {lesson.status}
+                                    </Badge>
+                                    {quizzesFor('LESSON', lesson.id).some(
+                                      (q) => q.status === 'PUBLISHED'
+                                    ) && (
+                                      <Badge className="bg-brand-soft text-xs text-brand-strong">
+                                        Quiz required
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  {lesson.description && (
+                                    <p className="text-gray-600 text-xs mt-1">
+                                      {lesson.description}
+                                    </p>
+                                  )}
+                                  <p className="mt-1 break-all text-xs text-gray-500">
+                                    Video: {lesson.videoUrl}
+                                    {lesson.duration &&
+                                      ` • ${Math.floor(lesson.duration / 60)}m ${lesson.duration % 60}s`}
+                                  </p>
                                 </div>
-                                {lesson.description && (
-                                  <p className="text-gray-600 text-xs mt-1">{lesson.description}</p>
-                                )}
-                                <p className="text-gray-500 text-xs mt-1">
-                                  Video: {lesson.videoUrl}
-                                  {lesson.duration && ` • ${Math.floor(lesson.duration / 60)}m ${lesson.duration % 60}s`}
-                                </p>
+                                <div className="flex shrink-0 flex-wrap gap-2 sm:ml-4">
+                                  <Button
+                                    onClick={() => openLessonEditor(module, moduleIndex, lesson)}
+                                    variant="outline"
+                                    className="text-xs"
+                                  >
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    onClick={() => handleToggleLessonPublish(lesson)}
+                                    variant="outline"
+                                    className="text-xs"
+                                  >
+                                    {lesson.status === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
+                                  </Button>
+                                  <Button
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: 'lesson',
+                                        id: lesson.id,
+                                        title: lesson.title,
+                                      })
+                                    }
+                                    variant="outline"
+                                    className="text-xs text-red-600 hover:text-red-700"
+                                  >
+                                    Delete
+                                  </Button>
+                                </div>
                               </div>
-                              <div className="flex gap-2 ml-4">
-                                <Button
-                                  onClick={() => openEditLesson(lesson)}
-                                  variant="outline"
-                                  className="text-xs"
-                                >
-                                  Edit
-                                </Button>
-                                <Button
-                                  onClick={() => handleToggleLessonPublish(lesson)}
-                                  variant="outline"
-                                  className="text-xs"
-                                >
-                                  {lesson.status === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
-                                </Button>
-                                <Button
-                                  onClick={() => setPendingDelete({ kind: 'lesson', id: lesson.id, title: lesson.title })}
-                                  variant="outline"
-                                  className="text-xs text-red-600 hover:text-red-700"
-                                >
-                                  Delete
-                                </Button>
-                              </div>
+                              <QuizSlot
+                                className="ml-4 sm:ml-6"
+                                label="Quiz after this lesson"
+                                hint="Optional. Students must pass it before the next lesson opens."
+                                quizzes={quizzesFor('LESSON', lesson.id)}
+                                courseId={courseId}
+                                onAdd={() => openLessonEditor(module, moduleIndex, lesson, true)}
+                              />
                             </div>
                           ))}
                       </div>
                     ) : (
-                      <p className="text-gray-500 text-sm pl-4 mt-2">No lessons yet</p>
+                      <p className="mt-2 rounded-lg border border-dashed bg-white/60 px-4 py-3 text-sm text-gray-500 sm:ml-4">
+                        No lessons in this module yet. Use{' '}
+                        <span className="font-medium text-gray-700">+ Lesson</span> to add one.
+                      </p>
                     )}
+                    <QuizSlot
+                      className="mt-3 sm:ml-4"
+                      label="Module test"
+                      hint="Optional. Opens after every lesson in this module; students must pass it before the next module."
+                      quizzes={quizzesFor('MODULE', module.id)}
+                      courseId={courseId}
+                      onAdd={() =>
+                        setQuizTarget({
+                          type: 'MODULE',
+                          courseId,
+                          moduleId: module.id,
+                          where: `End of module ${moduleIndex + 1}. ${module.title}`,
+                          title: `${module.title} test`,
+                        })
+                      }
+                    />
                   </Card>
                 ))}
             </div>
           ) : (
-            <p className="text-gray-500 text-center py-8">
-              No modules yet. Add your first module to get started.
-            </p>
+            <div className="flex flex-col items-center rounded-xl border border-dashed border-brand/30 bg-brand-soft/20 px-6 py-12 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand-strong">
+                <Layers className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h3 className="mt-4 font-semibold text-gray-900">No modules yet</h3>
+              <p className="mt-1 max-w-sm text-sm text-gray-600">
+                Modules group your lessons into topics, like “Introduction to GST”. Add the first
+                one to start building the course.
+              </p>
+              <Button onClick={() => setIsAddModuleOpen(true)} className="mt-5 gap-1.5">
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add first module
+              </Button>
+            </div>
           )}
         </Card>
+
+        <Card className="mt-6 p-4 sm:p-6">
+          <h2 className="mb-3 text-xl font-semibold text-gray-900">Final course test</h2>
+          <QuizSlot
+            label="Course test"
+            hint="Optional. Any enrolled student can take it; you set the number of attempts."
+            quizzes={quizzesFor('COURSE', courseId)}
+            courseId={courseId}
+            onAdd={() =>
+              setQuizTarget({
+                type: 'COURSE',
+                courseId,
+                where: `The whole course: ${course.title}`,
+                title: `${course.title} final test`,
+              })
+            }
+          />
+        </Card>
+
+        <AddQuizDialog target={quizTarget} onClose={() => setQuizTarget(null)} />
 
         <CourseEnrollmentsCard courseId={courseId} published={course.status === 'PUBLISHED'} />
 
@@ -624,251 +702,130 @@ export default function CourseEditorPage() {
         />
 
         {/* Add Module Modal */}
-        {isAddModuleOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Add Module</h2>
-              
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="module-title">Module Title *</Label>
-                  <Input
-                    id="module-title"
-                    value={moduleForm.title}
-                    onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                    placeholder="Enter module title"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="module-description">Description</Label>
-                  <Textarea
-                    id="module-description"
-                    value={moduleForm.description}
-                    onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
-                    placeholder="Enter module description"
-                    rows={3}
-                  />
-                </div>
+        <Dialog
+          open={isAddModuleOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setIsAddModuleOpen(false);
+              setModuleForm({ title: '', description: '' });
+            }
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Add Module</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="module-title">Module Title *</Label>
+                <Input
+                  id="module-title"
+                  autoFocus
+                  onKeyDown={(e) => e.key === 'Enter' && !savingModule && handleAddModule()}
+                  value={moduleForm.title}
+                  onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                  placeholder="Enter module title"
+                />
               </div>
 
-              <div className="flex gap-3 mt-6">
-                <Button
-                  onClick={() => {
-                    setIsAddModuleOpen(false);
-                    setModuleForm({ title: '', description: '' });
-                  }}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleAddModule}
-                  className="flex-1 bg-green-600 hover:bg-green-700"
-                >
-                  Add Module
-                </Button>
+              <div>
+                <Label htmlFor="module-description">Description</Label>
+                <Textarea
+                  id="module-description"
+                  value={moduleForm.description}
+                  onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
+                  placeholder="Enter module description"
+                  rows={3}
+                />
               </div>
             </div>
-          </div>
-        )}
+
+            <div className="mt-2 flex gap-3">
+              <Button
+                onClick={() => {
+                  setIsAddModuleOpen(false);
+                  setModuleForm({ title: '', description: '' });
+                }}
+                variant="outline"
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button onClick={handleAddModule} disabled={savingModule} className="flex-1 gap-2">
+                {savingModule && <InlineWave />}
+                {savingModule ? 'Adding…' : 'Add module'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Edit Module Modal */}
-        {editingModule && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Edit Module</h2>
-              
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="edit-module-title">Module Title *</Label>
-                  <Input
-                    id="edit-module-title"
-                    value={moduleForm.title}
-                    onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-                    placeholder="Enter module title"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="edit-module-description">Description</Label>
-                  <Textarea
-                    id="edit-module-description"
-                    value={moduleForm.description}
-                    onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
-                    placeholder="Enter module description"
-                    rows={3}
-                  />
-                </div>
+        <Dialog
+          open={!!editingModule}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditingModule(null);
+              setModuleForm({ title: '', description: '' });
+            }
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Module</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="edit-module-title">Module Title *</Label>
+                <Input
+                  id="edit-module-title"
+                  onKeyDown={(e) => e.key === 'Enter' && !savingModule && handleUpdateModule()}
+                  value={moduleForm.title}
+                  onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
+                  placeholder="Enter module title"
+                />
               </div>
 
-              <div className="flex gap-3 mt-6">
-                <Button
-                  onClick={() => {
-                    setEditingModule(null);
-                    setModuleForm({ title: '', description: '' });
-                  }}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleUpdateModule}
-                  className="flex-1"
-                >
-                  Update Module
-                </Button>
+              <div>
+                <Label htmlFor="edit-module-description">Description</Label>
+                <Textarea
+                  id="edit-module-description"
+                  value={moduleForm.description}
+                  onChange={(e) => setModuleForm({ ...moduleForm, description: e.target.value })}
+                  placeholder="Enter module description"
+                  rows={3}
+                />
               </div>
             </div>
-          </div>
-        )}
 
-        {/* Add Lesson Modal */}
-        {isAddLessonOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Add Lesson</h2>
-              
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="lesson-title">Lesson Title *</Label>
-                  <Input
-                    id="lesson-title"
-                    value={lessonForm.title}
-                    onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-                    placeholder="Enter lesson title"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="lesson-video">YouTube Video URL *</Label>
-                  <Input
-                    id="lesson-video"
-                    value={lessonForm.videoUrl}
-                    onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="lesson-duration">Duration (seconds)</Label>
-                  <Input
-                    id="lesson-duration"
-                    type="number"
-                    value={lessonForm.duration}
-                    onChange={(e) => setLessonForm({ ...lessonForm, duration: e.target.value })}
-                    placeholder="e.g., 600 for 10 minutes"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="lesson-description">Description</Label>
-                  <Textarea
-                    id="lesson-description"
-                    value={lessonForm.description}
-                    onChange={(e) => setLessonForm({ ...lessonForm, description: e.target.value })}
-                    placeholder="Enter lesson description"
-                    rows={3}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-3 mt-6">
-                <Button
-                  onClick={() => {
-                    setIsAddLessonOpen(false);
-                    setSelectedModuleId(null);
-                    setLessonForm({ title: '', description: '', videoUrl: '', duration: '' });
-                  }}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleAddLesson}
-                  className="flex-1"
-                >
-                  Add Lesson
-                </Button>
-              </div>
+            <div className="mt-2 flex gap-3">
+              <Button
+                onClick={() => {
+                  setEditingModule(null);
+                  setModuleForm({ title: '', description: '' });
+                }}
+                variant="outline"
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button onClick={handleUpdateModule} disabled={savingModule} className="flex-1 gap-2">
+                {savingModule && <InlineWave />}
+                {savingModule ? 'Saving…' : 'Save module'}
+              </Button>
             </div>
-          </div>
-        )}
+          </DialogContent>
+        </Dialog>
 
-        {/* Edit Lesson Modal */}
-        {editingLesson && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-            <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Edit Lesson</h2>
-              
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="edit-lesson-title">Lesson Title *</Label>
-                  <Input
-                    id="edit-lesson-title"
-                    value={lessonForm.title}
-                    onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-                    placeholder="Enter lesson title"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="edit-lesson-video">YouTube Video URL *</Label>
-                  <Input
-                    id="edit-lesson-video"
-                    value={lessonForm.videoUrl}
-                    onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="edit-lesson-duration">Duration (seconds)</Label>
-                  <Input
-                    id="edit-lesson-duration"
-                    type="number"
-                    value={lessonForm.duration}
-                    onChange={(e) => setLessonForm({ ...lessonForm, duration: e.target.value })}
-                    placeholder="e.g., 600 for 10 minutes"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="edit-lesson-description">Description</Label>
-                  <Textarea
-                    id="edit-lesson-description"
-                    value={lessonForm.description}
-                    onChange={(e) => setLessonForm({ ...lessonForm, description: e.target.value })}
-                    placeholder="Enter lesson description"
-                    rows={3}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-3 mt-6">
-                <Button
-                  onClick={() => {
-                    setEditingLesson(null);
-                    setLessonForm({ title: '', description: '', videoUrl: '', duration: '' });
-                  }}
-                  variant="outline"
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleUpdateLesson}
-                  className="flex-1"
-                >
-                  Update Lesson
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+        <LessonDialog
+          target={lessonTarget}
+          onClose={() => setLessonTarget(null)}
+          onSaved={() => {
+            setLessonTarget(null);
+            // Refresh in place: the page stays where it is
+            fetchCourse();
+            loadQuizzes();
+          }}
+        />
       </div>
     </div>
   );

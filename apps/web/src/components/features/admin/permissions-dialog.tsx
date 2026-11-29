@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +19,7 @@ import {
   type StaffPermission,
 } from '@/lib/admin-api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 interface PermissionsDialogProps {
   staff: { staffProfileId: string; name: string } | null;
@@ -39,7 +40,15 @@ export function PermissionsDialog({ staff, onClose }: PermissionsDialogProps) {
     staffPermissionsApi
       .list(staff.staffProfileId)
       .then((rows) => !cancelled && setGranted(rows))
-      .catch((err) => !cancelled && toast({ variant: 'destructive', title: 'Could not load permissions', description: getApiErrorMessage(err) }))
+      .catch(
+        (err) =>
+          !cancelled &&
+          toast({
+            variant: 'destructive',
+            title: 'Could not load permissions',
+            description: getApiErrorMessage(err),
+          })
+      )
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -59,7 +68,11 @@ export function PermissionsDialog({ staff, onClose }: PermissionsDialogProps) {
         setGranted((prev) => [...prev, row]);
       }
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Permission not changed', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Permission not changed',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusy(null);
     }
@@ -72,11 +85,13 @@ export function PermissionsDialog({ staff, onClose }: PermissionsDialogProps) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Permissions: {staff?.name}</DialogTitle>
-          <DialogDescription>Administrators always have every permission. Changes take effect immediately.</DialogDescription>
+          <DialogDescription>
+            Administrators always have every permission. Changes take effect immediately.
+          </DialogDescription>
         </DialogHeader>
         {loading ? (
           <div className="flex justify-center py-6">
-            <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+            <WaveLoader size="sm" />
           </div>
         ) : (
           <ul className="space-y-2">
@@ -95,7 +110,7 @@ export function PermissionsDialog({ staff, onClose }: PermissionsDialogProps) {
                     <span>
                       <span className="block text-sm font-medium text-gray-900">
                         {p.label}
-                        {busy === p.value && <Loader2 className="ml-2 inline h-3 w-3 animate-spin" />}
+                        {busy === p.value && <InlineWave className="ml-2 inline" />}
                       </span>
                       <span className="block text-xs text-gray-500">{p.description}</span>
                     </span>

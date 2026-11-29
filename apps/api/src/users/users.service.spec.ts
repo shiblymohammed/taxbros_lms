@@ -2,11 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UserRole, UserStatus, StaffCategory } from '@prisma/client';
-import {
-  ConflictException,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto, FilterUsersDto } from './dto';
 import * as bcrypt from 'bcrypt';
 
@@ -23,6 +19,7 @@ describe('UsersService', () => {
       update: jest.fn(),
       count: jest.fn(),
       findMany: jest.fn(),
+      delete: jest.fn(),
     },
     student: {
       findUnique: jest.fn(),
@@ -127,9 +124,7 @@ describe('UsersService', () => {
         role: UserRole.STUDENT,
       };
 
-      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(BadRequestException);
     });
 
     it('should throw BadRequestException if staff profile missing for STAFF role', async () => {
@@ -139,9 +134,7 @@ describe('UsersService', () => {
         role: UserRole.STAFF,
       };
 
-      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(BadRequestException);
     });
 
     it('should throw ConflictException if email already exists', async () => {
@@ -159,9 +152,7 @@ describe('UsersService', () => {
 
       mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
 
-      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(ConflictException);
       expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith({
         where: { email: 'existing@example.com' },
       });
@@ -186,9 +177,7 @@ describe('UsersService', () => {
         admissionId: 'STU2024001',
       });
 
-      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(ConflictException);
     });
 
     it('should throw ConflictException if staffId already exists', async () => {
@@ -213,9 +202,7 @@ describe('UsersService', () => {
         staffId: 'STF2024001',
       });
 
-      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(service.create(createDto, 'admin-uuid')).rejects.toThrow(ConflictException);
     });
   });
 
@@ -258,7 +245,7 @@ describe('UsersService', () => {
           where: expect.objectContaining({
             role: UserRole.STUDENT,
           }),
-        }),
+        })
       );
     });
 
@@ -279,7 +266,7 @@ describe('UsersService', () => {
           where: expect.objectContaining({
             status: UserStatus.ACTIVE,
           }),
-        }),
+        })
       );
     });
 
@@ -300,7 +287,7 @@ describe('UsersService', () => {
           where: expect.objectContaining({
             OR: expect.any(Array),
           }),
-        }),
+        })
       );
     });
   });
@@ -318,9 +305,7 @@ describe('UsersService', () => {
     it('should throw NotFoundException if user not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.findOne('nonexistent-uuid')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.findOne('nonexistent-uuid')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -351,7 +336,7 @@ describe('UsersService', () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.update('nonexistent-uuid', { email: 'new@example.com' }),
+        service.update('nonexistent-uuid', { email: 'new@example.com' })
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -364,9 +349,7 @@ describe('UsersService', () => {
         .mockResolvedValueOnce(mockUser)
         .mockResolvedValueOnce({ id: 'other-user-uuid', email: 'existing@example.com' });
 
-      await expect(service.update('user-uuid', updateDto)).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(service.update('user-uuid', updateDto)).rejects.toThrow(ConflictException);
     });
   });
 
@@ -389,9 +372,7 @@ describe('UsersService', () => {
     it('should throw NotFoundException if user not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.activate('nonexistent-uuid')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.activate('nonexistent-uuid')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -410,15 +391,54 @@ describe('UsersService', () => {
       expect(result.status).toBe(UserStatus.INACTIVE);
       expect(result).not.toHaveProperty('passwordHash');
       // R2.10: every session is revoked
-      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: mockUser.id } });
+      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: mockUser.id },
+      });
     });
 
     it('should throw NotFoundException if user not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.deactivate('nonexistent-uuid')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.deactivate('nonexistent-uuid')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes a student and returns their name', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({ ...mockUser, staffProfile: null });
+      mockPrismaService.user.delete.mockResolvedValue(mockUser);
+
+      const result = await service.remove('user-uuid', 'admin-uuid');
+
+      expect(mockPrismaService.user.delete).toHaveBeenCalledWith({ where: { id: 'user-uuid' } });
+      expect(result).toMatchObject({ id: 'user-uuid', role: UserRole.STUDENT, name: 'John Doe' });
+    });
+
+    it('refuses to delete your own account', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({ ...mockUser, staffProfile: null });
+      await expect(service.remove('user-uuid', 'user-uuid')).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.user.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN])(
+      'refuses to delete a %s account',
+      async (role) => {
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          ...mockUser,
+          role,
+          studentProfile: null,
+          staffProfile: null,
+        });
+        await expect(service.remove('user-uuid', 'admin-uuid')).rejects.toThrow(
+          BadRequestException
+        );
+        expect(mockPrismaService.user.delete).not.toHaveBeenCalled();
+      }
+    );
+
+    it('throws NotFoundException for an unknown user', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      await expect(service.remove('missing', 'admin-uuid')).rejects.toThrow(NotFoundException);
     });
   });
 });

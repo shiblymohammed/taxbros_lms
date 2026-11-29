@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2, Undo2 } from 'lucide-react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeft, CheckCircle2, Pencil, Plus, Send, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -20,11 +20,34 @@ import { QuestionEditor } from '@/components/features/admin/question-editor';
 import { useToast } from '@/hooks/use-toast';
 import { marksSummary, quizAdminApi, type AdminQuiz, type QuestionPayload } from '@/lib/admin-api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { WaveLoader } from '@/components/ui/wave-loader';
+import { returnTo } from '@/components/shared/scroll-memory';
 
-type Details = { title: string; description: string; totalMarks: string; passMark: string; timeLimit: string; maxAttempts: string };
+type Details = {
+  title: string;
+  description: string;
+  totalMarks: string;
+  passMark: string;
+  timeLimit: string;
+  maxAttempts: string;
+};
 
 /** Quiz editor: details, questions, publishing (R23, R24). */
 export default function QuizEditorPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <WaveLoader size="md" label="Loading…" />
+        </div>
+      }
+    >
+      <QuizEditor />
+    </Suspense>
+  );
+}
+
+function QuizEditor() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { toast } = useToast();
@@ -37,12 +60,22 @@ export default function QuizEditorPage() {
   const [details, setDetails] = useState<Details | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Opened from the course builder (?course=…): go back there, not to the quiz list
+  const fromCourse = useSearchParams().get('course');
+  const backHref = fromCourse
+    ? `/admin/courses/${encodeURIComponent(fromCourse)}`
+    : '/admin/quizzes';
+  const backLabel = fromCourse ? 'Back to course builder' : 'All quizzes';
 
   const load = useCallback(async () => {
     try {
       setQuiz(await quizAdminApi.get(id));
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load the quiz', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load the quiz',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -55,14 +88,17 @@ export default function QuizEditorPage() {
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        <WaveLoader size="md" label="Loading…" />
       </div>
     );
   }
   if (!quiz) {
     return (
       <div className="container mx-auto max-w-3xl px-4 py-10 text-center text-gray-600">
-        Quiz not found. <Link href="/admin/quizzes" className="underline">Back to quizzes</Link>
+        Quiz not found.{' '}
+        <Link href={backHref} className="underline">
+          {fromCourse ? 'Back to course builder' : 'Back to quizzes'}
+        </Link>
       </div>
     );
   }
@@ -75,7 +111,9 @@ export default function QuizEditorPage() {
     setSavingQuestion(true);
     try {
       if (editingId === 'new') {
-        const nextOrder = questions.length ? Math.max(...questions.map((q) => q.displayOrder)) + 1 : 0;
+        const nextOrder = questions.length
+          ? Math.max(...questions.map((q) => q.displayOrder)) + 1
+          : 0;
         await quizAdminApi.addQuestion(quiz.id, { ...payload, displayOrder: nextOrder });
       } else if (editingId) {
         await quizAdminApi.updateQuestion(editingId, payload);
@@ -83,7 +121,11 @@ export default function QuizEditorPage() {
       setEditingId(null);
       await load();
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Question not saved', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Question not saved',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setSavingQuestion(false);
     }
@@ -95,7 +137,11 @@ export default function QuizEditorPage() {
       await quizAdminApi.removeQuestion(questionId);
       await load();
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Question not deleted', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Question not deleted',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusy(false);
     }
@@ -109,7 +155,11 @@ export default function QuizEditorPage() {
       await load();
       toast({ title: publish ? 'Quiz published' : 'Quiz moved back to draft' });
     } catch (err) {
-      toast({ variant: 'destructive', title: publish ? 'Not published' : 'Not changed', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: publish ? 'Not published' : 'Not changed',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusy(false);
     }
@@ -121,13 +171,17 @@ export default function QuizEditorPage() {
     const total = Number(details.totalMarks);
     const pass = Number(details.passMark);
     if (!details.title.trim()) return setDetailsError('Enter a title.');
-    if (!Number.isInteger(total) || total < 1) return setDetailsError('Total marks must be a whole number of at least 1.');
-    if (!Number.isInteger(pass) || pass < 0 || pass > total) return setDetailsError('Pass mark must be between 0 and the total.');
+    if (!Number.isInteger(total) || total < 1)
+      return setDetailsError('Total marks must be a whole number of at least 1.');
+    if (!Number.isInteger(pass) || pass < 0 || pass > total)
+      return setDetailsError('Pass mark must be between 0 and the total.');
     const optional = (v: string) => (v.trim() === '' ? undefined : Number(v));
     const time = optional(details.timeLimit);
     const attempts = optional(details.maxAttempts);
-    if (time !== undefined && (!Number.isInteger(time) || time < 1)) return setDetailsError('Time limit must be whole minutes.');
-    if (attempts !== undefined && (!Number.isInteger(attempts) || attempts < 1)) return setDetailsError('Max attempts must be at least 1.');
+    if (time !== undefined && (!Number.isInteger(time) || time < 1))
+      return setDetailsError('Time limit must be whole minutes.');
+    if (attempts !== undefined && (!Number.isInteger(attempts) || attempts < 1))
+      return setDetailsError('Max attempts must be at least 1.');
     setBusy(true);
     try {
       await quizAdminApi.update(quiz.id, {
@@ -151,9 +205,14 @@ export default function QuizEditorPage() {
     setBusy(true);
     try {
       await quizAdminApi.remove(quiz.id);
-      router.replace('/admin/quizzes');
+      returnTo(backHref);
+      router.replace(backHref);
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Quiz not deleted', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Quiz not deleted',
+        description: getApiErrorMessage(err),
+      });
       setBusy(false);
       setConfirmDelete(false);
     }
@@ -161,14 +220,22 @@ export default function QuizEditorPage() {
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-6 sm:py-8">
-      <Link href="/admin/quizzes" className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
-        <ArrowLeft className="h-4 w-4" /> All quizzes
+      <Link
+        href={backHref}
+        onClick={() => returnTo(backHref)}
+        className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
+      >
+        <ArrowLeft className="h-4 w-4" /> {backLabel}
       </Link>
 
       <Card className="mb-6">
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <CardTitle className="flex flex-wrap items-center gap-2 text-xl font-bold sm:text-2xl">
+            <CardTitle
+              role="heading"
+              aria-level={1}
+              className="flex flex-wrap items-center gap-2 text-xl font-bold sm:text-2xl"
+            >
               {quiz.title}
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -181,8 +248,16 @@ export default function QuizEditorPage() {
             <CardDescription>
               Pass mark {quiz.passMark} of {quiz.totalMarks}
               {quiz.timeLimit ? ` · ${quiz.timeLimit} min` : ' · no time limit'}
-              {quiz.maxAttempts ? ` · ${quiz.maxAttempts} attempt${quiz.maxAttempts === 1 ? '' : 's'}` : ' · unlimited attempts'}
-              {` · attached to a ${quiz.attachmentType.toLowerCase()}`}
+              {quiz.attachmentType !== 'COURSE'
+                ? ' · retake until passed'
+                : quiz.maxAttempts
+                  ? ` · ${quiz.maxAttempts} attempt${quiz.maxAttempts === 1 ? '' : 's'}`
+                  : ' · unlimited attempts'}
+              {quiz.attachmentType === 'LESSON'
+                ? ' · after a lesson'
+                : quiz.attachmentType === 'MODULE'
+                  ? ' · module test'
+                  : ' · course test'}
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -206,15 +281,32 @@ export default function QuizEditorPage() {
               <Pencil className="h-4 w-4" /> Edit details
             </Button>
             {published ? (
-              <Button variant="outline" size="sm" className="gap-1.5" disabled={busy} onClick={() => setPublished(false)}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                disabled={busy}
+                onClick={() => setPublished(false)}
+              >
                 <Undo2 className="h-4 w-4" /> Unpublish
               </Button>
             ) : (
-              <Button size="sm" className="gap-1.5" disabled={busy || !matches} onClick={() => setPublished(true)}>
+              <Button
+                size="sm"
+                className="gap-1.5"
+                disabled={busy || !matches}
+                onClick={() => setPublished(true)}
+              >
                 <Send className="h-4 w-4" /> Publish
               </Button>
             )}
-            <Button variant="outline" size="sm" className="gap-1.5 text-red-700" disabled={busy} onClick={() => setConfirmDelete(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 text-red-700"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
               <Trash2 className="h-4 w-4" /> Delete
             </Button>
           </div>
@@ -235,7 +327,8 @@ export default function QuizEditorPage() {
           </p>
           {published && (
             <p className="mt-3 text-sm text-gray-600">
-              Students can see this quiz. Changing questions now changes what future attempts are marked against.
+              Students can see this quiz. Changing questions now changes what future attempts are
+              marked against.
             </p>
           )}
         </CardContent>
@@ -245,7 +338,12 @@ export default function QuizEditorPage() {
         {questions.map((q, index) => (
           <li key={q.id}>
             {editingId === q.id ? (
-              <QuestionEditor question={q} saving={savingQuestion} onSave={saveQuestion} onCancel={() => setEditingId(null)} />
+              <QuestionEditor
+                question={q}
+                saving={savingQuestion}
+                onSave={saveQuestion}
+                onCancel={() => setEditingId(null)}
+              />
             ) : (
               <Card>
                 <CardContent className="p-4">
@@ -257,7 +355,12 @@ export default function QuizEditorPage() {
                       </span>
                     </p>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" disabled={busy || editingId !== null} onClick={() => setEditingId(q.id)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || editingId !== null}
+                        onClick={() => setEditingId(q.id)}
+                      >
                         Edit
                       </Button>
                       <Button
@@ -277,7 +380,9 @@ export default function QuizEditorPage() {
                         key={o.id}
                         className={`rounded px-2 py-1 ${o.id === q.correctAnswer ? 'bg-green-50 font-medium text-green-800' : 'text-gray-700'}`}
                       >
-                        {o.id === q.correctAnswer && <span className="sr-only">Correct answer: </span>}
+                        {o.id === q.correctAnswer && (
+                          <span className="sr-only">Correct answer: </span>
+                        )}
                         {o.text}
                       </li>
                     ))}
@@ -291,9 +396,18 @@ export default function QuizEditorPage() {
 
       <div className="mt-4">
         {editingId === 'new' ? (
-          <QuestionEditor saving={savingQuestion} onSave={saveQuestion} onCancel={() => setEditingId(null)} />
+          <QuestionEditor
+            saving={savingQuestion}
+            onSave={saveQuestion}
+            onCancel={() => setEditingId(null)}
+          />
         ) : (
-          <Button variant="outline" className="gap-2" disabled={editingId !== null || busy} onClick={() => setEditingId('new')}>
+          <Button
+            variant="outline"
+            className="gap-2"
+            disabled={editingId !== null || busy}
+            onClick={() => setEditingId('new')}
+          >
             <Plus className="h-4 w-4" /> Add question
           </Button>
         )}
@@ -303,12 +417,17 @@ export default function QuizEditorPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Quiz details</DialogTitle>
-            <DialogDescription>To attach the quiz somewhere else, create a new quiz.</DialogDescription>
+            <DialogDescription>
+              To attach the quiz somewhere else, create a new quiz.
+            </DialogDescription>
           </DialogHeader>
           {details && (
             <form onSubmit={saveDetails} noValidate className="space-y-4">
               {detailsError && (
-                <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <p
+                  role="alert"
+                  className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
                   {detailsError}
                 </p>
               )}
@@ -321,20 +440,28 @@ export default function QuizEditorPage() {
                   ['timeLimit', 'Time limit in minutes (optional)', 'number'],
                   ['maxAttempts', 'Max attempts (optional)', 'number'],
                 ] as Array<[keyof Details, string, string]>
-              ).map(([key, label, type]) => (
-                <div key={key} className="space-y-1.5">
-                  <Label htmlFor={`details-${key}`}>{label}</Label>
-                  <Input
-                    id={`details-${key}`}
-                    type={type}
-                    value={details[key]}
-                    onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
-                    disabled={busy}
-                  />
-                </div>
-              ))}
+              )
+                // Lesson and module quizzes can always be retaken until passed
+                .filter(([key]) => key !== 'maxAttempts' || quiz.attachmentType === 'COURSE')
+                .map(([key, label, type]) => (
+                  <div key={key} className="space-y-1.5">
+                    <Label htmlFor={`details-${key}`}>{label}</Label>
+                    <Input
+                      id={`details-${key}`}
+                      type={type}
+                      value={details[key]}
+                      onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
+                      disabled={busy}
+                    />
+                  </div>
+                ))}
               <DialogFooter className="gap-2 sm:gap-0">
-                <Button type="button" variant="outline" onClick={() => setDetails(null)} disabled={busy}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDetails(null)}
+                  disabled={busy}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={busy}>

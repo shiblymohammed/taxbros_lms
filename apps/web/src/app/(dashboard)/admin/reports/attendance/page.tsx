@@ -4,12 +4,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Calendar, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Label } from '@/components/ui/label';
 import { reportsApi, classesApi, type MonthlyStudentAttendanceRow } from '@/lib/api';
 import { exportToCSV } from '@/lib/csv-export';
 import { averageAttendance } from '@/lib/report-stats';
+import { WaveLoader } from '@/components/ui/wave-loader';
 
 const currentYear = new Date().getFullYear();
 const currentMonth = new Date().getMonth() + 1;
@@ -48,7 +62,7 @@ export default function MonthlyReportsPage() {
   useEffect(() => {
     const fetchClasses = async () => {
       try {
-        const data = await classesApi.getAll();
+        const data = await classesApi.forRegister();
         setClasses(data);
       } catch (err) {
         console.error('Failed to fetch classes:', err);
@@ -70,7 +84,7 @@ export default function MonthlyReportsPage() {
         year: selectedYear,
         month: selectedMonth,
       };
-      
+
       if (selectedClassId !== 'all') {
         params.classId = selectedClassId;
       }
@@ -94,18 +108,18 @@ export default function MonthlyReportsPage() {
   const handleExportToCSV = () => {
     if (reportData.length === 0) return; // the button is disabled when there is nothing to export
 
-    const exportData = reportData.map(row => ({
+    const exportData = reportData.map((row) => ({
       'Student Name': row.studentName,
       'Admission ID': row.admissionId,
-      'Class': row.className,
-      'Present': row.presentCount,
-      'Late': row.lateCount,
-      'Absent': row.absentCount,
-      'Unmarked': row.unmarkedCount,
+      Class: row.className,
+      Present: row.presentCount,
+      Late: row.lateCount,
+      Absent: row.absentCount,
+      Unmarked: row.unmarkedCount,
       'Attendance %': row.percentage !== null ? `${row.percentage.toFixed(2)}%` : 'N/A',
     }));
 
-    const monthName = months.find(m => m.value === selectedMonth)?.label || selectedMonth;
+    const monthName = months.find((m) => m.value === selectedMonth)?.label || selectedMonth;
     const filename = `attendance_report_${monthName}_${selectedYear}.csv`;
     exportToCSV(exportData, filename);
   };
@@ -114,14 +128,14 @@ export default function MonthlyReportsPage() {
     if (percentage === null) {
       return <span className="text-muted-foreground">N/A</span>;
     }
-    
+
     let colorClass = 'text-green-600';
     if (percentage < 75) {
       colorClass = 'text-red-600';
     } else if (percentage < 85) {
       colorClass = 'text-yellow-600';
     }
-    
+
     return <span className={`font-semibold ${colorClass}`}>{percentage.toFixed(2)}%</span>;
   };
 
@@ -186,10 +200,7 @@ export default function MonthlyReportsPage() {
 
             <div className="space-y-2">
               <Label htmlFor="class-select">Class</Label>
-              <Select
-                value={selectedClassId}
-                onValueChange={setSelectedClassId}
-              >
+              <Select value={selectedClassId} onValueChange={setSelectedClassId}>
                 <SelectTrigger id="class-select">
                   <SelectValue placeholder="Select class" />
                 </SelectTrigger>
@@ -223,17 +234,18 @@ export default function MonthlyReportsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Calendar className="h-5 w-5" />
-            Attendance Report - {months.find(m => m.value === selectedMonth)?.label} {selectedYear}
+            Attendance Report - {months.find((m) => m.value === selectedMonth)?.label}{' '}
+            {selectedYear}
           </CardTitle>
           <CardDescription>
-            Showing attendance data for {reportData.length} student{reportData.length !== 1 ? 's' : ''}
+            Showing attendance data for {reportData.length} student
+            {reportData.length !== 1 ? 's' : ''}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              <span className="ml-3 text-muted-foreground">Loading report...</span>
+              <WaveLoader size="md" label="Loading report…" />
             </div>
           ) : error ? (
             <div className="text-center py-12">
@@ -246,7 +258,9 @@ export default function MonthlyReportsPage() {
           ) : reportData.length === 0 ? (
             <div className="text-center py-12">
               <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No attendance data found for the selected period</p>
+              <p className="text-muted-foreground">
+                No attendance data found for the selected period
+              </p>
             </div>
           ) : (
             <div className="rounded-md border">
@@ -272,8 +286,12 @@ export default function MonthlyReportsPage() {
                       <TableCell className="text-center">{row.presentCount}</TableCell>
                       <TableCell className="text-center">{row.lateCount}</TableCell>
                       <TableCell className="text-center">{row.absentCount}</TableCell>
-                      <TableCell className="text-center text-muted-foreground">{row.unmarkedCount}</TableCell>
-                      <TableCell className="text-center">{formatPercentage(row.percentage)}</TableCell>
+                      <TableCell className="text-center text-muted-foreground">
+                        {row.unmarkedCount}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {formatPercentage(row.percentage)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -291,9 +309,7 @@ export default function MonthlyReportsPage() {
                 </div>
                 <div>
                   <p className="text-muted-foreground">Avg Attendance</p>
-                  <p className="text-lg font-semibold">
-                    {averageAttendance(reportData)}
-                  </p>
+                  <p className="text-lg font-semibold">{averageAttendance(reportData)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Total Present</p>

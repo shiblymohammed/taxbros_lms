@@ -126,6 +126,7 @@ model Staff {
   user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   permissions       StaffPermission[]
   attendanceRecords StaffAttendance[]
+  classAssignments  ClassTeacher[]
 
   // Indexes
   @@index([staffId])
@@ -194,11 +195,29 @@ model Class {
   // Relations
   enrollments         ClassEnrollment[]
   attendanceRegisters StudentAttendanceRegister[]
+  teachers            ClassTeacher[]
 
   // Indexes
   @@index([name])
   @@index([status])
   @@map("classes")
+}
+
+// Staff who teach a class: they take its attendance; other staff cannot (administrators can for every class)
+model ClassTeacher {
+  id        String   @id @default(uuid())
+  classId   String
+  staffId   String
+  createdAt DateTime @default(now())
+
+  // Relations
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  // Indexes and Constraints
+  @@unique([classId, staffId])
+  @@index([staffId])
+  @@map("class_teachers")
 }
 
 model ClassEnrollment {

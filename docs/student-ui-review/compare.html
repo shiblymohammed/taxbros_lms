@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;padding:28px;background:#0b3b47;font:15px "Segoe UI",system-ui,sans-serif;color:#fff}
+h1{margin:0 0 4px;font-size:24px} p.sub{margin:0 0 22px;color:#b8d2d8}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px;align-items:start}
+.row.phone{grid-template-columns:repeat(2,390px);justify-content:center;gap:60px}
+figure{margin:0} figcaption{font-weight:700;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+figcaption span{font-size:12px;padding:2px 9px;border-radius:99px}
+.b span{background:#fde2e2;color:#b91c1c}.a span{background:#d1fae5;color:#047857}
+img{width:100%;display:block;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35);background:#fff}
+</style></head><body><div id="r"></div><script>
+const q=new URLSearchParams(location.search), n=q.get('n'), t=q.get('t');
+const f=(d,v)=>`${d}/${n}-${v}.png`;
+document.getElementById('r').innerHTML=`<h1>${t}</h1><p class="sub">Left: current app. Right: proposed design.</p>
+<div class="row"><figure class="b"><figcaption>Before <span>desktop</span></figcaption><img src="${f('before','desktop')}"></figure>
+<figure class="a"><figcaption>After <span>desktop</span></figcaption><img src="${f('after','desktop')}"></figure></div>
+<div class="row phone"><figure class="b"><figcaption>Before <span>phone</span></figcaption><img src="${f('before','phone')}"></figure>
+<figure class="a"><figcaption>After <span>phone</span></figcaption><img src="${f('after','phone')}"></figure></div>`;
+</script></body></html>

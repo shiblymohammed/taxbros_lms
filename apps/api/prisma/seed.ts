@@ -46,7 +46,12 @@ function resolvePassword(): string {
   return password || DEV_DEFAULT_PASSWORD;
 }
 
-async function upsertUser(email: string, role: UserRole, passwordHash: string, resetPasswords: boolean) {
+async function upsertUser(
+  email: string,
+  role: UserRole,
+  passwordHash: string,
+  resetPasswords: boolean
+) {
   return prisma.user.upsert({
     where: { email },
     update: resetPasswords
@@ -57,7 +62,12 @@ async function upsertUser(email: string, role: UserRole, passwordHash: string, r
 }
 
 async function seedPeople(passwordHash: string, resetPasswords: boolean) {
-  const superAdmin = await upsertUser(`superadmin@${DOMAIN}`, UserRole.SUPER_ADMIN, passwordHash, resetPasswords);
+  const superAdmin = await upsertUser(
+    `superadmin@${DOMAIN}`,
+    UserRole.SUPER_ADMIN,
+    passwordHash,
+    resetPasswords
+  );
 
   const staffDefs = [
     {
@@ -109,13 +119,26 @@ async function seedPeople(passwordHash: string, resetPasswords: boolean) {
 
   // Fictional names only
   const names = [
-    ['Aarav', 'Pillai'], ['Diya', 'Thomas'], ['Ishaan', 'Kurian'], ['Meera', 'Varghese'], ['Rohan', 'Joseph'],
-    ['Sneha', 'Iyer'], ['Arjun', 'Das'], ['Kavya', 'Krishnan'], ['Nikhil', 'Mathew'], ['Priya', 'George'],
+    ['Aarav', 'Pillai'],
+    ['Diya', 'Thomas'],
+    ['Ishaan', 'Kurian'],
+    ['Meera', 'Varghese'],
+    ['Rohan', 'Joseph'],
+    ['Sneha', 'Iyer'],
+    ['Arjun', 'Das'],
+    ['Kavya', 'Krishnan'],
+    ['Nikhil', 'Mathew'],
+    ['Priya', 'George'],
   ];
   const students = [];
   for (let i = 0; i < names.length; i++) {
     const n = String(i + 1).padStart(2, '0');
-    const user = await upsertUser(`student${n}@${DOMAIN}`, UserRole.STUDENT, passwordHash, resetPasswords);
+    const user = await upsertUser(
+      `student${n}@${DOMAIN}`,
+      UserRole.STUDENT,
+      passwordHash,
+      resetPasswords
+    );
     const student = await prisma.student.upsert({
       where: { userId: user.id },
       update: {},
@@ -137,8 +160,18 @@ async function seedPeople(passwordHash: string, resetPasswords: boolean) {
 
 async function seedClasses(students: { id: string }[]) {
   const classDefs = [
-    { name: 'GST Practitioner Batch A', description: 'Morning batch', members: students.slice(0, 5) },
-    { name: 'Income Tax Batch B', description: 'Evening batch', members: students.slice(5, 10) },
+    {
+      name: 'GST Practitioner Batch A',
+      description: 'Morning batch',
+      members: students.slice(0, 5),
+      teacher: 'TB-STF-001',
+    },
+    {
+      name: 'Income Tax Batch B',
+      description: 'Evening batch',
+      members: students.slice(5, 10),
+      teacher: 'TB-STF-002',
+    },
   ];
   for (const def of classDefs) {
     const cls = await prisma.class.upsert({
@@ -151,6 +184,18 @@ async function seedClasses(students: { id: string }[]) {
         where: { studentId_classId: { studentId: s.id, classId: cls.id } },
         update: {},
         create: { studentId: s.id, classId: cls.id },
+      });
+    }
+    // The class teacher takes its attendance (other staff cannot)
+    const teacher = await prisma.staff.findUnique({
+      where: { staffId: def.teacher },
+      select: { id: true },
+    });
+    if (teacher) {
+      await prisma.classTeacher.upsert({
+        where: { classId_staffId: { classId: cls.id, staffId: teacher.id } },
+        update: {},
+        create: { classId: cls.id, staffId: teacher.id },
       });
     }
   }
@@ -180,7 +225,7 @@ async function seedCourse(createdBy: string, students: { id: string }[]) {
       data: {
         title: COURSE_TITLE,
         description:
-          'A guided introduction to GST, income tax and company incorporation, with practice labs. Demo content: replace the videos with the institute\'s own.',
+          "A guided introduction to GST, income tax and company incorporation, with practice labs. Demo content: replace the videos with the institute's own.",
         status: 'PUBLISHED',
         createdBy,
         modules: {
@@ -247,11 +292,31 @@ async function seedQuizzes(courseId: string, moduleId: string | null, createdBy:
       attachmentType: moduleId ? QuizAttachmentType.MODULE : QuizAttachmentType.COURSE,
       ...(moduleId ? { moduleId } : { courseId }),
       questions: [
-        { text: 'How many characters does a GSTIN have?', options: ['10', '12', '15', '18'], correct: 2 },
-        { text: 'GST came into force in India in which year?', options: ['2014', '2016', '2017', '2019'], correct: 2 },
-        { text: 'Which return reports outward supplies?', options: ['GSTR-1', 'GSTR-3B', 'GSTR-9', 'ITR-1'], correct: 0 },
-        { text: 'Tax on supplies within one state is shared as:', options: ['IGST only', 'CGST + SGST', 'Customs duty', 'Cess only'], correct: 1 },
-        { text: 'Which tax applies to supplies between two states?', options: ['SGST', 'UTGST', 'IGST', 'CGST'], correct: 2 },
+        {
+          text: 'How many characters does a GSTIN have?',
+          options: ['10', '12', '15', '18'],
+          correct: 2,
+        },
+        {
+          text: 'GST came into force in India in which year?',
+          options: ['2014', '2016', '2017', '2019'],
+          correct: 2,
+        },
+        {
+          text: 'Which return reports outward supplies?',
+          options: ['GSTR-1', 'GSTR-3B', 'GSTR-9', 'ITR-1'],
+          correct: 0,
+        },
+        {
+          text: 'Tax on supplies within one state is shared as:',
+          options: ['IGST only', 'CGST + SGST', 'Customs duty', 'Cess only'],
+          correct: 1,
+        },
+        {
+          text: 'Which tax applies to supplies between two states?',
+          options: ['SGST', 'UTGST', 'IGST', 'CGST'],
+          correct: 2,
+        },
       ],
     },
     {
@@ -260,11 +325,41 @@ async function seedQuizzes(courseId: string, moduleId: string | null, createdBy:
       attachmentType: QuizAttachmentType.COURSE,
       courseId,
       questions: [
-        { text: 'How many characters does a PAN have?', options: ['8', '10', '12', '15'], correct: 1 },
-        { text: 'What does ITR stand for?', options: ['Income Tax Return', 'Indian Tax Register', 'Income Transfer Receipt', 'Interim Tax Rate'], correct: 0 },
-        { text: 'Taxable income is:', options: ['Gross income plus deductions', 'Gross income minus allowed deductions', 'Only salary income', 'Tax paid in advance'], correct: 1 },
-        { text: 'Which body administers direct taxes in India?', options: ['CBIC', 'CBDT', 'SEBI', 'RBI'], correct: 1 },
-        { text: '"Salaries" is one of the:', options: ['GST rates', 'Heads of income', 'Company types', 'MCA forms'], correct: 1 },
+        {
+          text: 'How many characters does a PAN have?',
+          options: ['8', '10', '12', '15'],
+          correct: 1,
+        },
+        {
+          text: 'What does ITR stand for?',
+          options: [
+            'Income Tax Return',
+            'Indian Tax Register',
+            'Income Transfer Receipt',
+            'Interim Tax Rate',
+          ],
+          correct: 0,
+        },
+        {
+          text: 'Taxable income is:',
+          options: [
+            'Gross income plus deductions',
+            'Gross income minus allowed deductions',
+            'Only salary income',
+            'Tax paid in advance',
+          ],
+          correct: 1,
+        },
+        {
+          text: 'Which body administers direct taxes in India?',
+          options: ['CBIC', 'CBDT', 'SEBI', 'RBI'],
+          correct: 1,
+        },
+        {
+          text: '"Salaries" is one of the:',
+          options: ['GST rates', 'Heads of income', 'Company types', 'MCA forms'],
+          correct: 1,
+        },
       ],
     },
   ];
@@ -367,9 +462,12 @@ async function main() {
   console.log(
     process.env.SEED_PASSWORD
       ? '  Password:    the value of SEED_PASSWORD'
-      : '  Password:    the development default in apps/api/prisma/seed.ts',
+      : '  Password:    the development default in apps/api/prisma/seed.ts'
   );
-  if (!resetPasswords) console.log('  (Existing accounts kept their passwords; SEED_RESET_PASSWORDS=true resets them.)');
+  if (!resetPasswords)
+    console.log(
+      '  (Existing accounts kept their passwords; SEED_RESET_PASSWORDS=true resets them.)'
+    );
 }
 
 main()

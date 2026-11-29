@@ -7,7 +7,7 @@ import { AttendanceStatus } from '@prisma/client';
 
 /**
  * Reports Service
- * 
+ *
  * Handles attendance report generation:
  * - Monthly student attendance reports
  * - Monthly staff attendance reports
@@ -19,10 +19,10 @@ export class ReportsService {
 
   /**
    * Calculate monthly attendance for a student
-   * 
+   *
    * Formula: 100 × (present + late) / (present + late + absent)
    * Excludes unmarked entries from the denominator
-   * 
+   *
    * @param studentId - Student ID
    * @param year - Year
    * @param month - Month (1-12)
@@ -34,6 +34,7 @@ export class ReportsService {
     year: number,
     month: number,
     classId?: string,
+    classIds?: string[]
   ) {
     // Calendar month as UTC dates, matching the date-only attendance columns (R6.6)
     const { startDate, endDate } = monthRange(year, month);
@@ -52,6 +53,8 @@ export class ReportsService {
     // Add class filter if provided
     if (classId) {
       where.register.classId = classId;
+    } else if (classIds) {
+      where.register.classId = { in: classIds };
     }
 
     // Get all attendance records for the student in the specified month
@@ -94,7 +97,7 @@ export class ReportsService {
     const denominator = presentCount + lateCount + absentCount;
     const percentage =
       denominator > 0
-        ? Math.round((100 * (presentCount + lateCount)) / denominator * 100) / 100
+        ? Math.round(((100 * (presentCount + lateCount)) / denominator) * 100) / 100
         : null;
 
     return {
@@ -108,15 +111,17 @@ export class ReportsService {
 
   /**
    * Generate monthly student attendance report
-   * 
+   *
    * Returns attendance data for all students or filtered by class
    * Includes: student name, admission ID, class, counts, percentage
-   * 
+   *
    * @param query - Year, month, and optional class ID
    * @returns Array of student attendance reports
    */
   async getMonthlyStudentAttendanceReport(
     query: MonthlyStudentAttendanceQueryDto,
+    /** Limit to these classes (a staff member's own classes) */
+    classIds?: string[]
   ) {
     const { year, month, classId } = query;
 
@@ -155,6 +160,8 @@ export class ReportsService {
           status: 'ACTIVE',
         },
       };
+    } else if (classIds) {
+      where.classEnrollments = { some: { classId: { in: classIds }, status: 'ACTIVE' } };
     }
 
     const students = await this.prisma.student.findMany({
@@ -168,7 +175,7 @@ export class ReportsService {
         classEnrollments: {
           where: {
             status: 'ACTIVE',
-            ...(classId && { classId }),
+            ...(classId ? { classId } : classIds ? { classId: { in: classIds } } : {}),
           },
           include: {
             class: true,
@@ -188,6 +195,7 @@ export class ReportsService {
         year,
         month,
         classId,
+        classIds
       );
 
       // Get the student's class name(s)
@@ -225,10 +233,10 @@ export class ReportsService {
 
   /**
    * Get attendance history for a specific student
-   * 
+   *
    * Supports filtering by date range, class, and status
    * Enforces student data isolation (students see only their own records)
-   * 
+   *
    * @param studentId - Student ID
    * @param filters - Optional filters (dateFrom, dateTo, classId, status)
    * @returns Array of attendance records
@@ -240,7 +248,7 @@ export class ReportsService {
       dateTo?: string;
       classId?: string;
       status?: AttendanceStatus;
-    },
+    }
   ) {
     // Verify student exists
     const student = await this.prisma.student.findUnique({
@@ -311,20 +319,16 @@ export class ReportsService {
 
   /**
    * Calculate monthly attendance for a staff member
-   * 
+   *
    * Formula: 100 × (present + late) / (present + late + absent)
    * Excludes unmarked entries from the denominator
-   * 
+   *
    * @param staffId - Staff ID
    * @param year - Year
    * @param month - Month (1-12)
    * @returns Attendance counts and percentage
    */
-  private async calculateMonthlyStaffAttendance(
-    staffId: string,
-    year: number,
-    month: number,
-  ) {
+  private async calculateMonthlyStaffAttendance(staffId: string, year: number, month: number) {
     // Calendar month as UTC dates, matching the date-only attendance columns (R6.6)
     const { startDate, endDate } = monthRange(year, month);
 
@@ -363,7 +367,7 @@ export class ReportsService {
     const denominator = presentCount + lateCount + absentCount;
     const percentage =
       denominator > 0
-        ? Math.round((100 * (presentCount + lateCount)) / denominator * 100) / 100
+        ? Math.round(((100 * (presentCount + lateCount)) / denominator) * 100) / 100
         : null;
 
     return {
@@ -376,16 +380,14 @@ export class ReportsService {
 
   /**
    * Generate monthly staff attendance report
-   * 
+   *
    * Returns attendance data for all staff or filtered by department/category
    * Includes: staff name, staff ID, designation, department, counts, percentage
-   * 
+   *
    * @param query - Year, month, and optional department/category filters
    * @returns Array of staff attendance reports
    */
-  async getMonthlyStaffAttendanceReport(
-    query: MonthlyStaffAttendanceQueryDto,
-  ) {
+  async getMonthlyStaffAttendanceReport(query: MonthlyStaffAttendanceQueryDto) {
     const { year, month, department, category } = query;
 
     // Validate month and year
@@ -432,11 +434,7 @@ export class ReportsService {
     // Generate report for each staff member
     const reportPromises = staffMembers.map(async (staff) => {
       // Calculate monthly attendance
-      const attendance = await this.calculateMonthlyStaffAttendance(
-        staff.id,
-        year,
-        month,
-      );
+      const attendance = await this.calculateMonthlyStaffAttendance(staff.id, year, month);
 
       return {
         staffId: staff.staffId,
@@ -469,9 +467,9 @@ export class ReportsService {
 
   /**
    * Get attendance history for a specific staff member
-   * 
+   *
    * Supports filtering by date range
-   * 
+   *
    * @param staffId - Staff ID
    * @param filters - Optional filters (dateFrom, dateTo)
    * @returns Array of attendance records
@@ -481,7 +479,7 @@ export class ReportsService {
     filters?: {
       dateFrom?: string;
       dateTo?: string;
-    },
+    }
   ) {
     // Verify staff exists
     const staff = await this.prisma.staff.findUnique({

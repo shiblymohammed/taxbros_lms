@@ -2,15 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, CheckCircle2, Trash2, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { studentProfileApi, type StudentProfileDetail } from '@/lib/admin-api';
 import { quizzesApi, type AttemptDetail } from '@/lib/api';
 import { formatCalendarDate, formatDateTime, useInstituteTimezone } from '@/lib/institute-time';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { WaveLoader } from '@/components/ui/wave-loader';
+import { DeleteUserDialog } from '@/components/features/admin/delete-user-dialog';
+import { returnTo } from '@/components/shared/scroll-memory';
 
 const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
@@ -18,6 +27,8 @@ const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 export default function StudentProfilePage() {
   const { id } = useParams<{ id: string }>();
   const tz = useInstituteTimezone();
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [student, setStudent] = useState<StudentProfileDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +83,7 @@ export default function StudentProfilePage() {
   if (!student) {
     return (
       <div className="flex justify-center py-16" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        <WaveLoader size="md" label="Loading…" />
       </div>
     );
   }
@@ -87,9 +98,19 @@ export default function StudentProfilePage() {
 
       <Card className="mb-6">
         <CardHeader>
-          <h1 className="text-xl font-bold leading-none tracking-tight sm:text-2xl">
-            {student.firstName} {student.lastName}
-          </h1>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="text-xl font-bold leading-none tracking-tight sm:text-2xl">
+              {student.firstName} {student.lastName}
+            </h1>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="h-4 w-4" /> Delete student
+            </Button>
+          </div>
           <dl className="grid gap-x-6 gap-y-2 pt-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <dt className="text-gray-500">Admission ID</dt>
@@ -132,7 +153,10 @@ export default function StudentProfilePage() {
                 {student.courseEnrollments.map((e) => (
                   <li key={e.id}>
                     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                      <Link href={`/admin/courses/${e.course.id}`} className="font-medium text-brand-strong hover:underline">
+                      <Link
+                        href={`/admin/courses/${e.course.id}`}
+                        className="font-medium text-brand-strong hover:underline"
+                      >
                         {e.course.title}
                       </Link>
                       <span className="text-gray-500">
@@ -147,7 +171,10 @@ export default function StudentProfilePage() {
                       aria-valuemin={0}
                       aria-valuemax={100}
                     >
-                      <div className="h-full rounded-full bg-brand" style={{ width: `${e.progressPercentage}%` }} />
+                      <div
+                        className="h-full rounded-full bg-brand"
+                        style={{ width: `${e.progressPercentage}%` }}
+                      />
                     </div>
                   </li>
                 ))}
@@ -166,14 +193,19 @@ export default function StudentProfilePage() {
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {activeClasses.map((c) => (
-                  <li key={c.id} className="rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-800">
+                  <li
+                    key={c.id}
+                    className="rounded-full bg-gray-100 px-3 py-1 font-medium text-gray-800"
+                  >
                     {c.class.name}
                   </li>
                 ))}
               </ul>
             )}
             {pastClasses.length > 0 && (
-              <p className="mt-3 text-gray-500">Previously in: {pastClasses.map((c) => c.class.name).join(', ')}</p>
+              <p className="mt-3 text-gray-500">
+                Previously in: {pastClasses.map((c) => c.class.name).join(', ')}
+              </p>
             )}
           </CardContent>
         </Card>
@@ -184,7 +216,8 @@ export default function StudentProfilePage() {
           <CardTitle className="text-lg">Quiz attempts</CardTitle>
           {student.quizAttempts.length > 0 && (
             <p className="text-sm text-gray-500">
-              {student.quizAttempts.length} attempt{student.quizAttempts.length === 1 ? '' : 's'}, {passedCount} passed
+              {student.quizAttempts.length} attempt{student.quizAttempts.length === 1 ? '' : 's'},{' '}
+              {passedCount} passed
             </p>
           )}
         </CardHeader>
@@ -194,7 +227,10 @@ export default function StudentProfilePage() {
           ) : (
             <ul className="divide-y rounded-lg border">
               {student.quizAttempts.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
+                >
                   <span className="min-w-0">
                     <span className="block font-medium text-gray-900">{a.quiz.title}</span>
                     <span className="block text-gray-500">{formatDateTime(a.submittedAt, tz)}</span>
@@ -228,7 +264,8 @@ export default function StudentProfilePage() {
             {attempt && (
               <DialogDescription>
                 Score {attempt.score}/{attempt.totalMarks} (pass mark {attempt.passMark}) ·{' '}
-                {attempt.passed ? 'Passed' : 'Not passed'} · {formatDateTime(attempt.submittedAt, tz)}
+                {attempt.passed ? 'Passed' : 'Not passed'} ·{' '}
+                {formatDateTime(attempt.submittedAt, tz)}
               </DialogDescription>
             )}
           </DialogHeader>
@@ -238,26 +275,35 @@ export default function StudentProfilePage() {
             </p>
           ) : !attempt ? (
             <div className="flex justify-center py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+              <WaveLoader size="sm" />
             </div>
           ) : (
             <ol className="space-y-4">
               {attempt.questions.map((q, i) => {
-                const text = (optionId: string | null) => q.options.find((o) => o.id === optionId)?.text ?? 'No answer';
+                const text = (optionId: string | null) =>
+                  q.options.find((o) => o.id === optionId)?.text ?? 'No answer';
                 return (
                   <li key={q.id} className="rounded-lg border p-3 text-sm">
                     <p className="mb-2 flex items-start gap-2 font-medium">
                       {q.isCorrect ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" aria-label="Correct" />
+                        <CheckCircle2
+                          className="mt-0.5 h-4 w-4 shrink-0 text-green-600"
+                          aria-label="Correct"
+                        />
                       ) : (
-                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-label="Incorrect" />
+                        <XCircle
+                          className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                          aria-label="Incorrect"
+                        />
                       )}
                       <span>
                         {i + 1}. {q.questionText}
                       </span>
                     </p>
                     <p className="text-gray-700">Answered: {text(q.selectedAnswer)}</p>
-                    {!q.isCorrect && <p className="text-gray-700">Correct: {text(q.correctAnswer)}</p>}
+                    {!q.isCorrect && (
+                      <p className="text-gray-700">Correct: {text(q.correctAnswer)}</p>
+                    )}
                     <p className="text-gray-500">
                       {q.marksAwarded}/{q.marks} mark{q.marks === 1 ? '' : 's'}
                     </p>
@@ -268,6 +314,22 @@ export default function StudentProfilePage() {
           )}
         </DialogContent>
       </Dialog>
+      <DeleteUserDialog
+        user={
+          confirmDelete
+            ? {
+                id: student.userId,
+                name: `${student.firstName} ${student.lastName}`.trim(),
+                role: 'STUDENT',
+              }
+            : null
+        }
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => {
+          returnTo('/admin/users');
+          router.replace('/admin/users');
+        }}
+      />
     </div>
   );
 }

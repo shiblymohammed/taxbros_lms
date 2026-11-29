@@ -46,7 +46,7 @@ describe('CoursesPage', () => {
     );
 
     render(<CoursesPage />);
-    expect(screen.getByText('Loading courses...')).toBeDefined();
+    expect(screen.getByText('Loading courses…')).toBeDefined();
   });
 
   it('should display courses when loaded', async () => {
@@ -125,9 +125,7 @@ describe('CoursesPage', () => {
   });
 
   it('should display error message on API failure', async () => {
-    vi.mocked(coursesApi.getAllCourses).mockRejectedValue(
-      new Error('Network error')
-    );
+    vi.mocked(coursesApi.getAllCourses).mockRejectedValue(new Error('Network error'));
 
     render(<CoursesPage />);
 
@@ -138,11 +136,22 @@ describe('CoursesPage', () => {
 
   describe('deleting and archived courses', () => {
     const course = (id: string, title: string, status: Course['status']) =>
-      ({ id, title, description: null, coverImage: null, status, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' }) as Course;
+      ({
+        id,
+        title,
+        description: null,
+        coverImage: null,
+        status,
+        createdAt: '2026-11-01T00:00:00Z',
+        updatedAt: '2026-11-01T00:00:00Z',
+      }) as Course;
 
     it('deletes a course after confirming in an in-app dialog', async () => {
       vi.mocked(coursesApi.getAllCourses).mockResolvedValue([course('1', 'Oops course', 'DRAFT')]);
-      vi.mocked(coursesApi.deleteCourse).mockResolvedValue({ action: 'deleted', message: '"Oops course" was deleted.' });
+      vi.mocked(coursesApi.deleteCourse).mockResolvedValue({
+        action: 'deleted',
+        message: '"Oops course" was deleted.',
+      });
       render(<CoursesPage />);
 
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Oops course' }));
@@ -159,7 +168,9 @@ describe('CoursesPage', () => {
       render(<CoursesPage />);
 
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Keep me' }));
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' })
+      );
 
       expect(coursesApi.deleteCourse).not.toHaveBeenCalled();
     });

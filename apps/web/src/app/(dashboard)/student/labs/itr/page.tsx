@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, CheckCircle2, Receipt, Calculator } from 'lucide-react';
+import { CheckCircle2, Receipt, Calculator } from 'lucide-react';
 import { labsApi, type Lab, type ItrFormData, type ItrResult } from '@/lib/api';
 import {
   calculateIllustrativeTax,
@@ -20,6 +20,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { SimulationWarning } from '@/components/features/labs/simulation-warning';
 import { FormField } from '@/components/features/labs/form-field';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 /**
  * Income Tax Return filing lab (Task 55, Requirement R29)
@@ -44,7 +45,13 @@ const EMPTY_FORM: ItrFormState = {
   deductions: '',
 };
 
-const INCOME_SOURCES = ['Salary', 'Business / Profession', 'House Property', 'Capital Gains', 'Other Sources'];
+const INCOME_SOURCES = [
+  'Salary',
+  'Business / Profession',
+  'House Property',
+  'Capital Gains',
+  'Other Sources',
+];
 
 function fromSample(sample: Record<string, any> | undefined): ItrFormState {
   if (!sample) return EMPTY_FORM;
@@ -90,7 +97,7 @@ export default function ItrFilingLabPage() {
   // Real-time illustrative calculation preview
   const preview = useMemo(
     () => calculateIllustrativeTax(Number(form.grossIncome) || 0, Number(form.deductions) || 0),
-    [form.grossIncome, form.deductions],
+    [form.grossIncome, form.deductions]
   );
 
   const validate = (): boolean => {
@@ -103,7 +110,11 @@ export default function ItrFilingLabPage() {
     set('incomeSource', requiredText(form.incomeSource, 'Income source'));
     set('grossIncome', nonNegativeNumber(form.grossIncome, 'Gross income'));
     set('deductions', nonNegativeNumber(form.deductions, 'Deductions'));
-    if (!next.grossIncome && !next.deductions && Number(form.deductions) > Number(form.grossIncome)) {
+    if (
+      !next.grossIncome &&
+      !next.deductions &&
+      Number(form.deductions) > Number(form.grossIncome)
+    ) {
       next.deductions = 'Deductions cannot exceed gross income';
     }
     setErrors(next);
@@ -159,7 +170,7 @@ export default function ItrFilingLabPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <WaveLoader size="md" label="Loading…" />
         <span className="sr-only">Loading lab…</span>
       </div>
     );
@@ -216,7 +227,9 @@ export default function ItrFilingLabPage() {
                 </ResultTile>
                 <ResultTile label="Filing Date">
                   <p className="font-semibold">
-                    {new Date(result.filingDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+                    {new Date(result.filingDate).toLocaleDateString('en-IN', {
+                      dateStyle: 'medium',
+                    })}
                   </p>
                 </ResultTile>
               </div>
@@ -237,12 +250,18 @@ export default function ItrFilingLabPage() {
               <CardHeader>
                 <CardTitle>Mock ITR Form</CardTitle>
                 <CardDescription>
-                  Pre-filled with a fictional taxpayer. Change the figures to see how the tax changes.
+                  Pre-filled with a fictional taxpayer. Change the figures to see how the tax
+                  changes.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-                  <FormField id="taxpayerName" label="Taxpayer Name" required error={errors.taxpayerName}>
+                  <FormField
+                    id="taxpayerName"
+                    label="Taxpayer Name"
+                    required
+                    error={errors.taxpayerName}
+                  >
                     <Input
                       id="taxpayerName"
                       value={form.taxpayerName}
@@ -270,7 +289,12 @@ export default function ItrFilingLabPage() {
                     />
                   </FormField>
 
-                  <FormField id="incomeSource" label="Primary Income Source" required error={errors.incomeSource}>
+                  <FormField
+                    id="incomeSource"
+                    label="Primary Income Source"
+                    required
+                    error={errors.incomeSource}
+                  >
                     <Input
                       id="incomeSource"
                       list="income-sources"
@@ -287,7 +311,12 @@ export default function ItrFilingLabPage() {
                   </FormField>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                    <FormField id="grossIncome" label="Gross Income (₹)" required error={errors.grossIncome}>
+                    <FormField
+                      id="grossIncome"
+                      label="Gross Income (₹)"
+                      required
+                      error={errors.grossIncome}
+                    >
                       <Input
                         id="grossIncome"
                         type="number"
@@ -300,7 +329,12 @@ export default function ItrFilingLabPage() {
                         className={errors.grossIncome ? 'border-red-500' : ''}
                       />
                     </FormField>
-                    <FormField id="deductions" label="Deductions (₹)" required error={errors.deductions}>
+                    <FormField
+                      id="deductions"
+                      label="Deductions (₹)"
+                      required
+                      error={errors.deductions}
+                    >
                       <Input
                         id="deductions"
                         type="number"
@@ -316,13 +350,19 @@ export default function ItrFilingLabPage() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                    <Button type="button" variant="outline" onClick={handleReset} className="flex-1" disabled={submitting}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleReset}
+                      className="flex-1"
+                      disabled={submitting}
+                    >
                       Reset to Sample Data
                     </Button>
                     <Button type="submit" className="flex-1" disabled={submitting}>
                       {submitting ? (
                         <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          <InlineWave className="mr-2" />
                           Filing…
                         </>
                       ) : (
@@ -340,7 +380,9 @@ export default function ItrFilingLabPage() {
                   <Calculator className="h-5 w-5 text-green-600" />
                   <CardTitle className="text-lg">Illustrative Calculation</CardTitle>
                 </div>
-                <CardDescription>Updates as you type. Simplified slabs for training only.</CardDescription>
+                <CardDescription>
+                  Updates as you type. Simplified slabs for training only.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <TaxBreakdown calc={preview} />
@@ -376,7 +418,13 @@ function ResultTile({ label, children }: { label: string; children: React.ReactN
 function TaxBreakdown({
   calc,
 }: {
-  calc: { grossIncome: number; deductions: number; taxableIncome: number; taxAmount: number; taxBrackets: Array<{ from: number; to: number | null; rate: number; taxOnBracket: number }> };
+  calc: {
+    grossIncome: number;
+    deductions: number;
+    taxableIncome: number;
+    taxAmount: number;
+    taxBrackets: Array<{ from: number; to: number | null; rate: number; taxOnBracket: number }>;
+  };
 }) {
   return (
     <div className="space-y-3 text-sm">
@@ -385,7 +433,9 @@ function TaxBreakdown({
       <Row label="Taxable income" value={formatINR(calc.taxableIncome)} strong />
       <div className="border-t pt-3 space-y-2">
         {calc.taxBrackets.length === 0 ? (
-          <p className="text-gray-500">No tax: taxable income is within the 0% slab (up to ₹2,50,000).</p>
+          <p className="text-gray-500">
+            No tax: taxable income is within the 0% slab (up to ₹2,50,000).
+          </p>
         ) : (
           calc.taxBrackets.map((b) => (
             <Row
@@ -405,7 +455,9 @@ function TaxBreakdown({
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className={`flex justify-between gap-4 ${strong ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>
+    <div
+      className={`flex justify-between gap-4 ${strong ? 'font-semibold text-gray-900' : 'text-gray-700'}`}
+    >
       <span>{label}</span>
       <span className="tabular-nums text-right">{value}</span>
     </div>

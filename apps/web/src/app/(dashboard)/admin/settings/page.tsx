@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Loader2, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,7 @@ import {
 import { selfAttendanceApi } from '@/lib/self-attendance';
 import { formatDateTime, resetInstituteTimezone } from '@/lib/institute-time';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 /** Institute settings (R6): timezone and name, with who changed them last. */
 export default function SettingsPage() {
@@ -84,7 +85,7 @@ export default function SettingsPage() {
   if (!settings) {
     return (
       <div className="flex justify-center py-16" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        <WaveLoader size="md" label="Loading…" />
       </div>
     );
   }
@@ -164,11 +165,7 @@ export default function SettingsPage() {
                       )}
                     </div>
                     <Button type="submit" disabled={!changed || saving === s.key} className="gap-2">
-                      {saving === s.key ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Save className="h-4 w-4" />
-                      )}
+                      {saving === s.key ? <InlineWave /> : <Save className="h-4 w-4" />}
                       Save
                     </Button>
                   </form>
@@ -179,10 +176,16 @@ export default function SettingsPage() {
                         .split(',')
                         .map((p) => p.trim())
                         // Already listed, exactly or inside a range like "192.168.1."
-                        .some((p) => !!p && (p.endsWith('.') || p.endsWith(':') ? myAddress.startsWith(p) : p === myAddress)) && (
+                        .some(
+                          (p) =>
+                            !!p &&
+                            (p.endsWith('.') || p.endsWith(':')
+                              ? myAddress.startsWith(p)
+                              : p === myAddress)
+                        ) && (
                         <button
                           type="button"
-                          className="font-semibold text-brand-strong underline"
+                          className="-my-1 inline-block px-1 py-1 font-semibold text-brand-strong underline"
                           onClick={() =>
                             setDraft((p) => ({
                               ...p,

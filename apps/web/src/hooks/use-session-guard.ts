@@ -14,6 +14,13 @@ import {
 import { apiClient } from '@/lib/api';
 import { staffCanOpen } from '@/lib/staff-access';
 
+interface MeResponse {
+  permissions?: string[];
+  firstName?: string | null;
+  lastName?: string | null;
+  designation?: string | null;
+}
+
 interface SessionGuardOptions {
   /** Roles allowed in this area; anyone else is redirected (signed out -> /login). */
   roles: UserRole[];
@@ -26,7 +33,10 @@ interface SessionGuardOptions {
  * otherwise null while it redirects. The API still enforces roles on every request; this only
  * keeps people out of screens they can't use.
  */
-export function useSessionGuard({ roles, staffByPermission }: SessionGuardOptions): SessionUser | null {
+export function useSessionGuard({
+  roles,
+  staffByPermission,
+}: SessionGuardOptions): SessionUser | null {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -54,18 +64,35 @@ export function useSessionGuard({ roles, staffByPermission }: SessionGuardOption
         router.replace(homePathForRole(current.role));
         return;
       }
-      if (current.role === 'STAFF') {
-        // Read permissions fresh each time an area opens, so a revoked one disappears at once (R3.5)
+      // Who is signed in (name, job title) and, for staff, their permissions, read fresh each time an
+      // area opens so a revoked permission disappears at once (R3.5). Staff wait for it because it
+      // decides what they may open; everyone else sees the screen at once and gets the name after.
+      const refreshIdentity = async (base: SessionUser): Promise<SessionUser> => {
         try {
-          const { data } = await apiClient.get<{ permissions?: string[] }>('/auth/me');
-          current = { ...current, permissions: data.permissions ?? [] };
-          localStorage.setItem('authUser', JSON.stringify(current));
+          const { data } = await apiClient.get<MeResponse>('/auth/me');
+          const next: SessionUser = {
+            ...base,
+            firstName: data.firstName ?? null,
+            lastName: data.lastName ?? null,
+            designation: data.designation ?? null,
+            ...(base.role === 'STAFF' ? { permissions: data.permissions ?? [] } : {}),
+          };
+          localStorage.setItem('authUser', JSON.stringify(next));
+          return next;
         } catch {
-          // Keep the stored permissions; the API still checks every request
+          // Keep what is stored; the API still checks every request
+          return base;
         }
+      };
+      if (current.role === 'STAFF') {
+        current = await refreshIdentity(current);
         if (cancelled) return;
+        setUser(current);
+        return;
       }
       setUser(current);
+      const enriched = await refreshIdentity(current);
+      if (!cancelled) setUser(enriched);
     };
     check();
     return () => {
@@ -76,7 +103,11 @@ export function useSessionGuard({ roles, staffByPermission }: SessionGuardOption
   }, [rolesKey, router]);
 
   // Staff in the admin area: only screens their permissions open (re-checked on every navigation)
-  const staffBlocked = !!user && user.role === 'STAFF' && !!staffByPermission && !staffCanOpen(pathname, user.permissions);
+  const staffBlocked =
+    !!user &&
+    user.role === 'STAFF' &&
+    !!staffByPermission &&
+    !staffCanOpen(pathname, user.permissions);
   useEffect(() => {
     if (staffBlocked) router.replace(homePathForRole('STAFF'));
   }, [staffBlocked, router]);

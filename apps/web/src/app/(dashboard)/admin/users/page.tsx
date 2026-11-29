@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { IdCard, KeyRound, Loader2, Pencil, Plus, Search, ShieldCheck, UserCheck, UserX, X } from 'lucide-react';
+import {
+  IdCard,
+  KeyRound,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -14,15 +25,33 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CredentialsDialog } from '@/components/features/admin/credentials-dialog';
 import { PermissionsDialog } from '@/components/features/admin/permissions-dialog';
 import { UserFormDialog } from '@/components/features/admin/user-form-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { displayName, usersApi, type AdminUser, type StaffCategory, type UserFilters, type UserStatus } from '@/lib/admin-api';
+import {
+  displayName,
+  usersApi,
+  type AdminUser,
+  type StaffCategory,
+  type UserFilters,
+  type UserStatus,
+} from '@/lib/admin-api';
 import { classesApi, type Class } from '@/lib/api';
 import { getStoredUser, type UserRole } from '@/lib/auth';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave } from '@/components/ui/wave-loader';
+import {
+  DeleteUserDialog,
+  type DeletableUser,
+} from '@/components/features/admin/delete-user-dialog';
 
 const PAGE_SIZE = 20;
 
@@ -64,7 +93,12 @@ function extraFiltersFor(role: 'ALL' | UserRole, f: ExtraFilters): Partial<UserF
     };
   }
   if (role === 'STAFF') {
-    return { staffId: f.staffId, department: f.department, designation: f.designation, category: f.category || undefined };
+    return {
+      staffId: f.staffId,
+      department: f.department,
+      designation: f.designation,
+      category: f.category || undefined,
+    };
   }
   return {};
 }
@@ -84,7 +118,9 @@ export default function UsersPage() {
 
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [role, setRole] = useState<'ALL' | UserRole>(() => (isStaffUser && manageable.length === 1 ? manageable[0] : 'ALL'));
+  const [role, setRole] = useState<'ALL' | UserRole>(() =>
+    isStaffUser && manageable.length === 1 ? manageable[0] : 'ALL'
+  );
   const [status, setStatus] = useState<'ALL' | UserStatus>('ALL');
   const [page, setPage] = useState(1);
   const [extra, setExtra] = useState<ExtraFilters>(EMPTY_EXTRA);
@@ -98,9 +134,17 @@ export default function UsersPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
-  const [credentials, setCredentials] = useState<{ email: string; password: string; title: string } | null>(null);
-  const [permissionsFor, setPermissionsFor] = useState<{ staffProfileId: string; name: string } | null>(null);
+  const [credentials, setCredentials] = useState<{
+    email: string;
+    password: string;
+    title: string;
+  } | null>(null);
+  const [permissionsFor, setPermissionsFor] = useState<{
+    staffProfileId: string;
+    name: string;
+  } | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [toDelete, setToDelete] = useState<DeletableUser | null>(null);
 
   // Debounce the search box and the text filters
   useEffect(() => {
@@ -115,7 +159,10 @@ export default function UsersPage() {
   // Class list for the student class filter
   useEffect(() => {
     if (role !== 'STUDENT' || classes.length > 0) return;
-    classesApi.getAll().then(setClasses).catch(() => setClasses([]));
+    classesApi
+      .getAll()
+      .then(setClasses)
+      .catch(() => setClasses([]));
   }, [role, classes.length]);
 
   const setExtraField = <K extends keyof ExtraFilters>(key: K, value: ExtraFilters[K]) =>
@@ -136,7 +183,11 @@ export default function UsersPage() {
       setUsers(result.data);
       setTotal(result.meta.total);
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load users', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load users',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -155,7 +206,11 @@ export default function UsersPage() {
       replaceUser(await usersApi.activate(user.id));
       toast({ title: 'Account activated', description: `${displayName(user)} can sign in.` });
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Not activated', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Not activated',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setBusyId(null);
     }
@@ -169,11 +224,20 @@ export default function UsersPage() {
     try {
       if (kind === 'deactivate') {
         replaceUser(await usersApi.deactivate(user.id));
-        toast({ title: 'Account deactivated', description: `${displayName(user)} has been signed out and can no longer sign in.` });
+        toast({
+          title: 'Account deactivated',
+          description: `${displayName(user)} has been signed out and can no longer sign in.`,
+        });
       } else {
         const result = await usersApi.resetPassword(user.id);
-        setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, mustChangePassword: true } : u)));
-        setCredentials({ email: result.email, password: result.temporaryPassword, title: 'Password reset' });
+        setUsers((prev) =>
+          prev.map((u) => (u.id === user.id ? { ...u, mustChangePassword: true } : u))
+        );
+        setCredentials({
+          email: result.email,
+          password: result.temporaryPassword,
+          title: 'Password reset',
+        });
       }
     } catch (err) {
       toast({
@@ -193,7 +257,9 @@ export default function UsersPage() {
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="text-xl font-bold sm:text-2xl">Users</CardTitle>
+            <CardTitle role="heading" aria-level={1} className="text-xl font-bold sm:text-2xl">
+              Users
+            </CardTitle>
             <CardDescription>Create accounts, manage access and staff permissions.</CardDescription>
           </div>
           <Button
@@ -231,8 +297,12 @@ export default function UsersPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(!isStaffUser || manageable.length > 1) && <SelectItem value="ALL">All roles</SelectItem>}
-                {manageable.includes('STUDENT') && <SelectItem value="STUDENT">Students</SelectItem>}
+                {(!isStaffUser || manageable.length > 1) && (
+                  <SelectItem value="ALL">All roles</SelectItem>
+                )}
+                {manageable.includes('STUDENT') && (
+                  <SelectItem value="STUDENT">Students</SelectItem>
+                )}
                 {manageable.includes('STAFF') && <SelectItem value="STAFF">Staff</SelectItem>}
                 {!isStaffUser && <SelectItem value="ADMINISTRATOR">Administrators</SelectItem>}
                 {!isStaffUser && <SelectItem value="SUPER_ADMIN">Super admins</SelectItem>}
@@ -261,11 +331,18 @@ export default function UsersPage() {
             <div className="mb-4 grid gap-3 rounded-lg border bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Admission ID</span>
-                <Input value={extra.admissionId} onChange={(e) => setExtraField('admissionId', e.target.value)} placeholder="e.g. TB-2026" />
+                <Input
+                  value={extra.admissionId}
+                  onChange={(e) => setExtraField('admissionId', e.target.value)}
+                  placeholder="e.g. TB-2026"
+                />
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Class</span>
-                <Select value={extra.classId || 'ALL'} onValueChange={(v) => setExtraField('classId', v === 'ALL' ? '' : v)}>
+                <Select
+                  value={extra.classId || 'ALL'}
+                  onValueChange={(v) => setExtraField('classId', v === 'ALL' ? '' : v)}
+                >
                   <SelectTrigger aria-label="Filter by class">
                     <SelectValue />
                   </SelectTrigger>
@@ -281,7 +358,11 @@ export default function UsersPage() {
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Admitted from</span>
-                <Input type="date" value={extra.admissionDateFrom} onChange={(e) => setExtraField('admissionDateFrom', e.target.value)} />
+                <Input
+                  type="date"
+                  value={extra.admissionDateFrom}
+                  onChange={(e) => setExtraField('admissionDateFrom', e.target.value)}
+                />
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Admitted to</span>
@@ -299,21 +380,33 @@ export default function UsersPage() {
             <div className="mb-4 grid gap-3 rounded-lg border bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Staff ID</span>
-                <Input value={extra.staffId} onChange={(e) => setExtraField('staffId', e.target.value)} placeholder="e.g. ST-01" />
+                <Input
+                  value={extra.staffId}
+                  onChange={(e) => setExtraField('staffId', e.target.value)}
+                  placeholder="e.g. ST-01"
+                />
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Department</span>
-                <Input value={extra.department} onChange={(e) => setExtraField('department', e.target.value)} />
+                <Input
+                  value={extra.department}
+                  onChange={(e) => setExtraField('department', e.target.value)}
+                />
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Designation</span>
-                <Input value={extra.designation} onChange={(e) => setExtraField('designation', e.target.value)} />
+                <Input
+                  value={extra.designation}
+                  onChange={(e) => setExtraField('designation', e.target.value)}
+                />
               </label>
               <label className="text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Category</span>
                 <Select
                   value={extra.category || 'ALL'}
-                  onValueChange={(v) => setExtraField('category', v === 'ALL' ? '' : (v as StaffCategory))}
+                  onValueChange={(v) =>
+                    setExtraField('category', v === 'ALL' ? '' : (v as StaffCategory))
+                  }
                 >
                   <SelectTrigger aria-label="Filter by category">
                     <SelectValue />
@@ -330,13 +423,18 @@ export default function UsersPage() {
 
           {hasExtra && (
             <div className="-mt-2 mb-4">
-              <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setExtra(EMPTY_EXTRA)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setExtra(EMPTY_EXTRA)}
+              >
                 <X className="h-4 w-4" /> Clear {role === 'STUDENT' ? 'student' : 'staff'} filters
               </Button>
             </div>
           )}
 
-          {loading ? (
+          {loading && users.length === 0 ? (
             <div className="space-y-3" aria-busy="true">
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className="h-16 animate-pulse rounded-lg bg-gray-100" />
@@ -345,36 +443,47 @@ export default function UsersPage() {
           ) : users.length === 0 ? (
             <p className="py-12 text-center text-gray-500">No users match these filters.</p>
           ) : (
-            <ul className="divide-y rounded-lg border">
+            <ul
+              className={`divide-y rounded-lg border ${loading ? 'tb-refreshing' : ''}`}
+              aria-busy={loading}
+            >
               {users.map((user) => {
                 const profileId = user.studentProfile?.admissionId ?? user.staffProfile?.staffId;
                 const isSelf = me?.id === user.id;
                 const isSuper = user.role === 'SUPER_ADMIN';
                 const busy = busyId === user.id;
                 return (
-                  <li key={user.id} className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                  <li
+                    key={user.id}
+                    className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
+                  >
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 font-medium text-gray-900">
                         <span className="truncate">{displayName(user)}</span>
                         <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
                           {ROLE_LABEL[user.role]}
                         </span>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[user.status]}`}>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[user.status]}`}
+                        >
                           {user.status.charAt(0) + user.status.slice(1).toLowerCase()}
                         </span>
                         {user.mustChangePassword && (
-                          <span className="rounded-full bg-brand-soft/50 px-2 py-0.5 text-xs text-brand-strong">Must change password</span>
+                          <span className="rounded-full bg-brand-soft/50 px-2 py-0.5 text-xs text-brand-strong">
+                            Must change password
+                          </span>
                         )}
                         {isSelf && <span className="text-xs text-gray-500">(you)</span>}
                       </p>
                       <p className="truncate text-sm text-gray-500">
                         {user.email}
                         {profileId && ` · ${profileId}`}
-                        {user.staffProfile && ` · ${user.staffProfile.designation}, ${user.staffProfile.department}`}
+                        {user.staffProfile &&
+                          ` · ${user.staffProfile.designation}, ${user.staffProfile.department}`}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {busy && <Loader2 className="h-5 w-5 animate-spin self-center text-gray-400" />}
+                      {busy && <InlineWave className="self-center text-gray-400" />}
                       {!isSuper && !(isStaffUser && isSelf) && (
                         <Button
                           variant="outline"
@@ -403,7 +512,10 @@ export default function UsersPage() {
                           className="gap-1.5"
                           disabled={busy}
                           onClick={() =>
-                            setPermissionsFor({ staffProfileId: user.staffProfile!.id, name: displayName(user) })
+                            setPermissionsFor({
+                              staffProfileId: user.staffProfile!.id,
+                              name: displayName(user),
+                            })
                           }
                         >
                           <ShieldCheck className="h-4 w-4" /> Permissions
@@ -420,7 +532,8 @@ export default function UsersPage() {
                           <KeyRound className="h-4 w-4" /> Reset password
                         </Button>
                       )}
-                      {!isSelf && !isSuper &&
+                      {!isSelf &&
+                        !isSuper &&
                         (user.status === 'ACTIVE' ? (
                           <Button
                             variant="outline"
@@ -432,10 +545,37 @@ export default function UsersPage() {
                             <UserX className="h-4 w-4" /> Deactivate
                           </Button>
                         ) : (
-                          <Button variant="outline" size="sm" className="gap-1.5" disabled={busy} onClick={() => activate(user)}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            disabled={busy}
+                            onClick={() => activate(user)}
+                          >
                             <UserCheck className="h-4 w-4" /> Activate
                           </Button>
                         ))}
+                      {/* Permanent delete: students and staff only, by anyone allowed to manage that account type */}
+                      {!isSelf &&
+                        (user.role === 'STUDENT' || user.role === 'STAFF') &&
+                        manageable.includes(user.role) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800"
+                            disabled={busy}
+                            aria-label={`Delete ${displayName(user)}`}
+                            onClick={() =>
+                              setToDelete({
+                                id: user.id,
+                                name: displayName(user),
+                                role: user.role as DeletableUser['role'],
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" /> Delete
+                          </Button>
+                        )}
                     </div>
                   </li>
                 );
@@ -448,7 +588,12 @@ export default function UsersPage() {
               {total} user{total === 1 ? '' : 's'}
             </span>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => p - 1)}
+              >
                 Previous
               </Button>
               <span>
@@ -481,13 +626,27 @@ export default function UsersPage() {
           } else {
             load();
             if (temporaryPassword) {
-              setCredentials({ email: saved.email, password: temporaryPassword, title: 'Account created' });
+              setCredentials({
+                email: saved.email,
+                password: temporaryPassword,
+                title: 'Account created',
+              });
             }
           }
         }}
       />
 
       <CredentialsDialog credentials={credentials} onClose={() => setCredentials(null)} />
+      <DeleteUserDialog
+        user={toDelete}
+        onClose={() => setToDelete(null)}
+        onDeleted={(deleted) => {
+          setToDelete(null);
+          // Remove it from the list in place (no reload, no scroll jump)
+          setUsers((prev) => prev.filter((u) => u.id !== deleted.id));
+          setTotal((t) => Math.max(0, t - 1));
+        }}
+      />
       <PermissionsDialog staff={permissionsFor} onClose={() => setPermissionsFor(null)} />
 
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
@@ -507,7 +666,10 @@ export default function UsersPage() {
             <Button variant="outline" onClick={() => setConfirm(null)}>
               Cancel
             </Button>
-            <Button variant={confirm?.kind === 'deactivate' ? 'destructive' : 'default'} onClick={runConfirmed}>
+            <Button
+              variant={confirm?.kind === 'deactivate' ? 'destructive' : 'default'}
+              onClick={runConfirmed}
+            >
               {confirm?.kind === 'deactivate' ? 'Deactivate' : 'Reset password'}
             </Button>
           </DialogFooter>

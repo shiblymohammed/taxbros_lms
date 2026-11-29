@@ -8,7 +8,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
     ...actual,
-    classesApi: { getAll: vi.fn() },
+    classesApi: { forRegister: vi.fn() },
     registersApi: { open: vi.fn(), mark: vi.fn() },
   };
 });
@@ -38,24 +38,34 @@ describe('attendance register helpers', () => {
     const saved = entriesFromRegister(
       makeRegister({
         students: [
-          { studentId: 's1', admissionId: '1', firstName: 'A', lastName: 'A', status: AttendanceStatus.PRESENT },
+          {
+            studentId: 's1',
+            admissionId: '1',
+            firstName: 'A',
+            lastName: 'A',
+            status: AttendanceStatus.PRESENT,
+          },
           { studentId: 's2', admissionId: '2', firstName: 'B', lastName: 'B' },
           { studentId: 's3', admissionId: '3', firstName: 'C', lastName: 'C' },
         ],
-      }),
+      })
     );
     const edited = {
       ...saved,
       s2: { status: AttendanceStatus.LATE, remarks: '  bus delay ' },
     };
-    expect(changedMarks(edited, saved)).toEqual([{ studentId: 's2', status: 'LATE', remarks: 'bus delay' }]);
+    expect(changedMarks(edited, saved)).toEqual([
+      { studentId: 's2', status: 'LATE', remarks: 'bus delay' },
+    ]);
   });
 });
 
 describe('ClassRegisterPage (Task 22, T2)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(classesApi.getAll).mockResolvedValue([{ id: 'class-1', name: 'GST Batch A', status: 'ACTIVE' }]);
+    vi.mocked(classesApi.forRegister).mockResolvedValue([
+      { id: 'class-1', name: 'GST Batch A', status: 'ACTIVE' },
+    ]);
   });
 
   it('opens the register for the only class and saves the marks', async () => {
@@ -67,7 +77,7 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
           ...s,
           status: marks.find((m) => m.studentId === s.studentId)?.status ?? null,
         })),
-      }),
+      })
     );
 
     render(<ClassRegisterPage />);
@@ -75,7 +85,10 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
     // First render in this file: allow more than the default 1 s when the machine is busy
     // (the pre-commit hook runs the API and web suites at the same time)
     await screen.findByText('Aarav Pillai', {}, { timeout: 5000 });
-    expect(registersApi.open).toHaveBeenCalledWith('class-1', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(registersApi.open).toHaveBeenCalledWith(
+      'class-1',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    );
     expect(screen.getByText(/2 unmarked/)).toBeInTheDocument();
 
     // Save is disabled until something is marked
@@ -93,7 +106,7 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
       expect(registersApi.mark).toHaveBeenCalledWith('reg-1', [
         { studentId: 's1', status: 'ABSENT' },
         { studentId: 's2', status: 'PRESENT' },
-      ]),
+      ])
     );
     await screen.findByRole('button', { name: /save corrections/i });
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Register saved' }));
@@ -104,7 +117,7 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
       makeRegister({
         status: 'SAVED',
         students: makeRegister().students.map((s) => ({ ...s, status: AttendanceStatus.PRESENT })),
-      }),
+      })
     );
     vi.mocked(registersApi.mark).mockResolvedValue(makeRegister({ status: 'SAVED' }));
 
@@ -114,12 +127,14 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
     fireEvent.click(screen.getByRole('button', { name: /save corrections/i }));
 
     await waitFor(() =>
-      expect(registersApi.mark).toHaveBeenCalledWith('reg-1', [{ studentId: 's2', status: 'LATE' }]),
+      expect(registersApi.mark).toHaveBeenCalledWith('reg-1', [{ studentId: 's2', status: 'LATE' }])
     );
   });
 
   it('explains a missing MARK_ATTENDANCE permission instead of showing the roster', async () => {
-    vi.mocked(registersApi.open).mockRejectedValue({ response: { status: 403, data: { message: 'denied' } } });
+    vi.mocked(registersApi.open).mockRejectedValue({
+      response: { status: 403, data: { message: 'denied' } },
+    });
 
     render(<ClassRegisterPage />);
 
@@ -127,10 +142,10 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
     expect(screen.queryByRole('button', { name: /save register/i })).not.toBeInTheDocument();
   });
 
-  it('tells the user when there are no classes', async () => {
-    vi.mocked(classesApi.getAll).mockResolvedValue([]);
+  it('tells staff to ask for a class when they teach none', async () => {
+    vi.mocked(classesApi.forRegister).mockResolvedValue([]);
     render(<ClassRegisterPage />);
-    expect(await screen.findByText(/No active classes yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No classes for you yet/i)).toBeInTheDocument();
     expect(registersApi.open).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { StaffPermissionType, UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -7,11 +17,14 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { SelfAttendanceService } from './self-attendance.service';
+import { ClassAccessService } from './class-access.service';
 import { LocationDto, StudentCheckInDto } from './dto/self-check-in.dto';
 import { normalizeIp, type Coordinates } from './self-check';
 
 const coordsOf = (dto: LocationDto): Coordinates | null =>
-  typeof dto?.latitude === 'number' && typeof dto?.longitude === 'number' ? { latitude: dto.latitude, longitude: dto.longitude } : null;
+  typeof dto?.latitude === 'number' && typeof dto?.longitude === 'number'
+    ? { latitude: dto.latitude, longitude: dto.longitude }
+    : null;
 
 /** Client address as Express sees it (honours the "trust proxy" setting behind a host's proxy). */
 const ipOf = (req: any): string => normalizeIp(req.ip ?? req.socket?.remoteAddress);
@@ -24,7 +37,10 @@ const ipOf = (req: any): string => normalizeIp(req.ip ?? req.socket?.remoteAddre
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class SelfAttendanceController {
-  constructor(private readonly selfAttendance: SelfAttendanceService) {}
+  constructor(
+    private readonly selfAttendance: SelfAttendanceService,
+    private readonly classAccess: ClassAccessService
+  ) {}
 
   /** The address the API sees for this device, so an administrator can add the institute network. */
   @Get('self/network')
@@ -38,7 +54,7 @@ export class SelfAttendanceController {
 
   @Get('self/staff/today')
   @Roles(UserRole.STAFF)
-  @ApiOperation({ summary: "My attendance today and the check-in rules (staff)" })
+  @ApiOperation({ summary: 'My attendance today and the check-in rules (staff)' })
   staffToday(@Request() req: any) {
     return this.selfAttendance.staffToday(req.user, ipOf(req));
   }
@@ -67,7 +83,8 @@ export class SelfAttendanceController {
   @RequirePermission(StaffPermissionType.MARK_ATTENDANCE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Start student self check-in on today's register" })
-  startClassCheckIn(@Param('id') id: string) {
+  async startClassCheckIn(@Param('id') id: string, @Request() req: any) {
+    await this.classAccess.assertCanTeachRegister(req.user, id);
     return this.selfAttendance.startClassCheckIn(id);
   }
 
@@ -76,7 +93,8 @@ export class SelfAttendanceController {
   @UseGuards(PermissionsGuard)
   @RequirePermission(StaffPermissionType.MARK_ATTENDANCE)
   @ApiOperation({ summary: 'Current class code and how many students have checked in' })
-  classCheckInState(@Param('id') id: string) {
+  async classCheckInState(@Param('id') id: string, @Request() req: any) {
+    await this.classAccess.assertCanTeachRegister(req.user, id);
     return this.selfAttendance.classCheckInState(id);
   }
 
@@ -86,7 +104,8 @@ export class SelfAttendanceController {
   @RequirePermission(StaffPermissionType.MARK_ATTENDANCE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Close self check-in; students without a mark become Absent' })
-  closeClassCheckIn(@Param('id') id: string, @Request() req: any) {
+  async closeClassCheckIn(@Param('id') id: string, @Request() req: any) {
+    await this.classAccess.assertCanTeachRegister(req.user, id);
     return this.selfAttendance.closeClassCheckIn(id, req.user.userId);
   }
 
@@ -94,7 +113,7 @@ export class SelfAttendanceController {
 
   @Get('self/student/today')
   @Roles(UserRole.STUDENT)
-  @ApiOperation({ summary: "My classes today and whether check-in is open (student)" })
+  @ApiOperation({ summary: 'My classes today and whether check-in is open (student)' })
   studentToday(@Request() req: any) {
     return this.selfAttendance.studentToday(req.user);
   }
@@ -104,6 +123,11 @@ export class SelfAttendanceController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Check in to a class with the code on the teacher screen (student)' })
   studentCheckIn(@Body() dto: StudentCheckInDto, @Request() req: any) {
-    return this.selfAttendance.studentCheckIn(req.user, { code: dto.code, registerId: dto.registerId }, ipOf(req), coordsOf(dto));
+    return this.selfAttendance.studentCheckIn(
+      req.user,
+      { code: dto.code, registerId: dto.registerId },
+      ipOf(req),
+      coordsOf(dto)
+    );
   }
 }

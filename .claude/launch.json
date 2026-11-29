@@ -9,8 +9,8 @@
     },
     {
       "name": "api",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "apps/api", "dev"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/api", "run", "dev"],
       "port": 4000
     }
   ]

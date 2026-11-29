@@ -3,11 +3,22 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, ChartColumn, CheckCircle2, ChevronRight, ClipboardCheck, FlaskConical, KeyRound, Loader2, LogOut, Trophy } from 'lucide-react';
+import {
+  BookOpen,
+  ChartColumn,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardCheck,
+  FlaskConical,
+  KeyRound,
+  LogOut,
+  Trophy,
+} from 'lucide-react';
 import { ProgressBar } from '@/components/features/courses/course-progress-card';
 import { PageContainer } from '@/components/layout/page-header';
 import { useStudentProgress } from '@/hooks/use-student-progress';
 import { getStoredUser, logout } from '@/lib/auth';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const noSubscribe = () => () => {};
 
@@ -15,13 +26,19 @@ const noSubscribe = () => () => {};
 export default function StudentProfilePage() {
   const router = useRouter();
   const { progress, loading } = useStudentProgress();
-  const email = useSyncExternalStore(noSubscribe, () => getStoredUser()?.email ?? '', () => '');
+  const email = useSyncExternalStore(
+    noSubscribe,
+    () => getStoredUser()?.email ?? '',
+    () => ''
+  );
   const [signingOut, setSigningOut] = useState(false);
 
   const courses = (progress?.courses ?? []).filter((c) => c.enrollmentStatus !== 'DROPPED');
   const lessonsDone = courses.reduce((n, c) => n + c.completedLessons, 0);
   const lessonsTotal = courses.reduce((n, c) => n + c.totalLessons, 0);
-  const completed = courses.filter((c) => c.enrollmentStatus === 'COMPLETED' || c.progressPercentage >= 100).length;
+  const completed = courses.filter(
+    (c) => c.enrollmentStatus === 'COMPLETED' || c.progressPercentage >= 100
+  ).length;
   const overall = lessonsTotal > 0 ? Math.round((lessonsDone / lessonsTotal) * 100) : 0;
   const name = progress?.studentName ?? 'Student';
   const initials = name
@@ -46,15 +63,20 @@ export default function StudentProfilePage() {
   return (
     <PageContainer className="max-w-3xl space-y-5">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-strong to-brand p-6 text-white shadow-lg">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10" aria-hidden="true" />
+        <div
+          className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10"
+          aria-hidden="true"
+        />
         <div className="relative flex items-center gap-4">
           <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white text-xl font-bold text-brand-strong shadow">
-            {loading ? <Loader2 className="h-6 w-6 animate-spin" /> : initials || 'S'}
+            {loading ? <WaveLoader size="sm" /> : initials || 'S'}
           </span>
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold sm:text-2xl">{name}</h1>
             <p className="truncate text-sm text-white/75">{email}</p>
-            <span className="mt-1.5 inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">Student</span>
+            <span className="mt-1.5 inline-block rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">
+              Student
+            </span>
           </div>
         </div>
         <div className="relative mt-6">
@@ -77,7 +99,9 @@ export default function StudentProfilePage() {
       </section>
 
       <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
-        <h2 className="px-5 pb-2 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-400">Account</h2>
+        <h2 className="px-5 pb-2 pt-4 text-sm font-semibold uppercase tracking-wide text-slate-400">
+          Account
+        </h2>
         <ul className="divide-y">
           {[
             { href: '/student/performance', icon: ChartColumn, label: 'My Performance' },
@@ -87,7 +111,10 @@ export default function StudentProfilePage() {
             { href: '/change-password', icon: KeyRound, label: 'Change password' },
           ].map(({ href, icon: Icon, label }) => (
             <li key={href}>
-              <Link href={href} className="flex min-h-14 items-center gap-3 px-5 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <Link
+                href={href}
+                className="flex min-h-14 items-center gap-3 px-5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              >
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -104,7 +131,7 @@ export default function StudentProfilePage() {
               className="flex min-h-14 w-full items-center gap-3 px-5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50">
-                {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+                {signingOut ? <InlineWave /> : <LogOut className="h-4 w-4" />}
               </span>
               Sign out
             </button>

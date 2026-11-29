@@ -27,7 +27,12 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 
 const adminArea = (
-  <AppShell roleLabel="Administrator" nav={ADMIN_NAV} roles={['ADMINISTRATOR', 'SUPER_ADMIN', 'STAFF']} staffByPermission>
+  <AppShell
+    roleLabel="Administrator"
+    nav={ADMIN_NAV}
+    roles={['ADMINISTRATOR', 'SUPER_ADMIN', 'STAFF']}
+    staffByPermission
+  >
     <p>screen content</p>
   </AppShell>
 );
@@ -62,7 +67,10 @@ describe('AppShell staff access to admin screens (R3)', () => {
   });
 
   it('follows a revoked permission straight away', async () => {
-    store.set('authUser', JSON.stringify({ id: 'u1', email: 's@t', role: 'STAFF', permissions: ['MANAGE_CLASSES'] }));
+    store.set(
+      'authUser',
+      JSON.stringify({ id: 'u1', email: 's@t', role: 'STAFF', permissions: ['MANAGE_CLASSES'] })
+    );
     vi.mocked(apiClient.get).mockResolvedValue({ data: { permissions: [] } });
     pathname = '/admin/classes';
     render(adminArea);
@@ -71,12 +79,16 @@ describe('AppShell staff access to admin screens (R3)', () => {
   });
 
   it('keeps the full admin menu for administrators', async () => {
-    store.set('authUser', JSON.stringify({ id: 'a1', email: 'admin@taxbros.test', role: 'ADMINISTRATOR' }));
+    store.set(
+      'authUser',
+      JSON.stringify({ id: 'a1', email: 'admin@taxbros.test', role: 'ADMINISTRATOR' })
+    );
     pathname = '/admin/settings';
     render(adminArea);
 
     expect(await screen.findByText('screen content')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Settings' }).length).toBeGreaterThan(0);
-    expect(apiClient.get).not.toHaveBeenCalled();
+    // Their name is fetched in the background; nothing else, and the screen didn't wait for it
+    for (const [url] of vi.mocked(apiClient.get).mock.calls) expect(url).toBe('/auth/me');
   });
 });

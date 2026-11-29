@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { AdminQuizQuestion, QuestionPayload, QuizOption } from '@/lib/admin-api';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 6;
@@ -22,7 +23,9 @@ export function normaliseOptions(options: unknown): QuizOption[] {
   if (!Array.isArray(options)) return [];
   const seen = new Set<string>();
   return options.map((raw) => {
-    const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<QuizOption>;
+    const o = (
+      raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+    ) as Partial<QuizOption>;
     const id = typeof o.id === 'string' && o.id && !seen.has(o.id) ? o.id : newOptionId();
     seen.add(id);
     return { id, text: typeof o.text === 'string' ? o.text : '' };
@@ -30,7 +33,12 @@ export function normaliseOptions(options: unknown): QuizOption[] {
 }
 
 /** Validates a question (R24.1–R24.4): text, 2–6 non-empty unique options, one correct answer, marks ≥ 1. */
-export function validateQuestion(text: string, options: QuizOption[], correct: string, marks: string): string | null {
+export function validateQuestion(
+  text: string,
+  options: QuizOption[],
+  correct: string,
+  marks: string
+): string | null {
   if (!text.trim()) return 'Enter the question text.';
   if (options.length < MIN_OPTIONS) return `Add at least ${MIN_OPTIONS} options.`;
   if (options.some((o) => !o.text.trim())) return 'Fill in every option or remove the empty ones.';
@@ -52,12 +60,14 @@ interface Props {
 export function QuestionEditor({ question, saving, onSave, onCancel }: Props) {
   const [text, setText] = useState(question?.questionText ?? '');
   const [options, setOptions] = useState<QuizOption[]>(
-    question ? normaliseOptions(question.options) : [
-      { id: newOptionId(), text: '' },
-      { id: newOptionId(), text: '' },
-      { id: newOptionId(), text: '' },
-      { id: newOptionId(), text: '' },
-    ],
+    question
+      ? normaliseOptions(question.options)
+      : [
+          { id: newOptionId(), text: '' },
+          { id: newOptionId(), text: '' },
+          { id: newOptionId(), text: '' },
+          { id: newOptionId(), text: '' },
+        ]
   );
   const [correct, setCorrect] = useState(question?.correctAnswer ?? '');
   const [marks, setMarks] = useState(String(question?.marks ?? 1));
@@ -80,17 +90,28 @@ export function QuestionEditor({ question, saving, onSave, onCancel }: Props) {
   return (
     <form onSubmit={submit} noValidate className="space-y-4 rounded-lg border bg-gray-50 p-4">
       {error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {error}
         </p>
       )}
       <div className="space-y-1.5">
         <Label htmlFor={`${prefix}-text`}>Question</Label>
-        <Textarea id={`${prefix}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} disabled={saving} />
+        <Textarea
+          id={`${prefix}-text`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={2}
+          disabled={saving}
+        />
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-gray-700">Options (select the correct answer)</legend>
+        <legend className="text-sm font-medium text-gray-700">
+          Options (select the correct answer)
+        </legend>
         {options.map((option, index) => (
           <div key={option.id} className="flex items-center gap-2">
             <input
@@ -105,7 +126,9 @@ export function QuestionEditor({ question, saving, onSave, onCancel }: Props) {
             <Input
               value={option.text}
               onChange={(e) =>
-                setOptions((prev) => prev.map((o) => (o.id === option.id ? { ...o, text: e.target.value } : o)))
+                setOptions((prev) =>
+                  prev.map((o) => (o.id === option.id ? { ...o, text: e.target.value } : o))
+                )
               }
               placeholder={`Option ${index + 1}`}
               aria-label={`Option ${index + 1}`}
@@ -158,7 +181,7 @@ export function QuestionEditor({ question, saving, onSave, onCancel }: Props) {
             Cancel
           </Button>
           <Button type="submit" disabled={saving} className="gap-2">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {saving && <InlineWave />}
             {question ? 'Save question' : 'Add question'}
           </Button>
         </div>

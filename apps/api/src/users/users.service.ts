@@ -8,27 +8,23 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UserRole, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { generateTemporaryPassword } from '../auth/password-policy';
-import {
-  CreateUserDto,
-  UpdateUserDto,
-  FilterUsersDto,
-} from './dto';
+import { CreateUserDto, UpdateUserDto, FilterUsersDto } from './dto';
 
 /**
  * Users Service
- * 
+ *
  * Provides business logic for user account management:
  * - Create users with role-based profiles (Student, Staff, Administrator)
  * - Search and filter users with pagination
  * - Update user profiles with uniqueness validation
  * - Activate/deactivate accounts
  * - Enforce historical record retention
- * 
+ *
  * Uniqueness Constraints:
  * - email: unique across all users
  * - admissionId: unique across all students
  * - staffId: unique across all staff
- * 
+ *
  * Security:
  * - Passwords hashed with bcrypt (12 salt rounds)
  * - New accounts default to mustChangePassword=true
@@ -42,7 +38,7 @@ export class UsersService {
 
   /**
    * Create a new user account with role-based profile
-   * 
+   *
    * Requirements:
    * - R1: Email, password, role are required
    * - R1: Students require admissionId, firstName, lastName, admissionDate
@@ -57,15 +53,11 @@ export class UsersService {
   async create(dto: CreateUserDto, createdBy: string) {
     // Validate role-specific profile requirements
     if (dto.role === UserRole.STUDENT && !dto.studentProfile) {
-      throw new BadRequestException(
-        'Student profile is required for STUDENT role',
-      );
+      throw new BadRequestException('Student profile is required for STUDENT role');
     }
 
     if (dto.role === UserRole.STAFF && !dto.staffProfile) {
-      throw new BadRequestException(
-        'Staff profile is required for STAFF role',
-      );
+      throw new BadRequestException('Staff profile is required for STAFF role');
     }
 
     // Check email uniqueness
@@ -100,10 +92,7 @@ export class UsersService {
     }
 
     // Hash password
-    const passwordHash = await bcrypt.hash(
-      dto.password,
-      this.BCRYPT_SALT_ROUNDS,
-    );
+    const passwordHash = await bcrypt.hash(dto.password, this.BCRYPT_SALT_ROUNDS);
 
     // Create user with profile in transaction
     const user = await this.prisma.user.create({
@@ -166,11 +155,11 @@ export class UsersService {
 
   /**
    * Find all users with filtering and pagination
-   * 
+   *
    * Requirements:
    * - R1: Support filtering by role, status, name, email
    * - Pagination with page, limit, and metadata
-   * 
+   *
    * Returns:
    * - data: Array of users with profiles (excluding passwordHash)
    * - meta: { total, page, limit, totalPages }
@@ -258,7 +247,7 @@ export class UsersService {
 
   /**
    * Find a single user by ID with profile inclusion
-   * 
+   *
    * Requirements:
    * - R1: Get user with profile data
    * - Excludes passwordHash from response
@@ -283,7 +272,7 @@ export class UsersService {
 
   /**
    * Update user account with uniqueness validation
-   * 
+   *
    * Requirements:
    * - R1: Validate all required fields
    * - R1: Enforce uniqueness constraints for email, admissionId, staffId
@@ -440,7 +429,7 @@ export class UsersService {
 
   /**
    * Activate user account
-   * 
+   *
    * Requirements:
    * - R1: Set account status to ACTIVE
    * - R1: Grant authentication access
@@ -470,7 +459,7 @@ export class UsersService {
 
   /**
    * Deactivate user account
-   * 
+   *
    * Requirements:
    * - R1: Set account status to INACTIVE
    * - R1: Deny authentication access
@@ -538,6 +527,40 @@ export class UsersService {
     ]);
 
     return { userId: id, email: user.email, temporaryPassword };
+  }
+
+  /**
+   * Permanently delete a student or staff account.
+   *
+   * The database cascades the delete to the person's profile and everything hanging off it:
+   * enrolments, progress, quiz and lab attempts and attendance for a student; permissions, class
+   * teaching and attendance for a staff member; and their sessions. Records they only authored
+   * (courses, marks they entered) keep their data. Administrator accounts and your own account
+   * can't be deleted here; deactivate keeps the history instead.
+   */
+  async remove(id: string, actingUserId?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: {
+        studentProfile: { select: { firstName: true, lastName: true } },
+        staffProfile: { select: { firstName: true, lastName: true } },
+      },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (actingUserId && actingUserId === id) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+    if (user.role !== UserRole.STUDENT && user.role !== UserRole.STAFF) {
+      throw new BadRequestException('Only student and staff accounts can be deleted');
+    }
+
+    await this.prisma.user.delete({ where: { id } });
+
+    const profile = user.studentProfile ?? user.staffProfile;
+    const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() : user.email;
+    return { id, role: user.role, name, message: `${name} was deleted` };
   }
 }
 

@@ -1,7 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Archive, ArchiveRestore, Loader2, Pencil, Plus, UserMinus, Users } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  GraduationCap,
+  Pencil,
+  Plus,
+  UserMinus,
+  Users,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -15,9 +23,16 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { StudentPicker } from '@/components/features/admin/student-picker';
+import { ClassTeachersDialog } from '@/components/features/admin/class-teachers-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { classesAdminApi, type ClassDetail, type ClassSummary } from '@/lib/admin-api';
+import {
+  classesAdminApi,
+  teacherNames,
+  type ClassDetail,
+  type ClassSummary,
+} from '@/lib/admin-api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 /** Class management and rosters (R4). Registers freeze the roster when first opened for a day. */
 export default function ClassesPage() {
@@ -36,13 +51,18 @@ export default function ClassesPage() {
   const [roster, setRoster] = useState<ClassDetail | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [teachersFor, setTeachersFor] = useState<ClassSummary | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       setClasses(await classesAdminApi.list());
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load classes', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load classes',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -58,12 +78,16 @@ export default function ClassesPage() {
       try {
         setRoster(await classesAdminApi.get(id));
       } catch (err) {
-        toast({ variant: 'destructive', title: 'Could not load the roster', description: getApiErrorMessage(err) });
+        toast({
+          variant: 'destructive',
+          title: 'Could not load the roster',
+          description: getApiErrorMessage(err),
+        });
       } finally {
         setRosterLoading(false);
       }
     },
-    [toast],
+    [toast]
   );
 
   useEffect(() => {
@@ -71,9 +95,14 @@ export default function ClassesPage() {
     else setRoster(null);
   }, [rosterId, loadRoster]);
 
-  const visible = classes.filter((c) => (showArchived ? c.status === 'ARCHIVED' : c.status === 'ACTIVE'));
+  const visible = classes.filter((c) =>
+    showArchived ? c.status === 'ARCHIVED' : c.status === 'ACTIVE'
+  );
   const archivedCount = classes.filter((c) => c.status === 'ARCHIVED').length;
-  const enrolledIds = useMemo(() => new Set(roster?.enrollments.map((e) => e.student.id) ?? []), [roster]);
+  const enrolledIds = useMemo(
+    () => new Set(roster?.enrollments.map((e) => e.student.id) ?? []),
+    [roster]
+  );
 
   const openEditor = (cls: ClassSummary | null) => {
     setEditor({ cls });
@@ -104,7 +133,9 @@ export default function ClassesPage() {
   const setArchived = async (cls: ClassSummary, archived: boolean) => {
     try {
       await classesAdminApi.update(cls.id, { status: archived ? 'ARCHIVED' : 'ACTIVE' });
-      setClasses((prev) => prev.map((c) => (c.id === cls.id ? { ...c, status: archived ? 'ARCHIVED' : 'ACTIVE' } : c)));
+      setClasses((prev) =>
+        prev.map((c) => (c.id === cls.id ? { ...c, status: archived ? 'ARCHIVED' : 'ACTIVE' } : c))
+      );
       toast({ title: archived ? 'Class archived' : 'Class restored' });
     } catch (err) {
       toast({ variant: 'destructive', title: 'Not changed', description: getApiErrorMessage(err) });
@@ -141,8 +172,13 @@ export default function ClassesPage() {
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="text-xl font-bold sm:text-2xl">Classes</CardTitle>
-            <CardDescription>Group students for attendance. Removing a student keeps their past attendance.</CardDescription>
+            <CardTitle role="heading" aria-level={1} className="text-xl font-bold sm:text-2xl">
+              Classes
+            </CardTitle>
+            <CardDescription>
+              Group students for attendance and choose their teachers: staff take attendance only
+              for the classes they teach. Removing a student keeps their past attendance.
+            </CardDescription>
           </div>
           <Button onClick={() => openEditor(null)} className="gap-2">
             <Plus className="h-4 w-4" /> New class
@@ -150,15 +186,27 @@ export default function ClassesPage() {
         </CardHeader>
         <CardContent>
           <div className="mb-4 flex gap-2" role="tablist" aria-label="Class status">
-            <Button role="tab" aria-selected={!showArchived} variant={showArchived ? 'outline' : 'default'} size="sm" onClick={() => setShowArchived(false)}>
+            <Button
+              role="tab"
+              aria-selected={!showArchived}
+              variant={showArchived ? 'outline' : 'default'}
+              size="sm"
+              onClick={() => setShowArchived(false)}
+            >
               Active
             </Button>
-            <Button role="tab" aria-selected={showArchived} variant={showArchived ? 'default' : 'outline'} size="sm" onClick={() => setShowArchived(true)}>
+            <Button
+              role="tab"
+              aria-selected={showArchived}
+              variant={showArchived ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setShowArchived(true)}
+            >
               Archived ({archivedCount})
             </Button>
           </div>
 
-          {loading ? (
+          {loading && classes.length === 0 ? (
             <div className="space-y-3" aria-busy="true">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="h-16 animate-pulse rounded-lg bg-gray-100" />
@@ -166,32 +214,73 @@ export default function ClassesPage() {
             </div>
           ) : visible.length === 0 ? (
             <p className="py-12 text-center text-gray-500">
-              {showArchived ? 'No archived classes.' : 'No classes yet. Create one to start taking attendance.'}
+              {showArchived
+                ? 'No archived classes.'
+                : 'No classes yet. Create one to start taking attendance.'}
             </p>
           ) : (
             <ul className="divide-y rounded-lg border">
               {visible.map((cls) => (
-                <li key={cls.id} className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
+                <li
+                  key={cls.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4"
+                >
                   <div className="min-w-0">
                     <p className="font-medium text-gray-900">{cls.name}</p>
                     <p className="text-sm text-gray-500">
-                      {cls._count?.enrollments ?? 0} student{cls._count?.enrollments === 1 ? '' : 's'}
+                      {cls._count?.enrollments ?? 0} student
+                      {cls._count?.enrollments === 1 ? '' : 's'}
                       {cls.description && ` · ${cls.description}`}
+                    </p>
+                    <p
+                      className={`text-sm ${cls.teachers?.length ? 'text-gray-600' : 'text-amber-700'}`}
+                    >
+                      {cls.teachers?.length
+                        ? `Teachers: ${teacherNames(cls.teachers)}`
+                        : 'No teacher yet: only administrators can take attendance'}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setRosterId(cls.id)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setRosterId(cls.id)}
+                    >
                       <Users className="h-4 w-4" /> Students
                     </Button>
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => openEditor(cls)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setTeachersFor(cls)}
+                    >
+                      <GraduationCap className="h-4 w-4" /> Teachers
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => openEditor(cls)}
+                    >
                       <Pencil className="h-4 w-4" /> Rename
                     </Button>
                     {cls.status === 'ACTIVE' ? (
-                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setArchived(cls, true)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => setArchived(cls, true)}
+                      >
                         <Archive className="h-4 w-4" /> Archive
                       </Button>
                     ) : (
-                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setArchived(cls, false)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => setArchived(cls, false)}
+                      >
                         <ArchiveRestore className="h-4 w-4" /> Restore
                       </Button>
                     )}
@@ -211,24 +300,45 @@ export default function ClassesPage() {
           </DialogHeader>
           <form onSubmit={save} noValidate className="space-y-4">
             {formError && (
-              <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <div
+                role="alert"
+                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
                 {formError}
               </div>
             )}
             <div className="space-y-1.5">
               <Label htmlFor="class-name">Name</Label>
-              <Input id="class-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoFocus disabled={saving} />
+              <Input
+                id="class-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={100}
+                autoFocus
+                disabled={saving}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="class-description">Description (optional)</Label>
-              <Input id="class-description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} disabled={saving} />
+              <Input
+                id="class-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={500}
+                disabled={saving}
+              />
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditor(null)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving} className="gap-2">
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving && <InlineWave />}
                 Save
               </Button>
             </DialogFooter>
@@ -236,17 +346,20 @@ export default function ClassesPage() {
         </DialogContent>
       </Dialog>
 
+      <ClassTeachersDialog cls={teachersFor} onClose={() => setTeachersFor(null)} onSaved={load} />
+
       <Dialog open={!!rosterId} onOpenChange={(o) => !o && setRosterId(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{roster?.name ?? 'Students'}</DialogTitle>
             <DialogDescription>
-              Changes apply to registers opened from now on; registers already opened keep their roster.
+              Changes apply to registers opened from now on; registers already opened keep their
+              roster.
             </DialogDescription>
           </DialogHeader>
           {rosterLoading && !roster ? (
             <div className="flex justify-center py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+              <WaveLoader size="sm" />
             </div>
           ) : roster ? (
             <div className="space-y-6">
@@ -260,7 +373,9 @@ export default function ClassesPage() {
                         <span className="block truncate font-medium text-gray-900">
                           {student.firstName} {student.lastName}
                           {student.user.status !== 'ACTIVE' && (
-                            <span className="ml-2 text-xs font-normal text-gray-500">(inactive account)</span>
+                            <span className="ml-2 text-xs font-normal text-gray-500">
+                              (inactive account)
+                            </span>
                           )}
                         </span>
                         <span className="block truncate text-xs text-gray-500">
@@ -274,7 +389,11 @@ export default function ClassesPage() {
                         disabled={removing === student.id}
                         onClick={() => removeStudent(student.id)}
                       >
-                        {removing === student.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserMinus className="h-4 w-4" />}
+                        {removing === student.id ? (
+                          <InlineWave />
+                        ) : (
+                          <UserMinus className="h-4 w-4" />
+                        )}
                         Remove
                       </Button>
                     </li>

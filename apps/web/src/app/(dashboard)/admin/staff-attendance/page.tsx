@@ -1,14 +1,25 @@
-"use client"
+'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react"
-import { Calendar, Save, Loader2, Check } from "lucide-react"
-import { AttendanceLegend, RemarksInput, StatusPicker, sameEntry } from "@/components/features/attendance/status-picker"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { useToast } from "@/hooks/use-toast"
-import { staffApi, AttendanceStatus, type StaffMember, type StaffAttendanceRecord } from "@/lib/api"
-import { getApiErrorMessage } from "@/lib/lab-validation"
-import { useInstituteToday } from "@/lib/institute-time"
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Calendar, Save, Check } from 'lucide-react';
+import {
+  AttendanceLegend,
+  RemarksInput,
+  StatusPicker,
+  sameEntry,
+} from '@/components/features/attendance/status-picker';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+import {
+  staffApi,
+  AttendanceStatus,
+  type StaffMember,
+  type StaffAttendanceRecord,
+} from '@/lib/api';
+import { getApiErrorMessage } from '@/lib/lab-validation';
+import { useInstituteToday } from '@/lib/institute-time';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 interface AttendanceEntry {
   staffId: string;
@@ -16,116 +27,132 @@ interface AttendanceEntry {
   remarks: string;
 }
 
-type EntryMap = Record<string, AttendanceEntry>
+type EntryMap = Record<string, AttendanceEntry>;
 
 function blankEntries(staff: StaffMember[]): EntryMap {
-  return Object.fromEntries(staff.map((s) => [s.id, { staffId: s.id, status: null, remarks: "" }]))
+  return Object.fromEntries(staff.map((s) => [s.id, { staffId: s.id, status: null, remarks: '' }]));
 }
 
 export default function StaffAttendancePage() {
-  const [selectedDate, setSelectedDate] = useState("")
-  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([])
-  const [entries, setEntries] = useState<EntryMap>({})
+  const [selectedDate, setSelectedDate] = useState('');
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
+  const [entries, setEntries] = useState<EntryMap>({});
   // Last state confirmed by the server for this date (used for dirty tracking & rollback)
-  const [savedEntries, setSavedEntries] = useState<EntryMap>({})
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [loadingStaff, setLoadingStaff] = useState(true)
-  const { toast } = useToast()
+  const [savedEntries, setSavedEntries] = useState<EntryMap>({});
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadingStaff, setLoadingStaff] = useState(true);
+  const { toast } = useToast();
 
   // Institute timezone, not the device's (R6.6)
-  const today = useInstituteToday()
-  const lastToday = useRef("")
+  const today = useInstituteToday();
+  const lastToday = useRef('');
   useEffect(() => {
-    setSelectedDate((d) => (!d || d === lastToday.current ? today : d))
-    lastToday.current = today
-  }, [today])
+    setSelectedDate((d) => (!d || d === lastToday.current ? today : d));
+    lastToday.current = today;
+  }, [today]);
 
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
+    let cancelled = false;
+    (async () => {
       try {
-        setLoadingStaff(true)
-        const response = await staffApi.getAllStaff({ limit: 100 })
-        if (!cancelled) setStaffMembers(response.data.filter((s) => s.user.status === "ACTIVE"))
+        setLoadingStaff(true);
+        const response = await staffApi.getAllStaff({ limit: 100 });
+        if (!cancelled) setStaffMembers(response.data.filter((s) => s.user.status === 'ACTIVE'));
       } catch (error) {
         if (!cancelled) {
           toast({
-            variant: "destructive",
-            title: "Error loading staff",
-            description: getApiErrorMessage(error, "Failed to load staff members"),
-          })
+            variant: 'destructive',
+            title: 'Error loading staff',
+            description: getApiErrorMessage(error, 'Failed to load staff members'),
+          });
         }
       } finally {
-        if (!cancelled) setLoadingStaff(false)
+        if (!cancelled) setLoadingStaff(false);
       }
-    })()
+    })();
     return () => {
-      cancelled = true
-    }
-  }, [toast])
+      cancelled = true;
+    };
+  }, [toast]);
 
   // Load the register for the selected date. Always start from a blank roster so
   // marks from a previously viewed date never leak into this one.
   const loadExistingAttendance = useCallback(async () => {
-    if (!selectedDate || staffMembers.length === 0) return
-    const base = blankEntries(staffMembers)
-    setLoading(true)
+    if (!selectedDate || staffMembers.length === 0) return;
+    const base = blankEntries(staffMembers);
+    setLoading(true);
     try {
-      const records = await staffApi.getAttendanceByDate(selectedDate)
+      const records = await staffApi.getAttendanceByDate(selectedDate);
       records.forEach((record: StaffAttendanceRecord) => {
         if (base[record.staffId]) {
-          base[record.staffId] = { staffId: record.staffId, status: record.status, remarks: record.remarks || "" }
+          base[record.staffId] = {
+            staffId: record.staffId,
+            status: record.status,
+            remarks: record.remarks || '',
+          };
         }
-      })
+      });
     } catch (error) {
       toast({
-        variant: "destructive",
-        title: "Could not load saved attendance",
-        description: getApiErrorMessage(error, "Showing an empty register for this date"),
-      })
+        variant: 'destructive',
+        title: 'Could not load saved attendance',
+        description: getApiErrorMessage(error, 'Showing an empty register for this date'),
+      });
     } finally {
-      setEntries(base)
-      setSavedEntries(base)
-      setLoading(false)
+      setEntries(base);
+      setSavedEntries(base);
+      setLoading(false);
     }
-  }, [selectedDate, staffMembers, toast])
+  }, [selectedDate, staffMembers, toast]);
 
   useEffect(() => {
-    loadExistingAttendance()
-  }, [loadExistingAttendance])
+    loadExistingAttendance();
+  }, [loadExistingAttendance]);
 
   const setStatus = (staffId: string, status: AttendanceStatus) =>
-    setEntries((prev) => ({ ...prev, [staffId]: { ...prev[staffId], status } }))
+    setEntries((prev) => ({ ...prev, [staffId]: { ...prev[staffId], status } }));
 
   const setRemarks = (staffId: string, remarks: string) =>
-    setEntries((prev) => ({ ...prev, [staffId]: { ...prev[staffId], remarks } }))
+    setEntries((prev) => ({ ...prev, [staffId]: { ...prev[staffId], remarks } }));
 
   const markAllPresent = () =>
     setEntries((prev) =>
       Object.fromEntries(
-        Object.entries(prev).map(([id, e]) => [id, e.status ? e : { ...e, status: AttendanceStatus.PRESENT }]),
-      ),
-    )
+        Object.entries(prev).map(([id, e]) => [
+          id,
+          e.status ? e : { ...e, status: AttendanceStatus.PRESENT },
+        ])
+      )
+    );
 
   const dirtyIds = useMemo(
-    () => Object.keys(entries).filter((id) => entries[id].status !== null && !sameEntry(entries[id], savedEntries[id])),
-    [entries, savedEntries],
-  )
-  const markedCount = useMemo(() => Object.values(entries).filter((e) => e.status !== null).length, [entries])
+    () =>
+      Object.keys(entries).filter(
+        (id) => entries[id].status !== null && !sameEntry(entries[id], savedEntries[id])
+      ),
+    [entries, savedEntries]
+  );
+  const markedCount = useMemo(
+    () => Object.values(entries).filter((e) => e.status !== null).length,
+    [entries]
+  );
 
   const handleSave = async () => {
     if (dirtyIds.length === 0) {
-      toast({ title: "Nothing to save", description: "No new or changed marks." })
-      return
+      toast({ title: 'Nothing to save', description: 'No new or changed marks.' });
+      return;
     }
 
-    const toSave = dirtyIds.map((id) => entries[id])
-    const previousSaved = savedEntries
+    const toSave = dirtyIds.map((id) => entries[id]);
+    const previousSaved = savedEntries;
 
     // Optimistic update: treat the rows as saved immediately, roll back failures
-    setSavedEntries((prev) => ({ ...prev, ...Object.fromEntries(toSave.map((e) => [e.staffId, e])) }))
-    setSaving(true)
+    setSavedEntries((prev) => ({
+      ...prev,
+      ...Object.fromEntries(toSave.map((e) => [e.staffId, e])),
+    }));
+    setSaving(true);
 
     const results = await Promise.allSettled(
       toSave.map((entry) =>
@@ -134,45 +161,52 @@ export default function StaffAttendancePage() {
           attendanceDate: selectedDate,
           status: entry.status!,
           remarks: entry.remarks || undefined,
-        }),
-      ),
-    )
+        })
+      )
+    );
 
-    const failed = toSave.filter((_, i) => results[i].status === "rejected")
+    const failed = toSave.filter((_, i) => results[i].status === 'rejected');
     if (failed.length) {
       setSavedEntries((prev) => ({
         ...prev,
         ...Object.fromEntries(failed.map((e) => [e.staffId, previousSaved[e.staffId]])),
-      }))
-      const firstError = results.find((r) => r.status === "rejected") as PromiseRejectedResult
+      }));
+      const firstError = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
       toast({
-        variant: "destructive",
+        variant: 'destructive',
         title: `${failed.length} of ${toSave.length} mark(s) not saved`,
-        description: getApiErrorMessage(firstError.reason, "Please try again"),
-      })
+        description: getApiErrorMessage(firstError.reason, 'Please try again'),
+      });
     } else {
-      toast({ title: "Attendance saved", description: `${toSave.length} mark(s) saved for ${selectedDate}` })
+      toast({
+        title: 'Attendance saved',
+        description: `${toSave.length} mark(s) saved for ${selectedDate}`,
+      });
     }
-    setSaving(false)
-  }
+    setSaving(false);
+  };
 
   if (loadingStaff) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <WaveLoader size="md" label="Loading…" />
         <span className="sr-only">Loading staff…</span>
       </div>
-    )
+    );
   }
 
-  const unmarked = staffMembers.length - markedCount
+  const unmarked = staffMembers.length - markedCount;
 
   return (
     <div className="container mx-auto py-6 sm:py-8 px-4 max-w-7xl">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl sm:text-2xl font-bold">Staff Attendance Marking</CardTitle>
-          <CardDescription>Mark daily attendance for all staff members (administrators)</CardDescription>
+          <CardTitle role="heading" aria-level={1} className="text-xl sm:text-2xl font-bold">
+            Staff Attendance Marking
+          </CardTitle>
+          <CardDescription>
+            Mark daily attendance for all staff members (administrators)
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col md:flex-row gap-4 mb-6 md:items-center justify-between">
@@ -191,14 +225,26 @@ export default function StaffAttendancePage() {
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <p className="text-sm text-gray-600" aria-live="polite">
                 Marked {markedCount} / {staffMembers.length}
-                {unmarked > 0 && <span className="ml-1 font-medium text-amber-700">({unmarked} unmarked)</span>}
-                {dirtyIds.length > 0 && <span className="ml-1 text-brand-strong">· {dirtyIds.length} unsaved</span>}
+                {unmarked > 0 && (
+                  <span className="ml-1 font-medium text-amber-700">({unmarked} unmarked)</span>
+                )}
+                {dirtyIds.length > 0 && (
+                  <span className="ml-1 text-brand-strong">· {dirtyIds.length} unsaved</span>
+                )}
               </p>
-              <Button variant="outline" onClick={markAllPresent} disabled={loading || unmarked === 0}>
+              <Button
+                variant="outline"
+                onClick={markAllPresent}
+                disabled={loading || unmarked === 0}
+              >
                 Mark rest Present
               </Button>
-              <Button onClick={handleSave} disabled={saving || loading || dirtyIds.length === 0} className="gap-2">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              <Button
+                onClick={handleSave}
+                disabled={saving || loading || dirtyIds.length === 0}
+                className="gap-2"
+              >
+                {saving ? <InlineWave /> : <Save className="h-4 w-4" />}
                 Save Attendance
               </Button>
             </div>
@@ -215,14 +261,14 @@ export default function StaffAttendancePage() {
           ) : (
             <ul className="divide-y rounded-lg border">
               {staffMembers.map((staff, index) => {
-                const entry = entries[staff.id]
-                const isUnmarked = !entry?.status
-                const isSaved = !isUnmarked && sameEntry(entry, savedEntries[staff.id])
+                const entry = entries[staff.id];
+                const isUnmarked = !entry?.status;
+                const isSaved = !isUnmarked && sameEntry(entry, savedEntries[staff.id]);
                 return (
                   <li
                     key={staff.id}
                     className={`grid gap-3 p-3 sm:p-4 md:grid-cols-[2rem_minmax(0,1fr)_auto_minmax(10rem,14rem)] md:items-center ${
-                      isUnmarked ? "bg-amber-50" : ""
+                      isUnmarked ? 'bg-amber-50' : ''
                     }`}
                   >
                     <span className="hidden md:block text-sm text-gray-500">{index + 1}</span>
@@ -230,7 +276,10 @@ export default function StaffAttendancePage() {
                       <p className="font-medium text-gray-900 truncate">
                         {staff.firstName} {staff.lastName}
                         {isSaved && (
-                          <Check className="ml-1 inline h-4 w-4 text-green-600" aria-label="Saved" />
+                          <Check
+                            className="ml-1 inline h-4 w-4 text-green-600"
+                            aria-label="Saved"
+                          />
                         )}
                       </p>
                       <p className="text-xs text-gray-500 truncate">
@@ -244,11 +293,11 @@ export default function StaffAttendancePage() {
                     />
                     <RemarksInput
                       label={`Remarks for ${staff.firstName} ${staff.lastName}`}
-                      value={entry?.remarks || ""}
+                      value={entry?.remarks || ''}
                       onChange={(value) => setRemarks(staff.id, value)}
                     />
                   </li>
-                )
+                );
               })}
             </ul>
           )}
@@ -257,5 +306,5 @@ export default function StaffAttendancePage() {
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

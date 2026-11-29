@@ -1,21 +1,27 @@
 'use client';
 
 import { useEffect } from 'react';
-import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WaveLoader } from '@/components/ui/wave-loader';
 
 /** Suspense fallback shown while a route segment loads (Task 59). */
 export function RouteLoading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
-      <Loader2 className="h-8 w-8 animate-spin text-gray-500" aria-hidden="true" />
-      <span className="sr-only">{label}</span>
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <WaveLoader size="md" label={label} />
     </div>
   );
 }
 
 /** Friendly error boundary UI (Task 60). Technical details stay in the console. */
-export function RouteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export function RouteError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
   useEffect(() => {
     console.error('Route error boundary caught:', error);
   }, [error]);

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch screen: TAXBROS mark on brand teal (images from `pnpm --filter mobile splash`) -->
+    <color name="splash_background">#0F4C5C</color>
+</resources>

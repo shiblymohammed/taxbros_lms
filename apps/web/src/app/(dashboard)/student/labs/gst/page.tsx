@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, CheckCircle2, FileText } from 'lucide-react';
+import { CheckCircle2, FileText } from 'lucide-react';
 import { labsApi, type Lab, type GstFormData, type GstResult } from '@/lib/api';
 import { getApiErrorMessage, validateFictionalPan } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
 import { SimulationWarning } from '@/components/features/labs/simulation-warning';
 import { DummyChecklist, allChecked } from '@/components/features/labs/dummy-checklist';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const CHECKLIST = [
   'Proof of business address (dummy electricity bill)',
@@ -30,7 +31,7 @@ export default function GstRegistrationLabPage() {
   const [result, setResult] = useState<GstResult | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
-  
+
   const [formData, setFormData] = useState<GstFormData>({
     businessName: '',
     businessType: '',
@@ -131,7 +132,7 @@ export default function GstRegistrationLabPage() {
       setSubmitting(true);
       const response = await labsApi.submitGstLab(formData);
       setResult(response.result);
-      
+
       toast({
         title: 'Success',
         description: 'GST Registration simulation completed successfully',
@@ -166,7 +167,7 @@ export default function GstRegistrationLabPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <WaveLoader size="md" label="Loading…" />
       </div>
     );
   }
@@ -175,9 +176,7 @@ export default function GstRegistrationLabPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 px-4 text-center">
         <p className="text-red-600 text-lg">Lab not found</p>
-        <Button onClick={() => router.push('/student/labs')}>
-          Back to Labs
-        </Button>
+        <Button onClick={() => router.push('/student/labs')}>Back to Labs</Button>
       </div>
     );
   }
@@ -191,9 +190,7 @@ export default function GstRegistrationLabPage() {
             <FileText className="h-7 w-7 sm:h-8 sm:w-8 text-brand shrink-0" />
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{lab.title}</h1>
           </div>
-          {lab.description && (
-            <p className="text-gray-600">{lab.description}</p>
-          )}
+          {lab.description && <p className="text-gray-600">{lab.description}</p>}
         </div>
 
         <SimulationWarning />
@@ -204,7 +201,9 @@ export default function GstRegistrationLabPage() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-6 w-6 text-green-600" />
-                <CardTitle className="text-green-900">Registration Successful (Simulated)</CardTitle>
+                <CardTitle className="text-green-900">
+                  Registration Successful (Simulated)
+                </CardTitle>
               </div>
               <CardDescription className="text-green-800">
                 Your GST registration simulation has been completed
@@ -253,7 +252,8 @@ export default function GstRegistrationLabPage() {
             <CardHeader>
               <CardTitle>GST Registration Form</CardTitle>
               <CardDescription>
-                Complete the form below with the pre-filled sample data or create your own fictional data
+                Complete the form below with the pre-filled sample data or create your own fictional
+                data
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -305,9 +305,7 @@ export default function GstRegistrationLabPage() {
                     maxLength={10}
                     className={errors.pan ? 'border-red-500' : ''}
                   />
-                  {errors.pan && (
-                    <p className="text-sm text-red-600">{errors.pan}</p>
-                  )}
+                  {errors.pan && <p className="text-sm text-red-600">{errors.pan}</p>}
                   <p className="text-xs text-gray-500">
                     Use a fictional PAN only (e.g., TEST12345T, DEMO98765D, TRAIN0000R)
                   </p>
@@ -325,9 +323,7 @@ export default function GstRegistrationLabPage() {
                     placeholder="Enter business address"
                     className={errors.address ? 'border-red-500' : ''}
                   />
-                  {errors.address && (
-                    <p className="text-sm text-red-600">{errors.address}</p>
-                  )}
+                  {errors.address && <p className="text-sm text-red-600">{errors.address}</p>}
                 </div>
 
                 {/* Authorized Signatory */}
@@ -342,9 +338,7 @@ export default function GstRegistrationLabPage() {
                     placeholder="Enter authorized signatory name"
                     className={errors.signatory ? 'border-red-500' : ''}
                   />
-                  {errors.signatory && (
-                    <p className="text-sm text-red-600">{errors.signatory}</p>
-                  )}
+                  {errors.signatory && <p className="text-sm text-red-600">{errors.signatory}</p>}
                 </div>
 
                 <DummyChecklist
@@ -374,14 +368,10 @@ export default function GstRegistrationLabPage() {
                   >
                     Reset to Sample Data
                   </Button>
-                  <Button
-                    type="submit"
-                    className="flex-1"
-                    disabled={submitting}
-                  >
+                  <Button type="submit" className="flex-1" disabled={submitting}>
                     {submitting ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <InlineWave className="mr-2" />
                         Submitting...
                       </>
                     ) : (

@@ -4,14 +4,29 @@ import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'r
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import ReactPlayer from 'react-player';
-import { CheckCircle2, ChevronLeft, ClipboardCheck, Loader2, Lock, PlayCircle, VideoOff } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ClipboardCheck,
+  Lock,
+  PlayCircle,
+  VideoOff,
+} from 'lucide-react';
 import { ProgressBar } from '@/components/features/courses/course-progress-card';
 import { ModuleContent } from '@/components/features/student/module-content';
 import { EmptyState } from '@/components/features/student/student-ui';
 import { PageContainer } from '@/components/layout/page-header';
-import { blockerText, formatDuration, nextStep, type Blocker, type CourseLesson, type CourseQuiz } from '@/hooks/use-student-overview';
+import {
+  blockerText,
+  formatDuration,
+  nextStep,
+  type Blocker,
+  type CourseLesson,
+  type CourseQuiz,
+} from '@/hooks/use-student-overview';
 import { apiClient } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 interface LessonData {
   id: string;
@@ -39,7 +54,14 @@ interface LockedInfo {
 }
 
 const errorInfo = (err: unknown) =>
-  (err as { response?: { status?: number; data?: { message?: string; code?: string; blockedBy?: Blocker | null } } }).response;
+  (
+    err as {
+      response?: {
+        status?: number;
+        data?: { message?: string; code?: string; blockedBy?: Blocker | null };
+      };
+    }
+  ).response;
 
 /** Lesson player (TAXBROS mobile design): video on top, title, tabs and the module content list. */
 export default function LessonVideoPlayerPage() {
@@ -71,7 +93,9 @@ export default function LessonVideoPlayerPage() {
   // Course outline with lock state; reloaded after the lesson completes so the next step unlocks
   const loadOutline = useCallback(async () => {
     try {
-      const { data } = await apiClient.get<{ lessons?: CourseLesson[]; quizzes?: CourseQuiz[] }>(`/courses/${courseId}/progress`);
+      const { data } = await apiClient.get<{ lessons?: CourseLesson[]; quizzes?: CourseQuiz[] }>(
+        `/courses/${courseId}/progress`
+      );
       setCourseLessons(data.lessons ?? []);
       setCourseQuizzes(data.quizzes ?? []);
     } catch {
@@ -88,7 +112,10 @@ export default function LessonVideoPlayerPage() {
     (async () => {
       try {
         setLoading(true);
-        const [l, p] = await Promise.all([apiClient.get<LessonData>(`/lessons/${lessonId}`), apiClient.get<ProgressData>(`/lessons/${lessonId}/progress`)]);
+        const [l, p] = await Promise.all([
+          apiClient.get<LessonData>(`/lessons/${lessonId}`),
+          apiClient.get<ProgressData>(`/lessons/${lessonId}/progress`),
+        ]);
         if (cancelled) return;
         setLesson(l.data);
         setProgress(p.data);
@@ -100,7 +127,10 @@ export default function LessonVideoPlayerPage() {
         const res = errorInfo(err);
         if (!cancelled) {
           if (res?.status === 403 && res.data?.code === 'LESSON_LOCKED') {
-            setLocked({ message: res.data.message || 'This lesson is locked', blockedBy: res.data.blockedBy ?? null });
+            setLocked({
+              message: res.data.message || 'This lesson is locked',
+              blockedBy: res.data.blockedBy ?? null,
+            });
           } else {
             setError(res?.data?.message || 'We could not load this lesson.');
           }
@@ -156,7 +186,10 @@ export default function LessonVideoPlayerPage() {
     if (!progress || !lesson) return;
     try {
       // The API answers { lessonProgress, autoCompleted }
-      const { data } = await apiClient.patch<{ lessonProgress?: ProgressData; autoCompleted?: boolean }>(`/lessons/${lessonId}/progress`, {
+      const { data } = await apiClient.patch<{
+        lessonProgress?: ProgressData;
+        autoCompleted?: boolean;
+      }>(`/lessons/${lessonId}/progress`, {
         position: currentTime,
       });
       const saved = data.lessonProgress;
@@ -187,12 +220,15 @@ export default function LessonVideoPlayerPage() {
     try {
       setCompleting(true);
       setActionError(null);
-      const { data } = await apiClient.post<{ lessonProgress: ProgressData }>(`/lessons/${lessonId}/complete`);
+      const { data } = await apiClient.post<{ lessonProgress: ProgressData }>(
+        `/lessons/${lessonId}/complete`
+      );
       setProgress(data.lessonProgress);
       markLocal('COMPLETED');
       loadOutline();
     } catch (err) {
-      const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+      const message = (err as { response?: { data?: { message?: string } } }).response?.data
+        ?.message;
       setActionError(message || 'Could not mark the lesson as complete. Try again.');
     } finally {
       setCompleting(false);
@@ -201,8 +237,8 @@ export default function LessonVideoPlayerPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center" role="status">
-        <Loader2 className="h-8 w-8 animate-spin text-brand" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <WaveLoader size="md" label="Loading…" />
         <span className="sr-only">Loading lesson…</span>
       </div>
     );
@@ -212,7 +248,10 @@ export default function LessonVideoPlayerPage() {
     const b = locked.blockedBy;
     return (
       <PageContainer className="max-w-3xl">
-        <Link href={`/student/courses/${courseId}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900">
+        <Link
+          href={`/student/courses/${courseId}`}
+          className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"
+        >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Back to course
         </Link>
         <EmptyState
@@ -222,10 +261,18 @@ export default function LessonVideoPlayerPage() {
             <>
               {b && (
                 <Link
-                  href={b.kind === 'QUIZ' ? `/student/quizzes/${b.id}` : `/student/courses/${courseId}/lessons/${b.id}`}
+                  href={
+                    b.kind === 'QUIZ'
+                      ? `/student/quizzes/${b.id}`
+                      : `/student/courses/${courseId}/lessons/${b.id}`
+                  }
                   className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white hover:bg-brand"
                 >
-                  {b.kind === 'QUIZ' ? <ClipboardCheck className="h-4 w-4" aria-hidden="true" /> : <PlayCircle className="h-4 w-4" aria-hidden="true" />}
+                  {b.kind === 'QUIZ' ? (
+                    <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <PlayCircle className="h-4 w-4" aria-hidden="true" />
+                  )}
                   {b.kind === 'QUIZ' ? 'Take the quiz' : 'Go to that lesson'}
                 </Link>
               )}
@@ -247,14 +294,20 @@ export default function LessonVideoPlayerPage() {
   if (error || !lesson || !progress) {
     return (
       <PageContainer className="max-w-3xl">
-        <Link href={`/student/courses/${courseId}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900">
+        <Link
+          href={`/student/courses/${courseId}`}
+          className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"
+        >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Back to course
         </Link>
         <EmptyState
           icon={VideoOff}
           title="Lesson not available"
           actions={
-            <Link href={`/student/courses/${courseId}`} className="inline-flex h-11 items-center rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white hover:bg-brand">
+            <Link
+              href={`/student/courses/${courseId}`}
+              className="inline-flex h-11 items-center rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white hover:bg-brand"
+            >
               Back to course
             </Link>
           }
@@ -282,16 +335,27 @@ export default function LessonVideoPlayerPage() {
       </div>
       <ProgressBar value={coursePct} className="mb-3 h-2" />
       {courseLessons.length > 0 ? (
-        <ModuleContent courseId={courseId} lessons={courseLessons} quizzes={courseQuizzes} currentLessonId={lessonId} />
+        <ModuleContent
+          courseId={courseId}
+          lessons={courseLessons}
+          quizzes={courseQuizzes}
+          currentLessonId={lessonId}
+        />
       ) : (
-        <p className="px-1 py-4 text-sm text-slate-500">The course outline is not available right now.</p>
+        <p className="px-1 py-4 text-sm text-slate-500">
+          The course outline is not available right now.
+        </p>
       )}
     </section>
   );
 
   const about = (
     <section aria-label="About this lesson" className="text-sm leading-relaxed text-slate-700">
-      {lesson.description ? <p className="whitespace-pre-wrap">{lesson.description}</p> : <p className="text-slate-500">No notes for this lesson.</p>}
+      {lesson.description ? (
+        <p className="whitespace-pre-wrap">{lesson.description}</p>
+      ) : (
+        <p className="text-slate-500">No notes for this lesson.</p>
+      )}
     </section>
   );
 
@@ -308,10 +372,16 @@ export default function LessonVideoPlayerPage() {
         <div className="min-w-0">
           {/* Phones: dark bar above the video, like the app design */}
           <div className="flex h-12 items-center gap-2 bg-slate-950 px-2 text-white md:hidden">
-            <Link href={`/student/courses/${courseId}`} aria-label="Back to course" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">
+            <Link
+              href={`/student/courses/${courseId}`}
+              aria-label="Back to course"
+              className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+            >
               <ChevronLeft className="h-5 w-5" />
             </Link>
-            <span className="truncate text-sm font-medium text-white/80">{lesson.module.course.title}</span>
+            <span className="truncate text-sm font-medium text-white/80">
+              {lesson.module.course.title}
+            </span>
           </div>
           <div className="aspect-video overflow-hidden bg-black md:rounded-2xl md:shadow-lg">
             <ReactPlayer
@@ -332,14 +402,19 @@ export default function LessonVideoPlayerPage() {
           </div>
 
           {skipNotice && (
-            <p role="status" className="flex items-center gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 md:mt-3 md:rounded-xl">
+            <p
+              role="status"
+              className="flex items-center gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 md:mt-3 md:rounded-xl"
+            >
               <Lock className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
               Skipping ahead opens after you have watched this lesson once. Going back is fine.
             </p>
           )}
 
           <div className="min-h-[60vh] bg-white px-4 pb-8 pt-5 sm:px-6 md:min-h-0 md:bg-transparent md:px-0 md:pb-0">
-            <h1 className="font-display text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">{lesson.title}</h1>
+            <h1 className="font-display text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">
+              {lesson.title}
+            </h1>
             <p className="mt-1 text-sm text-slate-500 sm:text-base">
               {lesson.module.course.title} · {lesson.module.title}
               {lesson.duration ? ` · ${formatDuration(lesson.duration)}` : ''}
@@ -352,7 +427,8 @@ export default function LessonVideoPlayerPage() {
                 </span>
               ) : lesson.duration ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-border">
-                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" /> Watch to the end to complete
+                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" /> Watch to the end to
+                  complete
                 </span>
               ) : (
                 <button
@@ -361,7 +437,8 @@ export default function LessonVideoPlayerPage() {
                   disabled={completing}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-strong px-4 text-xs font-semibold text-white hover:bg-brand disabled:opacity-60"
                 >
-                  {completing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark as complete
+                  {completing ? <InlineWave /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark as
+                  complete
                 </button>
               )}
               {following &&
@@ -390,11 +467,13 @@ export default function LessonVideoPlayerPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-slate-900">
-                    {quizToPass.attachmentType === 'MODULE' ? 'Module test' : 'Lesson quiz'}: {quizToPass.title}
+                    {quizToPass.attachmentType === 'MODULE' ? 'Module test' : 'Lesson quiz'}:{' '}
+                    {quizToPass.title}
                   </p>
                   <p className="text-xs text-slate-600 sm:text-sm">
-                    Score {quizToPass.passMark}/{quizToPass.totalMarks} or more to unlock the next {quizToPass.attachmentType === 'MODULE' ? 'module' : 'lesson'}. You can
-                    rewatch the video and try as many times as you need.
+                    Score {quizToPass.passMark}/{quizToPass.totalMarks} or more to unlock the next{' '}
+                    {quizToPass.attachmentType === 'MODULE' ? 'module' : 'lesson'}. You can rewatch
+                    the video and try as many times as you need.
                   </p>
                 </div>
                 <Link
@@ -412,7 +491,11 @@ export default function LessonVideoPlayerPage() {
             )}
 
             {/* Phones and tablets: tabs; desktop shows About here and the outline on the right */}
-            <div role="tablist" aria-label="Lesson sections" className="mt-6 flex gap-6 border-b lg:hidden">
+            <div
+              role="tablist"
+              aria-label="Lesson sections"
+              className="mt-6 flex gap-6 border-b lg:hidden"
+            >
               {(
                 [
                   ['lessons', 'Lessons'],
@@ -427,7 +510,9 @@ export default function LessonVideoPlayerPage() {
                   onClick={() => setTab(key)}
                   className={cn(
                     '-mb-px border-b-2 pb-2.5 text-sm font-semibold transition-colors',
-                    tab === key ? 'border-brand-strong text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800',
+                    tab === key
+                      ? 'border-brand-strong text-slate-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
                   )}
                 >
                   {label}
@@ -444,7 +529,9 @@ export default function LessonVideoPlayerPage() {
         </div>
 
         <aside className="hidden lg:block">
-          <div className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-[1.25rem] border bg-white p-5 shadow-sm">{moduleContent}</div>
+          <div className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto rounded-[1.25rem] border bg-white p-5 shadow-sm">
+            {moduleContent}
+          </div>
         </aside>
       </div>
     </div>

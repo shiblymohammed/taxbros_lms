@@ -9,14 +9,47 @@ export type { StaffPermission } from './staff-access';
 import type { StaffPermission } from './staff-access';
 
 /** Every staff permission and what it opens (R3.2). Administrators always have all of them. */
-export const ENFORCED_PERMISSIONS: Array<{ value: StaffPermission; label: string; description: string }> = [
-  { value: 'MARK_ATTENDANCE', label: 'Mark attendance', description: 'Open and mark class registers' },
-  { value: 'VIEW_REPORTS', label: 'View reports', description: 'Monthly student and staff attendance reports' },
-  { value: 'MANAGE_STUDENTS', label: 'Manage students', description: 'Create and edit student accounts, reset their passwords, view student profiles' },
-  { value: 'MANAGE_STAFF', label: 'Manage staff', description: 'Create and edit staff accounts with no more permissions than their own' },
-  { value: 'MANAGE_CLASSES', label: 'Manage classes', description: 'Create, rename and archive classes; add and remove students' },
-  { value: 'MANAGE_COURSES', label: 'Manage courses', description: 'Courses, modules, lessons, quizzes and course enrolments' },
-  { value: 'MANAGE_LABS', label: 'Manage labs', description: 'Lab sample data and turning labs on or off' },
+export const ENFORCED_PERMISSIONS: Array<{
+  value: StaffPermission;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'MARK_ATTENDANCE',
+    label: 'Mark attendance',
+    description: 'Open and mark class registers',
+  },
+  {
+    value: 'VIEW_REPORTS',
+    label: 'View reports',
+    description: 'Monthly student and staff attendance reports',
+  },
+  {
+    value: 'MANAGE_STUDENTS',
+    label: 'Manage students',
+    description:
+      'Create, edit and delete student accounts, reset their passwords, view student profiles',
+  },
+  {
+    value: 'MANAGE_STAFF',
+    label: 'Manage staff',
+    description: 'Create, edit and delete staff accounts with no more permissions than their own',
+  },
+  {
+    value: 'MANAGE_CLASSES',
+    label: 'Manage classes',
+    description: 'Create, rename and archive classes; add and remove students',
+  },
+  {
+    value: 'MANAGE_COURSES',
+    label: 'Manage courses',
+    description: 'Courses, modules, lessons, quizzes and course enrolments',
+  },
+  {
+    value: 'MANAGE_LABS',
+    label: 'Manage labs',
+    description: 'Lab sample data and turning labs on or off',
+  },
 ];
 
 export interface StudentProfile {
@@ -81,7 +114,13 @@ export interface CreateUserPayload {
   email: string;
   password: string;
   role: UserRole;
-  studentProfile?: { admissionId: string; firstName: string; lastName: string; admissionDate: string; phoneNumber?: string };
+  studentProfile?: {
+    admissionId: string;
+    firstName: string;
+    lastName: string;
+    admissionDate: string;
+    phoneNumber?: string;
+  };
   staffProfile?: {
     staffId: string;
     firstName: string;
@@ -104,13 +143,19 @@ export const usersApi = {
     const { data } = await apiClient.get('/users', { params: cleanFilters(filters) });
     return data;
   },
-  create: async (payload: CreateUserPayload): Promise<AdminUser> => (await apiClient.post('/users', payload)).data,
+  create: async (payload: CreateUserPayload): Promise<AdminUser> =>
+    (await apiClient.post('/users', payload)).data,
   update: async (id: string, payload: Record<string, unknown>): Promise<AdminUser> =>
     (await apiClient.patch(`/users/${id}`, payload)).data,
-  activate: async (id: string): Promise<AdminUser> => (await apiClient.patch(`/users/${id}/activate`)).data,
-  deactivate: async (id: string): Promise<AdminUser> => (await apiClient.patch(`/users/${id}/deactivate`)).data,
+  activate: async (id: string): Promise<AdminUser> =>
+    (await apiClient.patch(`/users/${id}/activate`)).data,
+  deactivate: async (id: string): Promise<AdminUser> =>
+    (await apiClient.patch(`/users/${id}/deactivate`)).data,
   resetPassword: async (id: string): Promise<{ temporaryPassword: string; email: string }> =>
     (await apiClient.post(`/users/${id}/reset-password`)).data,
+  /** Permanently deletes a student or staff account and everything that belongs to it. */
+  remove: async (id: string): Promise<{ id: string; name: string; message: string }> =>
+    (await apiClient.delete(`/users/${id}`)).data,
 };
 
 export interface GrantedPermission {
@@ -136,7 +181,17 @@ export interface ClassSummary {
   status: 'ACTIVE' | 'ARCHIVED';
   createdAt: string;
   _count?: { enrollments: number };
+  /** Staff who teach the class: they take its attendance (other staff cannot) */
+  teachers?: ClassTeacherRef[];
 }
+
+export interface ClassTeacherRef {
+  staff: { id: string; firstName: string; lastName: string };
+}
+
+/** "Anita Menon, Rahul Nair" */
+export const teacherNames = (teachers?: ClassTeacherRef[]) =>
+  (teachers ?? []).map((t) => `${t.staff.firstName} ${t.staff.lastName}`.trim()).join(', ');
 
 export interface ClassDetail extends ClassSummary {
   enrollments: Array<{
@@ -148,17 +203,23 @@ export interface ClassDetail extends ClassSummary {
 
 export const classesAdminApi = {
   list: async (status?: 'ACTIVE' | 'ARCHIVED'): Promise<ClassSummary[]> =>
-    (await apiClient.get('/classes', { params: { limit: 100, ...(status ? { status } : {}) } })).data.data,
+    (await apiClient.get('/classes', { params: { limit: 100, ...(status ? { status } : {}) } }))
+      .data.data,
   get: async (id: string): Promise<ClassDetail> => (await apiClient.get(`/classes/${id}`)).data,
   create: async (payload: { name: string; description?: string }): Promise<ClassSummary> =>
     (await apiClient.post('/classes', payload)).data,
-  update: async (id: string, payload: { name?: string; description?: string; status?: 'ACTIVE' | 'ARCHIVED' }) =>
-    (await apiClient.patch(`/classes/${id}`, payload)).data,
+  update: async (
+    id: string,
+    payload: { name?: string; description?: string; status?: 'ACTIVE' | 'ARCHIVED' }
+  ) => (await apiClient.patch(`/classes/${id}`, payload)).data,
   enroll: async (classId: string, studentId: string) =>
     (await apiClient.post(`/classes/${classId}/students`, { studentId })).data,
   remove: async (classId: string, studentId: string) => {
     await apiClient.delete(`/classes/${classId}/students/${studentId}`);
   },
+  /** Replace the class's teachers */
+  setTeachers: async (classId: string, staffIds: string[]): Promise<ClassTeacherRef[]> =>
+    (await apiClient.put(`/classes/${classId}/teachers`, { staffIds })).data,
 };
 
 export interface CourseEnrollmentRow {
@@ -223,10 +284,12 @@ export interface QuestionPayload {
 export const quizAdminApi = {
   list: async (): Promise<AdminQuiz[]> => (await apiClient.get('/quizzes')).data,
   get: async (id: string): Promise<AdminQuiz> => (await apiClient.get(`/quizzes/${id}`)).data,
-  create: async (payload: QuizPayload): Promise<AdminQuiz> => (await apiClient.post('/quizzes', payload)).data,
+  create: async (payload: QuizPayload): Promise<AdminQuiz> =>
+    (await apiClient.post('/quizzes', payload)).data,
   update: async (id: string, payload: Partial<QuizPayload> & { status?: 'DRAFT' | 'PUBLISHED' }) =>
     (await apiClient.patch(`/quizzes/${id}`, payload)).data,
-  publish: async (id: string): Promise<AdminQuiz> => (await apiClient.patch(`/quizzes/${id}/publish`)).data,
+  publish: async (id: string): Promise<AdminQuiz> =>
+    (await apiClient.patch(`/quizzes/${id}/publish`)).data,
   remove: async (id: string) => {
     await apiClient.delete(`/quizzes/${id}`);
   },
@@ -292,7 +355,8 @@ export interface StudentProfileDetail extends StudentProfile {
 }
 
 export const studentProfileApi = {
-  get: async (studentId: string): Promise<StudentProfileDetail> => (await apiClient.get(`/students/${studentId}`)).data,
+  get: async (studentId: string): Promise<StudentProfileDetail> =>
+    (await apiClient.get(`/students/${studentId}`)).data,
 };
 
 // ---------- Institute settings (R6) ----------
@@ -348,7 +412,9 @@ export function timezoneOptions(current?: string): string[] {
 /** Drops empty and whitespace-only filter values so they aren't sent to the API. */
 export function cleanFilters<T extends object>(filters: T): Partial<T> {
   return Object.fromEntries(
-    Object.entries(filters).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ''),
+    Object.entries(filters).filter(
+      ([, v]) => v !== undefined && v !== null && String(v).trim() !== ''
+    )
   ) as Partial<T>;
 }
 
@@ -359,6 +425,12 @@ export interface StudentListItem extends StudentProfile {
 }
 
 export const studentsListApi = {
-  list: async (filters: { search?: string; activeOnly?: boolean; classId?: string; page?: number; limit?: number }): Promise<Paged<StudentListItem>> =>
+  list: async (filters: {
+    search?: string;
+    activeOnly?: boolean;
+    classId?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<Paged<StudentListItem>> =>
     (await apiClient.get('/students', { params: cleanFilters(filters) })).data,
 };

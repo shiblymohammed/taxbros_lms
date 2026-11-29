@@ -13,10 +13,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Building2, CheckCircle2, Loader2, Pencil, Receipt, RefreshCw, ScrollText, XCircle } from 'lucide-react';
+import {
+  Building2,
+  CheckCircle2,
+  Pencil,
+  Receipt,
+  RefreshCw,
+  ScrollText,
+  XCircle,
+} from 'lucide-react';
 import { labsApi, type Lab, type LabType } from '@/lib/api';
 import { getApiErrorMessage, validateSampleData } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 /**
  * Administrator lab management (Task 57, Requirement R27)
@@ -27,14 +36,25 @@ import { useToast } from '@/hooks/use-toast';
  */
 
 const LAB_META: Record<LabType, { icon: typeof Building2; color: string; route: string }> = {
-  GST_REGISTRATION: { icon: Building2, color: 'text-brand bg-brand-soft/50', route: '/student/labs/gst' },
-  INCOME_TAX_RETURN: { icon: Receipt, color: 'text-green-600 bg-green-50', route: '/student/labs/itr' },
-  MCA_INCORPORATION: { icon: ScrollText, color: 'text-purple-600 bg-purple-50', route: '/student/labs/mca' },
+  GST_REGISTRATION: {
+    icon: Building2,
+    color: 'text-brand bg-brand-soft/50',
+    route: '/student/labs/gst',
+  },
+  INCOME_TAX_RETURN: {
+    icon: Receipt,
+    color: 'text-green-600 bg-green-50',
+    route: '/student/labs/itr',
+  },
+  MCA_INCORPORATION: {
+    icon: ScrollText,
+    color: 'text-purple-600 bg-purple-50',
+    route: '/student/labs/mca',
+  },
 };
 
 type ParseState =
-  | { ok: true; value: Record<string, unknown>; problems: string[] }
-  | { ok: false; error: string };
+  { ok: true; value: Record<string, unknown>; problems: string[] } | { ok: false; error: string };
 
 function parseSample(type: LabType, text: string): ParseState {
   try {
@@ -89,7 +109,9 @@ export default function AdminLabsPage() {
           : `${lab.title} is hidden from students.`,
       });
     } catch (err) {
-      setLabs((prev) => prev.map((l) => (l.type === lab.type ? { ...l, isActive: lab.isActive } : l)));
+      setLabs((prev) =>
+        prev.map((l) => (l.type === lab.type ? { ...l, isActive: lab.isActive } : l))
+      );
       toast({
         title: 'Could not update lab',
         description: getApiErrorMessage(err),
@@ -107,7 +129,7 @@ export default function AdminLabsPage() {
 
   const parsed = useMemo<ParseState | null>(
     () => (editing ? parseSample(editing.type, draft) : null),
-    [editing, draft],
+    [editing, draft]
   );
   const canSave = !!parsed && parsed.ok && parsed.problems.length === 0 && !saving;
 
@@ -117,7 +139,10 @@ export default function AdminLabsPage() {
     try {
       const updated = await labsApi.updateSampleData(editing.type, parsed.value);
       setLabs((prev) => prev.map((l) => (l.type === editing.type ? { ...l, ...updated } : l)));
-      toast({ title: 'Sample data saved', description: `Students will see the new data in ${editing.title}.` });
+      toast({
+        title: 'Sample data saved',
+        description: `Students will see the new data in ${editing.title}.`,
+      });
       setEditing(null);
     } catch (err) {
       toast({ title: 'Save failed', description: getApiErrorMessage(err), variant: 'destructive' });
@@ -141,11 +166,11 @@ export default function AdminLabsPage() {
             </p>
           </div>
           <Button variant="outline" onClick={fetchLabs} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            {loading ? <InlineWave /> : <RefreshCw className="h-4 w-4" />} Refresh
           </Button>
         </div>
 
-        {loading ? (
+        {loading && labs.length === 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy="true">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-64 animate-pulse rounded-xl bg-gray-200" />
@@ -161,7 +186,8 @@ export default function AdminLabsPage() {
         ) : labs.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center text-gray-600">
-              No labs found. Run the lab seed script (<code>scripts/seed-labs.ts</code>) to create them.
+              No labs found. Run the lab seed script (<code>scripts/seed-labs.ts</code>) to create
+              them.
             </CardContent>
           </Card>
         ) : (
@@ -174,7 +200,9 @@ export default function AdminLabsPage() {
                 <Card key={lab.id} className="flex flex-col">
                   <CardHeader>
                     <div className="flex items-start justify-between gap-3">
-                      <div className={`rounded-lg p-3 ${meta?.color ?? 'bg-gray-50 text-gray-600'}`}>
+                      <div
+                        className={`rounded-lg p-3 ${meta?.color ?? 'bg-gray-50 text-gray-600'}`}
+                      >
                         <Icon className="h-6 w-6" />
                       </div>
                       <Badge className={lab.isActive ? 'bg-green-600' : 'bg-gray-500'}>
@@ -182,13 +210,16 @@ export default function AdminLabsPage() {
                       </Badge>
                     </div>
                     <CardTitle className="mt-3 text-lg">{lab.title}</CardTitle>
-                    {lab.description && <CardDescription className="line-clamp-3">{lab.description}</CardDescription>}
+                    {lab.description && (
+                      <CardDescription className="line-clamp-3">{lab.description}</CardDescription>
+                    )}
                   </CardHeader>
                   <CardContent className="mt-auto space-y-4">
                     {problems.length > 0 ? (
                       <p className="flex items-start gap-2 text-sm text-amber-700">
                         <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        Sample data has {problems.length} issue{problems.length === 1 ? '' : 's'}. Edit to fix.
+                        Sample data has {problems.length} issue{problems.length === 1 ? '' : 's'}.
+                        Edit to fix.
                       </p>
                     ) : (
                       <p className="flex items-center gap-2 text-sm text-green-700">
@@ -242,8 +273,8 @@ export default function AdminLabsPage() {
           <DialogHeader>
             <DialogTitle>Edit sample data: {editing?.title}</DialogTitle>
             <DialogDescription>
-              Use fictional values only. PANs must be fictional (e.g. TEST00000T) and DINs must contain a letter
-              (e.g. TEST0001).
+              Use fictional values only. PANs must be fictional (e.g. TEST00000T) and DINs must
+              contain a letter (e.g. TEST0001).
             </DialogDescription>
           </DialogHeader>
 
@@ -274,7 +305,8 @@ export default function AdminLabsPage() {
               {parsed && !parsed.ok && <p>Invalid JSON: {parsed.error}</p>}
               {parsed && parsed.ok && parsed.problems.length === 0 && (
                 <p className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4" /> Valid. Students will be able to submit this sample as-is.
+                  <CheckCircle2 className="h-4 w-4" /> Valid. Students will be able to submit this
+                  sample as-is.
                 </p>
               )}
               {parsed && parsed.ok && parsed.problems.length > 0 && (
@@ -300,7 +332,7 @@ export default function AdminLabsPage() {
             <Button onClick={handleSave} disabled={!canSave}>
               {saving ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Saving…
+                  <InlineWave /> Saving…
                 </>
               ) : (
                 'Save Sample Data'

@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import {
   setSession,
   type SessionUser,
 } from '@/lib/auth';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 function loginErrorMessage(err: any): string {
   const status = err?.response?.status;
@@ -64,17 +65,20 @@ function LoginForm() {
 
     setSubmitting(true);
     try {
-      const { data } = await apiClient.post<{ accessToken: string; user: SessionUser }>('/auth/login', {
-        email: email.trim(),
-        password,
-      });
+      const { data } = await apiClient.post<{ accessToken: string; user: SessionUser }>(
+        '/auth/login',
+        {
+          email: email.trim(),
+          password,
+        }
+      );
       setSession(data.accessToken, data.user);
       const destination = safeRedirectPath(next, data.user.role);
       // R36.3: new accounts and admin resets must set a new password first
       router.replace(
         data.user.mustChangePassword
           ? `/change-password?next=${encodeURIComponent(destination)}`
-          : destination,
+          : destination
       );
     } catch (err) {
       setError(loginErrorMessage(err));
@@ -86,13 +90,24 @@ function LoginForm() {
   return (
     <Card className="h-fit w-full max-w-sm rounded-2xl shadow-lg sm:p-2 lg:max-w-md lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none">
       <CardHeader className="lg:px-0 lg:pb-8">
-        <CardTitle className="font-display text-2xl font-extrabold lg:text-4xl">Sign in</CardTitle>
-        <CardDescription className="text-base">Use the email and password your institute gave you.</CardDescription>
+        <CardTitle
+          role="heading"
+          aria-level={1}
+          className="font-display text-2xl font-extrabold lg:text-4xl"
+        >
+          Sign in
+        </CardTitle>
+        <CardDescription className="text-base">
+          Use the email and password your institute gave you.
+        </CardDescription>
       </CardHeader>
       <CardContent className="lg:px-0">
         <form onSubmit={onSubmit} noValidate className="space-y-5">
           {error && (
-            <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
               {error}
             </div>
           )}
@@ -128,7 +143,7 @@ function LoginForm() {
           <Button type="submit" className="h-11 w-full text-base" disabled={submitting}>
             {submitting ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in…
+                <InlineWave className="mr-2" /> Signing in…
               </>
             ) : (
               <>
@@ -148,7 +163,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<Loader2 className="h-8 w-8 animate-spin text-gray-400" />}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <WaveLoader size="md" label="Loading…" />
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );

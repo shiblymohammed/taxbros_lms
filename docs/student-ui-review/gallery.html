@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;padding:32px 36px;background:linear-gradient(160deg,#0b3b47,#0f4c5c 45%,#e8eef1 45.1%);font:15px "Segoe UI",system-ui,sans-serif;color:#0f172a}
+h1{margin:0;color:#fff;font-size:26px} p.sub{margin:4px 0 26px;color:#b8d2d8}
+.row{display:flex;gap:22px;align-items:flex-start}
+figure{margin:0;width:300px;flex-shrink:0} figcaption{font-weight:700;margin:0 0 8px;color:#fff;font-size:14px}
+.light figcaption{color:#0f172a}
+.phone{height:640px;overflow:hidden;border-radius:30px;border:7px solid #0f172a;background:#fff;box-shadow:0 18px 40px rgba(2,20,26,.35)}
+.phone img{width:100%;display:block}
+h2{margin:34px 0 14px;font-size:18px}
+</style></head><body><div id="r"></div><script>
+const set = new URLSearchParams(location.search).get('set') || 'main';
+const sets = {
+  gate: { title: "Quiz after video: pass to unlock the next lesson", sub: "Course outline with locks · lesson finished, quiz pending · lesson opened too early · failed result · passed result · See answers", dir: "quiz-gate", items: [
+    ["g1-course-outline", "Course outline"], ["g2-lesson-quiz-card", "Video done: take the quiz"], ["g3-locked-lesson", "Locked lesson"], ["g4-result-failed", "Failed: try again / rewatch"], ["g5-result-passed", "Passed"], ["g6-result-passed-answers", "Passed: See answers"] ] },
+  main: { title: 'TAXBROS student app, as built', sub: 'Phone screens with sample data: Home, My Courses, Course, Lesson player, Tests & Exams, My Performance', items: [
+    ['01-home', 'Home'], ['02-courses', 'My Courses'], ['03-course', 'Course'], ['04-lesson', 'Lesson player'], ['05-tests', 'Tests & Exams'], ['06-performance', 'My Performance'] ] },
+  empty: { title: 'Empty states, as built', sub: 'No courses yet · course with no lessons · no tests · no scores', items: [
+    ['07-home-new', 'Home: new student'], ['08-courses-new', 'My Courses: none'], ['09-home-nolessons', 'Home: lessons coming soon'], ['10-course-nolessons', 'Course: no lessons'], ['11-tests-new', 'Tests: none yet'], ['12-performance-new', 'Performance: no scores'] ] },
+};
+const s = sets[set];
+document.getElementById('r').innerHTML = `<h1>${s.title}</h1><p class="sub">${s.sub}</p><div class="row">${
+  s.items.map(([f, t]) => `<figure><figcaption>${t}</figcaption><div class="phone"><img src="${s.dir ? s.dir + "/" + f : "built/" + f + "-phone"}.png"></div></figure>`).join('')}</div>`;
+</script></body></html>

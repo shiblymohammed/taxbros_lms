@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -23,6 +23,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { marksSummary, quizAdminApi, type AdminQuiz } from '@/lib/admin-api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 /** Quiz list and creation (R23). */
 export default function QuizzesPage() {
@@ -41,7 +42,11 @@ export default function QuizzesPage() {
     try {
       setQuizzes(await quizAdminApi.list());
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load quizzes', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load quizzes',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -72,8 +77,13 @@ export default function QuizzesPage() {
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="text-xl font-bold sm:text-2xl">Quizzes</CardTitle>
-            <CardDescription>Students only see published quizzes. Question marks must add up to the total before publishing.</CardDescription>
+            <CardTitle role="heading" aria-level={1} className="text-xl font-bold sm:text-2xl">
+              Quizzes
+            </CardTitle>
+            <CardDescription>
+              Students only see published quizzes. Question marks must add up to the total before
+              publishing.
+            </CardDescription>
           </div>
           <Button
             className="gap-2"
@@ -88,7 +98,7 @@ export default function QuizzesPage() {
           </Button>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {loading && quizzes.length === 0 ? (
             <div className="space-y-3" aria-busy="true">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="h-16 animate-pulse rounded-lg bg-gray-100" />
@@ -109,8 +119,8 @@ export default function QuizzesPage() {
                       <span className="min-w-0">
                         <span className="block font-medium text-gray-900">{quiz.title}</span>
                         <span className="block text-sm text-gray-500">
-                          {quiz.questions.length} question{quiz.questions.length === 1 ? '' : 's'} · pass {quiz.passMark}/
-                          {quiz.totalMarks}
+                          {quiz.questions.length} question{quiz.questions.length === 1 ? '' : 's'} ·
+                          pass {quiz.passMark}/{quiz.totalMarks}
                           {quiz.status === 'DRAFT' && !matches && (
                             <span className="ml-1 text-amber-700">· marks add up to {sum}</span>
                           )}
@@ -118,7 +128,9 @@ export default function QuizzesPage() {
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          quiz.status === 'PUBLISHED' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'
+                          quiz.status === 'PUBLISHED'
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-100 text-gray-700'
                         }`}
                       >
                         {quiz.status === 'PUBLISHED' ? 'Published' : 'Draft'}
@@ -136,21 +148,36 @@ export default function QuizzesPage() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New quiz</DialogTitle>
-            <DialogDescription>You&apos;ll add questions on the next screen. New quizzes start as drafts.</DialogDescription>
+            <DialogDescription>
+              You&apos;ll add questions on the next screen. New quizzes start as drafts.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={create} noValidate className="space-y-4">
             {serverError && (
-              <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <div
+                role="alert"
+                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
                 {serverError}
               </div>
             )}
-            <QuizSettingsForm value={settings} onChange={setSettings} errors={errors} disabled={saving} />
+            <QuizSettingsForm
+              value={settings}
+              onChange={setSettings}
+              errors={errors}
+              disabled={saving}
+            />
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={() => setCreating(false)} disabled={saving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreating(false)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={saving} className="gap-2">
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                {saving && <InlineWave />}
                 Create quiz
               </Button>
             </DialogFooter>

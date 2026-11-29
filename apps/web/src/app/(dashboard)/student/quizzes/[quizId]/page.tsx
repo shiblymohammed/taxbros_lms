@@ -17,11 +17,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Clock, AlertCircle, CheckCircle, Lock, RotateCcw } from 'lucide-react';
+import { Clock, AlertCircle, CheckCircle, Lock, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { EmptyState } from '@/components/features/student/student-ui';
 import { PageContainer } from '@/components/layout/page-header';
 import { blockerText, type Blocker } from '@/hooks/use-student-overview';
+import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 interface QuizQuestion {
   id: string;
@@ -62,7 +63,9 @@ export default function QuizTakingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Quiz after a video that the student has not reached yet (learning order)
-  const [locked, setLocked] = useState<{ blockedBy: Blocker | null; courseId?: string } | null>(null);
+  const [locked, setLocked] = useState<{ blockedBy: Blocker | null; courseId?: string } | null>(
+    null
+  );
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [unansweredQuestions, setUnansweredQuestions] = useState<string[]>([]);
   // Time limit (R25): counts down from when the quiz was opened and submits automatically at zero
@@ -86,7 +89,10 @@ export default function QuizTakingPage() {
         setError(null);
       } catch (err: any) {
         if (err.response?.status === 403 && err.response?.data?.code === 'QUIZ_LOCKED') {
-          setLocked({ blockedBy: err.response.data.blockedBy ?? null, courseId: err.response.data.courseId });
+          setLocked({
+            blockedBy: err.response.data.blockedBy ?? null,
+            courseId: err.response.data.courseId,
+          });
           return;
         }
         console.error('Error loading quiz:', err);
@@ -207,18 +213,19 @@ export default function QuizTakingPage() {
   if (loading) {
     return (
       <div className="container mx-auto p-6 flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <WaveLoader size="md" label="Loading…" />
       </div>
     );
   }
 
   if (locked) {
     const b = locked.blockedBy;
-    const target = b && locked.courseId
-      ? b.kind === 'QUIZ'
-        ? `/student/quizzes/${b.id}`
-        : `/student/courses/${locked.courseId}/lessons/${b.id}`
-      : null;
+    const target =
+      b && locked.courseId
+        ? b.kind === 'QUIZ'
+          ? `/student/quizzes/${b.id}`
+          : `/student/courses/${locked.courseId}/lessons/${b.id}`
+        : null;
     return (
       <PageContainer className="max-w-3xl">
         <EmptyState
@@ -227,7 +234,10 @@ export default function QuizTakingPage() {
           actions={
             <>
               {target && (
-                <Link href={target} className="inline-flex h-11 items-center rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white hover:bg-brand">
+                <Link
+                  href={target}
+                  className="inline-flex h-11 items-center rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white hover:bg-brand"
+                >
                   {b?.kind === 'QUIZ' ? 'Take that quiz' : 'Watch the lesson'}
                 </Link>
               )}
@@ -269,19 +279,21 @@ export default function QuizTakingPage() {
   const totalQuestions = quiz.questions.length;
 
   return (
-    <div className="container mx-auto p-6 max-w-4xl">
+    <div className="container mx-auto max-w-4xl px-4 py-6 sm:p-6">
       {/* Header */}
       <div className="mb-6">
         <Button
           variant="link"
-          onClick={() => router.push('/student/dashboard')}
+          onClick={() =>
+            window.history.length > 1 ? router.back() : router.push('/student/quizzes')
+          }
           className="p-0 h-auto mb-2"
         >
-          ← Back to Dashboard
+          ← Back
         </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">{quiz.title}</h1>
+        <h1 className="mb-2 text-2xl font-bold text-gray-900 sm:text-3xl">{quiz.title}</h1>
         {quiz.description && (
-          <p className="text-gray-600 text-lg">{quiz.description}</p>
+          <p className="text-base text-gray-600 sm:text-lg">{quiz.description}</p>
         )}
       </div>
 
@@ -362,8 +374,8 @@ export default function QuizTakingPage() {
                   isUnanswered
                     ? 'border-red-300 bg-red-50'
                     : isAnswered
-                    ? 'border-green-200 bg-green-50'
-                    : ''
+                      ? 'border-green-200 bg-green-50'
+                      : ''
                 }`}
               >
                 <CardHeader>
@@ -404,10 +416,14 @@ export default function QuizTakingPage() {
                               : 'bg-white border-gray-200 hover:bg-gray-50'
                           }`}
                         >
-                          <RadioGroupItem value={option.id} id={`${question.id}-${option.id}`} />
+                          <RadioGroupItem
+                            value={option.id}
+                            id={`${question.id}-${option.id}`}
+                            className="h-5 w-5 shrink-0"
+                          />
                           <Label
                             htmlFor={`${question.id}-${option.id}`}
-                            className="flex-1 cursor-pointer text-gray-800"
+                            className="flex-1 cursor-pointer py-1 leading-snug text-gray-800"
                           >
                             {option.text}
                           </Label>
@@ -429,18 +445,18 @@ export default function QuizTakingPage() {
 
       {/* Submit Button */}
       <Card className="sticky bottom-24 shadow-lg lg:bottom-4">
-        <CardContent className="pt-6">
-          <div className="flex items-center justify-between gap-4">
-            <div>
+        <CardContent className="p-4 sm:pt-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
               {!allAnswered && (
-                <p className="text-orange-600 text-sm flex items-center gap-1">
-                  <AlertCircle className="h-4 w-4" />
-                  {totalQuestions - answeredCount} question(s) remaining
+                <p className="flex items-center gap-1 text-sm text-orange-600">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  {totalQuestions - answeredCount} left to answer
                 </p>
               )}
               {allAnswered && (
-                <p className="text-green-600 text-sm flex items-center gap-1">
-                  <CheckCircle className="h-4 w-4" />
+                <p className="flex items-center gap-1 text-sm text-green-600">
+                  <CheckCircle className="h-4 w-4 shrink-0" />
                   All questions answered
                 </p>
               )}
@@ -449,11 +465,11 @@ export default function QuizTakingPage() {
               onClick={handleSubmitClick}
               disabled={submitting}
               size="lg"
-              className="min-w-[200px]"
+              className="shrink-0 sm:min-w-[200px]"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <InlineWave className="mr-2" />
                   Submitting...
                 </>
               ) : (
@@ -469,14 +485,16 @@ export default function QuizTakingPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Submit Quiz?</DialogTitle>
-            <DialogDescription className="space-y-2">
-              <p>Are you sure you want to submit your answers?</p>
-              <p className="font-medium text-gray-900">
-                You have answered {answeredCount} out of {totalQuestions} questions.
-              </p>
-              <p className="text-sm text-gray-600">
-                Once submitted, you cannot change your answers.
-              </p>
+            <DialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>Are you sure you want to submit your answers?</p>
+                <p className="font-medium text-gray-900">
+                  You have answered {answeredCount} out of {totalQuestions} questions.
+                </p>
+                <p className="text-sm text-gray-600">
+                  Once submitted, you cannot change your answers.
+                </p>
+              </div>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -486,7 +504,7 @@ export default function QuizTakingPage() {
             <Button onClick={handleConfirmedSubmit} disabled={submitting}>
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <InlineWave className="mr-2" />
                   Submitting...
                 </>
               ) : (

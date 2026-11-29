@@ -9,6 +9,7 @@ import {
   setSession,
 } from './auth';
 import { PASSWORD_CHANGE_REQUIRED_CODE } from './password-policy';
+import { beginActivity } from './activity';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -18,25 +19,35 @@ export const apiClient = axios.create({
   withCredentials: true,
 });
 
-// Attach the access token to every request
+type RetriableConfig = InternalAxiosRequestConfig & {
+  _retried?: boolean;
+  _endActivity?: () => void;
+};
+
+// Attach the access token to every request, and count it for the app-wide wave bar
 apiClient.interceptors.request.use(
   (config) => {
     const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    const tracked = config as RetriableConfig;
+    if (!tracked._endActivity) tracked._endActivity = beginActivity();
     return config;
   },
-  (error) => Promise.reject(error),
+  (error) => Promise.reject(error)
 );
-
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 
 // On 401: refresh the access token once and retry; otherwise send the user to /login
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    (response.config as RetriableConfig)._endActivity?.();
+    return response;
+  },
   async (error: AxiosError) => {
     const config = error.config as RetriableConfig | undefined;
+    config?._endActivity?.();
+    if (config) config._endActivity = undefined;
     const isAuthCall = /\/auth\/(login|refresh|logout)/.test(config?.url ?? '');
 
     if (error.response?.status === 401 && config && !config._retried && !isAuthCall) {
@@ -53,7 +64,11 @@ apiClient.interceptors.response.use(
     }
     // R36.3: the API refuses everything until a required password change is done
     const data = error.response?.data as { code?: string } | undefined;
-    if (error.response?.status === 403 && data?.code === PASSWORD_CHANGE_REQUIRED_CODE && typeof window !== 'undefined') {
+    if (
+      error.response?.status === 403 &&
+      data?.code === PASSWORD_CHANGE_REQUIRED_CODE &&
+      typeof window !== 'undefined'
+    ) {
       const user = getStoredUser();
       if (user) setSession(getAccessToken() ?? '', { ...user, mustChangePassword: true });
       if (!window.location.pathname.startsWith('/change-password')) {
@@ -63,7 +78,7 @@ apiClient.interceptors.response.use(
       }
     }
     return Promise.reject(error);
-  },
+  }
 );
 
 export interface MonthlyStudentAttendanceRow {
@@ -190,6 +205,9 @@ export const classesApi = {
     });
     return response.data.data;
   },
+  /** Classes the signed-in user takes attendance for: every active class for administrators, own classes for staff */
+  forRegister: async (): Promise<Class[]> =>
+    (await apiClient.get<Class[]>('/attendance/student/classes')).data,
 };
 
 export interface RegisterStudent {
@@ -223,13 +241,18 @@ export interface RegisterMark {
 export const registersApi = {
   /** Open (or fetch) the register for a class and date (YYYY-MM-DD). Requires MARK_ATTENDANCE for staff. */
   open: async (classId: string, attendanceDate: string): Promise<AttendanceRegister> => {
-    const response = await apiClient.post('/attendance/student/registers', { classId, attendanceDate });
+    const response = await apiClient.post('/attendance/student/registers', {
+      classId,
+      attendanceDate,
+    });
     return response.data;
   },
 
   /** Save or correct marks; returns the updated register. */
   mark: async (registerId: string, marks: RegisterMark[]): Promise<AttendanceRegister> => {
-    const response = await apiClient.post(`/attendance/student/registers/${registerId}/mark`, { marks });
+    const response = await apiClient.post(`/attendance/student/registers/${registerId}/mark`, {
+      marks,
+    });
     return response.data;
   },
 };
@@ -418,7 +441,9 @@ export const coursesApi = {
    * Deletes a course nobody has been enrolled in (with its modules, lessons and quizzes);
    * a course with enrolment history is archived instead. `action` says which happened.
    */
-  async deleteCourse(courseId: string): Promise<{ action: 'deleted' | 'archived'; message: string }> {
+  async deleteCourse(
+    courseId: string
+  ): Promise<{ action: 'deleted' | 'archived'; message: string }> {
     const response = await apiClient.delete(`/courses/${courseId}`);
     return response.data;
   },
@@ -610,7 +635,7 @@ export const quizzesApi = {
   async getAvailableQuizzes(_studentId?: string): Promise<Quiz[]> {
     // Get all published quizzes
     const response = await apiClient.get('/quizzes', {
-      params: { status: 'PUBLISHED' }
+      params: { status: 'PUBLISHED' },
     });
     return response.data;
   },
@@ -625,7 +650,7 @@ export const quizzesApi = {
     // For now, we'll need to fetch quizzes and their attempts separately
     const quizzes = await this.getAvailableQuizzes(studentId);
     const allAttempts: QuizAttemptSummary[] = [];
-    
+
     for (const quiz of quizzes) {
       try {
         const attempts = await this.getQuizAttempts(quiz.id);
@@ -634,11 +659,14 @@ export const quizzesApi = {
         console.error(`Failed to fetch attempts for quiz ${quiz.id}:`, error);
       }
     }
-    
+
     return allAttempts;
   },
 
-  async submitQuiz(quizId: string, payload: QuizSubmissionPayload): Promise<QuizSubmissionResponse> {
+  async submitQuiz(
+    quizId: string,
+    payload: QuizSubmissionPayload
+  ): Promise<QuizSubmissionResponse> {
     const response = await apiClient.post(`/quizzes/${quizId}/submit`, payload);
     return response.data;
   },

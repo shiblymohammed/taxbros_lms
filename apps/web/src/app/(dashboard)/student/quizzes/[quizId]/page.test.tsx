@@ -1,13 +1,13 @@
 /**
  * Quiz Taking Page Tests
- * 
+ *
  * Tests for Task 44: Build quiz taking UI
- * 
+ *
  * Requirements validated:
  * - R23: Quiz title, description, time limit display
  * - R24: Questions with radio button options
  * - R25: Answer validation and submission
- * 
+ *
  * Test Coverage:
  * - T5: Quiz taking flow
  */
@@ -93,7 +93,9 @@ describe('QuizTakingPage', () => {
     sessionStorage.clear();
     vi.mocked(useParams).mockReturnValue({ quizId: 'quiz-123' });
     vi.mocked(useRouter).mockReturnValue({ push: mockPush } as any);
-    vi.mocked(useToast).mockReturnValue({ toast: mockToast } as unknown as ReturnType<typeof useToast>);
+    vi.mocked(useToast).mockReturnValue({ toast: mockToast } as unknown as ReturnType<
+      typeof useToast
+    >);
   });
 
   describe('Quiz Loading', () => {
@@ -102,9 +104,9 @@ describe('QuizTakingPage', () => {
 
       render(<QuizTakingPage />);
 
-      // Check for loading spinner by class name
-      const spinner = document.querySelector('.animate-spin');
-      expect(spinner).toBeInTheDocument();
+      // The branded wave loader shows while the quiz loads
+      const loader = document.querySelector('.tb-wave');
+      expect(loader).toBeInTheDocument();
     });
 
     it('should load and display quiz details', async () => {
@@ -300,7 +302,9 @@ describe('QuizTakingPage', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Submit Quiz?')).toBeInTheDocument();
-        expect(screen.getByText(/Are you sure you want to submit your answers?/)).toBeInTheDocument();
+        expect(
+          screen.getByText(/Are you sure you want to submit your answers?/)
+        ).toBeInTheDocument();
       });
     });
   });
@@ -327,7 +331,9 @@ describe('QuizTakingPage', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit Quiz' });
+        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Submit Quiz',
+        });
         fireEvent.click(confirmButton);
       });
 
@@ -350,7 +356,9 @@ describe('QuizTakingPage', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit Quiz' });
+        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Submit Quiz',
+        });
         fireEvent.click(confirmButton);
       });
 
@@ -383,7 +391,9 @@ describe('QuizTakingPage', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit Quiz' });
+        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Submit Quiz',
+        });
         fireEvent.click(confirmButton);
       });
 
@@ -410,7 +420,9 @@ describe('QuizTakingPage', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', { name: 'Submit Quiz' });
+        const confirmButton = within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Submit Quiz',
+        });
         fireEvent.click(confirmButton);
       });
 
@@ -519,14 +531,14 @@ describe('QuizTakingPage', () => {
       render(<QuizTakingPage />);
 
       await waitFor(() => {
-        expect(screen.getByText('2 question(s) remaining')).toBeInTheDocument();
+        expect(screen.getByText('2 left to answer')).toBeInTheDocument();
       });
 
       const answer1 = screen.getByLabelText('console.log("Hello")');
       fireEvent.click(answer1);
 
       await waitFor(() => {
-        expect(screen.getByText('1 question(s) remaining')).toBeInTheDocument();
+        expect(screen.getByText('1 left to answer')).toBeInTheDocument();
       });
     });
 
@@ -545,14 +557,14 @@ describe('QuizTakingPage', () => {
       });
     });
 
-    it('should have back to dashboard navigation', async () => {
+    it('goes back to Tests & Exams when opened directly', async () => {
       render(<QuizTakingPage />);
 
       await waitFor(() => {
-        const backButton = screen.getByText('← Back to Dashboard');
+        const backButton = screen.getByText('← Back');
         expect(backButton).toBeInTheDocument();
         fireEvent.click(backButton);
-        expect(mockPush).toHaveBeenCalledWith('/student/dashboard');
+        expect(mockPush).toHaveBeenCalledWith('/student/quizzes');
       });
     });
   });
@@ -561,7 +573,10 @@ describe('QuizTakingPage', () => {
     it('submits automatically when time runs out, with unanswered questions allowed', async () => {
       // The quiz was opened earlier and its time is already up
       const startedAt = new Date(Date.now() - 31 * 60_000).toISOString();
-      sessionStorage.setItem('quiz-timer:quiz-123', JSON.stringify({ startedAt, deadline: Date.now() - 1000 }));
+      sessionStorage.setItem(
+        'quiz-timer:quiz-123',
+        JSON.stringify({ startedAt, deadline: Date.now() - 1000 })
+      );
       vi.mocked(apiClient.get).mockResolvedValue({ data: mockQuizData } as any);
       vi.mocked(apiClient.post).mockResolvedValue({ data: { attemptId: 'attempt-9' } } as any);
 
@@ -572,7 +587,7 @@ describe('QuizTakingPage', () => {
           answers: [],
           timedOut: true,
           startedAt,
-        }),
+        })
       );
       expect(mockPush).toHaveBeenCalledWith('/student/quizzes/quiz-123/results/attempt-9');
       expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Time's up" }));

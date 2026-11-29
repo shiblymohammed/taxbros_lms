@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import type { NavItem } from '@/types/navigation';
 import { QuickSearch } from './quick-search';
 import { UserMenu } from './user-menu';
+import { MobileMenuButton } from './mobile-menu';
 
 interface TopbarProps {
   nav: NavItem[];
@@ -50,7 +51,7 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
     <header
       className={cn(
         'sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b bg-white/90 px-4 backdrop-blur supports-[backdrop-filter]:bg-white/75 sm:gap-3 sm:px-6 lg:px-8',
-        className,
+        className
       )}
     >
       {/* Phones: back to the parent page, then the page name */}
@@ -64,11 +65,23 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
             <ChevronLeft className="h-5 w-5" />
           </Link>
         ) : (
-          <Link href={home?.href ?? '/'} className="mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-strong">
-            <Image src="/logo-mark.webp" alt="TAXBROS home" width={24} height={22} unoptimized className="h-5 w-auto" />
+          <Link
+            href={home?.href ?? '/'}
+            className="mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-strong"
+          >
+            <Image
+              src="/logo-mark.webp"
+              alt="TAXBROS home"
+              width={24}
+              height={22}
+              unoptimized
+              className="h-5 w-auto"
+            />
           </Link>
         )}
-        <p className="truncate text-base font-semibold text-slate-900">{current?.label ?? home?.label}</p>
+        <p className="truncate text-base font-semibold text-slate-900">
+          {current?.label ?? home?.label}
+        </p>
       </div>
 
       {/* Tablet and desktop: full breadcrumb trail */}
@@ -90,7 +103,7 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
               <li aria-hidden="true" className="text-slate-300">
                 <ChevronRight className="h-4 w-4" />
               </li>
-              <li className="shrink-0 text-slate-500">{section}</li>
+              <li className="min-w-0 max-w-[10rem] truncate text-slate-500">{section}</li>
             </>
           )}
           {crumbs.map((crumb, i) => (
@@ -100,7 +113,10 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
               </li>
               <li className="min-w-0">
                 {crumb.href ? (
-                  <Link href={crumb.href} className="truncate text-slate-500 hover:text-slate-900 hover:underline">
+                  <Link
+                    href={crumb.href}
+                    className="block truncate text-slate-500 hover:text-slate-900 hover:underline"
+                  >
                     {crumb.label}
                   </Link>
                 ) : (
@@ -119,15 +135,21 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
         onClick={() => setSearchOpen(true)}
         aria-label="Search pages"
         aria-keyshortcuts="Control+K Meta+K"
-        className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg text-sm text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand max-sm:w-10 max-sm:justify-center sm:w-56 sm:border sm:bg-slate-50 sm:px-3 sm:hover:bg-white lg:w-64"
+        className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg text-sm text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand max-lg:w-10 max-lg:justify-center lg:w-64 lg:border lg:bg-slate-50 lg:px-3 lg:hover:bg-white"
       >
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="hidden flex-1 text-left sm:inline">Search pages…</span>
-        <kbd className="hidden rounded border bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-500 sm:inline">{shortcut}</kbd>
+        <span className="hidden flex-1 text-left lg:inline">Search pages…</span>
+        <kbd className="hidden rounded border bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-500 lg:inline">
+          {shortcut}
+        </kbd>
       </button>
 
-      <div className="hidden h-8 w-px bg-slate-200 sm:block" aria-hidden="true" />
-      <UserMenu user={user} signingOut={signingOut} onSignOut={onSignOut} />
+      {/* Phones and tablets: the menu (profile is in the bottom bar); laptops: the account menu */}
+      <MobileMenuButton />
+      <div className="hidden h-8 w-px bg-slate-200 lg:block" aria-hidden="true" />
+      <div className="hidden lg:block">
+        <UserMenu user={user} signingOut={signingOut} onSignOut={onSignOut} />
+      </div>
 
       <QuickSearch nav={nav} open={searchOpen} onOpenChange={setSearchOpen} />
     </header>

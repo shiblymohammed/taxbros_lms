@@ -13,27 +13,33 @@ import { ClassStatus, EnrollmentStatus, Prisma } from '@prisma/client';
 
 /**
  * Classes Service
- * 
+ *
  * Handles business logic for:
  * - Class creation with unique name validation
  * - Class listing with status filtering
  * - Student enrollment management
  * - Soft delete for enrollments (INACTIVE status)
- * 
+ *
  * Requirements:
  * - R4: Class management with enrollment tracking
  */
+/** The staff who teach a class, by name (for lists and the class page) */
+const TEACHERS = {
+  select: { staff: { select: { id: true, firstName: true, lastName: true } } },
+  orderBy: { createdAt: 'asc' as const },
+};
+
 @Injectable()
 export class ClassesService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
    * Create a new class
-   * 
+   *
    * Requirements:
    * - R4.1: Class names must be unique
    * - R4.2: New class status defaults to ACTIVE
-   * 
+   *
    * @throws ConflictException if class name already exists
    */
   async create(createClassDto: CreateClassDto) {
@@ -46,13 +52,8 @@ export class ClassesService {
         },
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `Class with name "${createClassDto.name}" already exists`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Class with name "${createClassDto.name}" already exists`);
       }
       throw error;
     }
@@ -60,10 +61,10 @@ export class ClassesService {
 
   /**
    * List classes with optional status filter
-   * 
+   *
    * Requirements:
    * - R4: Support filtering by status (ACTIVE, ARCHIVED)
-   * 
+   *
    * @param query - Query parameters including status filter and pagination
    * @returns Paginated list of classes
    */
@@ -94,6 +95,7 @@ export class ClassesService {
               },
             },
           },
+          teachers: TEACHERS,
         },
       }),
       this.prisma.class.count({ where }),
@@ -112,10 +114,10 @@ export class ClassesService {
 
   /**
    * Get single class with active enrollments
-   * 
+   *
    * Requirements:
    * - R4.7: Return only ACTIVE enrollments
-   * 
+   *
    * @param id - Class UUID
    * @returns Class with active student enrollments
    * @throws NotFoundException if class doesn't exist
@@ -124,6 +126,7 @@ export class ClassesService {
     const classEntity = await this.prisma.class.findUnique({
       where: { id },
       include: {
+        teachers: TEACHERS,
         enrollments: {
           where: {
             status: EnrollmentStatus.ACTIVE,
@@ -156,11 +159,11 @@ export class ClassesService {
 
   /**
    * Update class details
-   * 
+   *
    * Requirements:
    * - R4: Support updating name, description, and status
    * - R4.8: Support archiving classes
-   * 
+   *
    * @param id - Class UUID
    * @param updateClassDto - Fields to update
    * @returns Updated class
@@ -183,13 +186,8 @@ export class ClassesService {
         data: updateClassDto,
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `Class with name "${updateClassDto.name}" already exists`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Class with name "${updateClassDto.name}" already exists`);
       }
       throw error;
     }
@@ -197,11 +195,11 @@ export class ClassesService {
 
   /**
    * Enroll a student in a class
-   * 
+   *
    * Requirements:
    * - R4.3: Create enrollment with ACTIVE status
    * - R4.4: Prevent duplicate enrollments (unique constraint on studentId, classId)
-   * 
+   *
    * @param classId - Class UUID
    * @param enrollStudentDto - Student ID to enroll
    * @returns Created enrollment
@@ -224,9 +222,7 @@ export class ClassesService {
     });
 
     if (!student) {
-      throw new NotFoundException(
-        `Student with ID "${enrollStudentDto.studentId}" not found`,
-      );
+      throw new NotFoundException(`Student with ID "${enrollStudentDto.studentId}" not found`);
     }
 
     // Check for existing enrollment (including inactive ones)
@@ -241,9 +237,7 @@ export class ClassesService {
 
     // If enrollment exists and is ACTIVE, throw conflict
     if (existingEnrollment && existingEnrollment.status === EnrollmentStatus.ACTIVE) {
-      throw new ConflictException(
-        `Student is already enrolled in this class`,
-      );
+      throw new ConflictException(`Student is already enrolled in this class`);
     }
 
     // If enrollment exists but is INACTIVE, reactivate it
@@ -295,13 +289,8 @@ export class ClassesService {
         },
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `Student is already enrolled in this class`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Student is already enrolled in this class`);
       }
       throw error;
     }
@@ -309,11 +298,11 @@ export class ClassesService {
 
   /**
    * Remove a student from a class (soft delete)
-   * 
+   *
    * Requirements:
    * - R4.5: Set enrollment status to INACTIVE (don't delete)
    * - R4.6: Retain inactive enrollments for historical reporting
-   * 
+   *
    * @param classId - Class UUID
    * @param studentId - Student UUID
    * @returns Updated enrollment with INACTIVE status
@@ -331,14 +320,12 @@ export class ClassesService {
 
     if (!enrollment) {
       throw new NotFoundException(
-        `Enrollment not found for student "${studentId}" in class "${classId}"`,
+        `Enrollment not found for student "${studentId}" in class "${classId}"`
       );
     }
 
     if (enrollment.status === EnrollmentStatus.INACTIVE) {
-      throw new BadRequestException(
-        `Student is already unenrolled from this class`,
-      );
+      throw new BadRequestException(`Student is already unenrolled from this class`);
     }
 
     return await this.prisma.classEnrollment.update({
@@ -362,5 +349,32 @@ export class ClassesService {
         class: true,
       },
     });
+  }
+
+  /**
+   * Replace the staff who teach a class. Teachers take the class's attendance; other staff cannot.
+   *
+   * @throws NotFoundException if the class or any staff member doesn't exist
+   */
+  async setTeachers(classId: string, staffIds: string[]) {
+    const ids = [...new Set(staffIds)];
+    const [classEntity, staff] = await Promise.all([
+      this.prisma.class.findUnique({ where: { id: classId }, select: { id: true } }),
+      ids.length
+        ? this.prisma.staff.findMany({ where: { id: { in: ids } }, select: { id: true } })
+        : Promise.resolve([]),
+    ]);
+    if (!classEntity) throw new NotFoundException(`Class with ID "${classId}" not found`);
+    if (staff.length !== ids.length)
+      throw new NotFoundException('One or more staff members were not found');
+
+    await this.prisma.$transaction([
+      this.prisma.classTeacher.deleteMany({ where: { classId, staffId: { notIn: ids } } }),
+      this.prisma.classTeacher.createMany({
+        data: ids.map((staffId) => ({ classId, staffId })),
+        skipDuplicates: true,
+      }),
+    ]);
+    return this.prisma.classTeacher.findMany({ where: { classId }, ...TEACHERS });
   }
 }

@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { studentsListApi, type StudentListItem } from '@/lib/admin-api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 interface StudentPickerProps {
   /** Student profile IDs already added (shown as added, can't be picked again). */
@@ -29,7 +30,11 @@ export function StudentPicker({ excludeIds, onPick, label = 'Add students' }: St
       setError(null);
       try {
         // GET /students is open to staff who manage students, classes or courses
-        const page = await studentsListApi.list({ search: search.trim() || undefined, activeOnly: true, limit: 20 });
+        const page = await studentsListApi.list({
+          search: search.trim() || undefined,
+          activeOnly: true,
+          limit: 20,
+        });
         if (!cancelled) setResults(page.data);
       } catch (err) {
         if (!cancelled) setError(getApiErrorMessage(err, 'Could not search students'));
@@ -69,7 +74,7 @@ export function StudentPicker({ excludeIds, onPick, label = 'Add students' }: St
       <ul className="max-h-64 divide-y overflow-y-auto rounded-md border" aria-busy={loading}>
         {loading && results.length === 0 ? (
           <li className="flex justify-center p-4">
-            <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+            <InlineWave className="text-gray-400" />
           </li>
         ) : results.length === 0 ? (
           <li className="p-4 text-center text-sm text-gray-500">No active students found.</li>
@@ -92,9 +97,13 @@ export function StudentPicker({ excludeIds, onPick, label = 'Add students' }: St
                   disabled={already || adding !== null}
                   onClick={() => pick(s)}
                   className="shrink-0 gap-1"
-                  aria-label={already ? `${s.firstName} ${s.lastName} already added` : `Add ${s.firstName} ${s.lastName}`}
+                  aria-label={
+                    already
+                      ? `${s.firstName} ${s.lastName} already added`
+                      : `Add ${s.firstName} ${s.lastName}`
+                  }
                 >
-                  {adding === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : already ? null : <Plus className="h-4 w-4" />}
+                  {adding === s.id ? <InlineWave /> : already ? null : <Plus className="h-4 w-4" />}
                   {already ? 'Added' : 'Add'}
                 </Button>
               </li>
