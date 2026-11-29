@@ -251,3 +251,43 @@ export function ProgressRing({
     </div>
   );
 }
+
+/**
+ * Phone app bar for the student app: the TAXBROS logo and name on the left, the student's avatar
+ * (their profile) and the menu on the right. Sticks to the top while the page scrolls.
+ * Hidden from tablets up, where the sidebar and top bar take over.
+ */
+export function StudentAppBar({ name, menu }: { name: string; menu?: ReactNode }) {
+  return (
+    <header className="sticky top-0 z-30 -mx-4 -mt-6 mb-5 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white/85 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur supports-[backdrop-filter]:bg-white/70 sm:-mx-6 sm:px-6 md:hidden">
+      <Link
+        href="/student/dashboard"
+        className="flex min-w-0 items-center gap-2.5"
+        aria-label="TAXBROS home"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-strong shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small static brand mark */}
+          <img src="/logo-mark.webp" alt="" width={26} height={24} className="h-6 w-auto" />
+        </span>
+        <span className="min-w-0 leading-none">
+          <span className="block font-display text-lg font-extrabold tracking-[0.08em] text-brand-strong">
+            TAXBROS
+          </span>
+          <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+            Learning
+          </span>
+        </span>
+      </Link>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link
+          href="/student/profile"
+          aria-label="Your profile"
+          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <InitialsAvatar name={name} className="h-10 w-10 text-xs" />
+        </Link>
+        {menu}
+      </div>
+    </header>
+  );
+}

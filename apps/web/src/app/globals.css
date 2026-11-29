@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * Tailwind v4 uses @theme values as real CSS colours, so each one must be a complete colour
@@ -69,7 +69,9 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-background);
   color: var(--color-foreground);
-  font-feature-settings: "rlig" 1, "calt" 1;
+  font-feature-settings:
+    'rlig' 1,
+    'calt' 1;
 }
 
 /* Thin, unobtrusive scrollbar for the sidebar menu */
@@ -110,7 +112,9 @@ html.tb-splash #app-splash {
     radial-gradient(circle at 50% 50%, rgb(31 122 140 / 0.55) 0, rgb(31 122 140 / 0) 42vmin),
     linear-gradient(180deg, #0f4c5c 0%, #0b3a47 100%);
   font-family: var(--font-manrope), system-ui, sans-serif;
-  transition: opacity 0.55s ease, visibility 0s linear 0.55s;
+  transition:
+    opacity 0.55s ease,
+    visibility 0s linear 0.55s;
 }
 html.tb-splash-out #app-splash {
   opacity: 0;
@@ -121,7 +125,9 @@ html.tb-splash-out #app-splash {
   inset: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
   border: 1px solid rgb(255 255 255 / 0.09);
   border-radius: 22px;
-  box-shadow: inset 0 0 0 5px rgb(15 76 92 / 0.6), inset 0 0 0 6px rgb(255 255 255 / 0.05);
+  box-shadow:
+    inset 0 0 0 5px rgb(15 76 92 / 0.6),
+    inset 0 0 0 6px rgb(255 255 255 / 0.05);
 }
 .app-splash__mark {
   position: absolute;
@@ -248,112 +254,96 @@ html.tb-splash-out #app-splash {
 /* ---------------------------------------------------------------------------------------------
  * TAXBROS wave loaders (components/ui/wave-loader.tsx). Used for every loading state.
  * ------------------------------------------------------------------------------------------- */
-.tb-wave {
+.tb-logo-loader {
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
+  justify-content: center;
 }
-.tb-wave__disc {
+/* The logo keeps its exact shape: it only floats up and down. Nothing rotates, skews or stretches it. */
+.tb-logo-loader__body {
   position: relative;
   z-index: 1;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: radial-gradient(circle at 50% 30%, #ffffff 0%, var(--color-brand-soft) 75%);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(31 122 140 / 0.25),
-    0 10px 24px -12px rgb(15 76 92 / 0.55);
+  display: block;
+  animation: tb-logo-float 1.6s ease-in-out infinite;
 }
-/* Water: rises and settles gently while the two wave layers slide past each other */
-.tb-wave__water {
+.tb-logo-loader__mark {
+  display: block;
+  height: auto;
+  filter: drop-shadow(0 4px 6px rgb(242 140 40 / 0.3));
+}
+/* A soft band of light passes over the logo, clipped to the logo's own outline */
+.tb-logo-loader__shine {
   position: absolute;
   inset: 0;
-  animation: tb-wave-level 2.8s ease-in-out infinite;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.75) 50%,
+    transparent 65%
+  );
+  background-size: 250% 100%;
+  -webkit-mask: url('/logo-mark.webp') center / contain no-repeat;
+  mask: url('/logo-mark.webp') center / contain no-repeat;
+  animation: tb-logo-shine 1.6s ease-in-out infinite;
 }
-.tb-wave__layer {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 200%;
-  height: 66%;
-}
-.tb-wave__layer--back {
-  fill: var(--color-brand);
-  opacity: 0.45;
-  animation: tb-wave-slide 3.2s linear infinite reverse;
-}
-.tb-wave__layer--front {
-  bottom: -10%;
-  fill: var(--color-brand-strong);
-  opacity: 0.92;
-  animation: tb-wave-slide 2.1s linear infinite;
-}
-.tb-wave__mark {
+/* Its shadow on the ground: smaller and lighter while the logo is up, fuller as it comes down */
+.tb-logo-loader__shadow {
   position: absolute;
   left: 50%;
-  top: 46%;
-  z-index: 2;
-  height: auto;
-  transform: translate(-50%, -50%);
-  filter: drop-shadow(0 2px 3px rgb(11 59 71 / 0.35));
-  animation: tb-wave-bob 2.8s ease-in-out infinite;
+  bottom: 0;
+  width: 70%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(11 59 71 / 0.45), rgb(11 59 71 / 0));
+  translate: -50% 0;
+  animation: tb-logo-shadow 1.6s ease-in-out infinite;
 }
-/* Ripples spreading from the disc, like a drop in water */
-.tb-wave__ripple {
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  border: 2px solid var(--color-brand);
-  opacity: 0;
-  animation: tb-wave-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+.tb-logo-loader__label {
+  animation: tb-logo-label 1.6s ease-in-out infinite;
 }
-.tb-wave__ripple--late {
-  animation-delay: 1.2s;
-}
-.tb-wave__label {
-  animation: tb-wave-label 2.4s ease-in-out infinite;
-}
-@keyframes tb-wave-slide {
-  to {
-    transform: translateX(-50%);
-  }
-}
-@keyframes tb-wave-level {
+@keyframes tb-logo-float {
   0%,
   100% {
-    transform: translateY(6%);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-4%);
+    transform: translateY(-16%);
   }
 }
-@keyframes tb-wave-bob {
+@keyframes tb-logo-shadow {
   0%,
   100% {
-    transform: translate(-50%, -50%);
+    scale: 1;
+    opacity: 0.9;
   }
   50% {
-    transform: translate(-50%, -58%);
+    scale: 0.65;
+    opacity: 0.35;
   }
 }
-@keyframes tb-wave-ripple {
+@keyframes tb-logo-shine {
   0% {
-    transform: scale(0.92);
-    opacity: 0.55;
+    background-position: 120% 0;
   }
   100% {
-    transform: scale(1.7);
-    opacity: 0;
+    background-position: -120% 0;
   }
 }
-@keyframes tb-wave-label {
+@keyframes tb-logo-label {
   0%,
   100% {
-    opacity: 0.65;
+    opacity: 0.6;
   }
   50% {
     opacity: 1;
+  }
+}
+/* Slides the activity bar's wave line (one loop = half its width) */
+@keyframes tb-wave-slide {
+  to {
+    transform: translateX(-50%);
   }
 }
 
@@ -417,7 +407,13 @@ html.tb-splash-out #app-splash {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgb(242 140 40 / 0.85) 45%, var(--color-brand) 70%, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(242 140 40 / 0.85) 45%,
+    var(--color-brand) 70%,
+    transparent
+  );
   background-size: 50% 100%;
   background-repeat: no-repeat;
   animation: tb-activity-sweep 1.3s ease-in-out infinite;
@@ -450,11 +446,10 @@ html.tb-splash-out #app-splash {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tb-wave__water,
-  .tb-wave__layer,
-  .tb-wave__mark,
-  .tb-wave__ripple,
-  .tb-wave__label,
+  .tb-logo-loader__body,
+  .tb-logo-loader__shine,
+  .tb-logo-loader__shadow,
+  .tb-logo-loader__label,
   .tb-inline-wave i,
   .tb-activity::before,
   .tb-activity__wave {

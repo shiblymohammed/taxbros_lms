@@ -25,6 +25,7 @@ import {
   LabShortcuts,
   QuietNote,
   SectionHeading,
+  StudentAppBar,
 } from '@/components/features/student/student-ui';
 import { PageContainer } from '@/components/layout/page-header';
 import { continueCourse, greeting, type StudentCourse } from '@/hooks/use-student-progress';
@@ -146,16 +147,19 @@ export default function StudentDashboardPage() {
       })),
   ];
 
+  // Phones: the TAXBROS app bar, then "Good morning, Ishaan 👋"
+  // The app bar is a direct child of the page container so it stays pinned while the page scrolls
   const header = (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <p className="text-sm text-slate-500 sm:text-base">{greeting()},</p>
-        <h1 className="truncate font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
-          {firstName} <span aria-hidden="true">👋</span>
+    <>
+      <StudentAppBar name={name} menu={<MobileMenuButton framed className="md:hidden" />} />
+      <div className="max-md:!mt-0">
+        <h1 className="font-display text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl">
+          {greeting()}, <span className="text-brand-strong">{firstName}</span>{' '}
+          <span aria-hidden="true">👋</span>
         </h1>
+        <p className="mt-1 text-sm text-slate-500 sm:text-base">Let&apos;s keep learning today.</p>
       </div>
-      <MobileMenuButton framed className="md:hidden" />
-    </div>
+    </>
   );
 
   /* ---------- New student: not enrolled in anything yet ---------- */

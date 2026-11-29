@@ -7,24 +7,23 @@ import { cn } from '@/lib/utils';
 /**
  * TAXBROS loading animations. Every loading state in the app uses one of these, never a spinner:
  *
- * - `WaveLoader`: the brand mark floating in a teal disc that fills with moving water, with
- *   ripples spreading out. For a page or a panel that has nothing to show yet.
+ * - `WaveLoader`: the TAXBROS logo on its own, exactly as drawn (never rotated or stretched),
+ *   floating up and down while a band of light passes over it, with a soft shadow underneath
+ *   that shrinks and fades as the logo lifts.
  * - `PageLoader`: a WaveLoader centred in the available space, with a label.
  * - `InlineWave`: a small row of bars rising and falling in a wave. Fits inside buttons and
  *   next to text, in the current text colour.
  * - `ActivityWaveBar`: a thin wave line under the top bar while any request is in flight.
  *
- * Styles and keyframes live in globals.css (`.tb-wave*`); all of them stop under reduced motion.
+ * Styles and keyframes live in globals.css (`.tb-logo-loader*`, `.tb-inline-wave`, `.tb-activity`);
+ * all of them stop under reduced motion.
  */
 
-/** One wave crest every 50 units; the path is 200 wide so sliding it by half loops seamlessly. */
-const WAVE_PATH =
-  'M0 10 Q12.5 2 25 10 T50 10 T75 10 T100 10 T125 10 T150 10 T175 10 T200 10 V40 H0 Z';
-
+/** Logo width in pixels for each size */
 const SIZES = {
-  sm: { disc: 40, mark: 18 },
-  md: { disc: 72, mark: 30 },
-  lg: { disc: 104, mark: 44 },
+  sm: 28,
+  md: 56,
+  lg: 80,
 } as const;
 
 export function WaveLoader({
@@ -33,50 +32,42 @@ export function WaveLoader({
   className,
 }: {
   size?: keyof typeof SIZES;
-  /** Read out to screen readers and shown under the disc (md and lg) */
+  /** Read out to screen readers and shown under the logo (md and lg) */
   label?: string;
   className?: string;
 }) {
-  const { disc, mark } = SIZES[size];
+  const mark = SIZES[size];
   return (
     <div
       role="status"
       aria-live="polite"
-      className={cn('inline-flex flex-col items-center gap-4', className)}
+      className={cn(
+        'inline-flex flex-col items-center',
+        size === 'sm' ? 'gap-1' : 'gap-3',
+        className
+      )}
     >
-      <div className="tb-wave" style={{ width: disc, height: disc }} aria-hidden="true">
-        <span className="tb-wave__ripple" />
-        <span className="tb-wave__ripple tb-wave__ripple--late" />
-        <div className="tb-wave__disc">
-          <div className="tb-wave__water">
-            <svg
-              className="tb-wave__layer tb-wave__layer--back"
-              viewBox="0 0 200 40"
-              preserveAspectRatio="none"
-            >
-              <path d={WAVE_PATH} />
-            </svg>
-            <svg
-              className="tb-wave__layer tb-wave__layer--front"
-              viewBox="0 0 200 40"
-              preserveAspectRatio="none"
-            >
-              <path d={WAVE_PATH} />
-            </svg>
-          </div>
+      <div
+        className="tb-logo-loader"
+        style={{ width: mark, height: Math.round(mark * 1.25) }}
+        aria-hidden="true"
+      >
+        <span className="tb-logo-loader__body" style={{ width: mark }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- tiny static mark; must render instantly */}
           <img
             src="/logo-mark.webp"
             alt=""
             width={mark}
             height={mark}
-            className="tb-wave__mark"
+            className="tb-logo-loader__mark"
             style={{ width: mark }}
           />
-        </div>
+          <span className="tb-logo-loader__shine" />
+        </span>
+        <span className="tb-logo-loader__shadow" />
       </div>
       {label && size !== 'sm' ? (
-        <p className="tb-wave__label text-sm font-medium text-slate-600">{label}</p>
+        <p className="tb-logo-loader__label text-sm font-medium text-slate-600">{label}</p>
       ) : (
         <span className="sr-only">{label ?? 'Loading'}</span>
       )}

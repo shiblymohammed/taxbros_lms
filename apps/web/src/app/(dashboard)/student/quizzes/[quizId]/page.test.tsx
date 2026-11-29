@@ -104,8 +104,8 @@ describe('QuizTakingPage', () => {
 
       render(<QuizTakingPage />);
 
-      // The branded wave loader shows while the quiz loads
-      const loader = document.querySelector('.tb-wave');
+      // The branded logo loader shows while the quiz loads
+      const loader = document.querySelector('.tb-logo-loader');
       expect(loader).toBeInTheDocument();
     });
 
