@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import type { NavItem } from '@/types/navigation';
 import { QuickSearch } from './quick-search';
 import { UserMenu } from './user-menu';
+import { NotificationBell } from './notification-bell';
 import { MobileMenuButton } from './mobile-menu';
 
 interface TopbarProps {
@@ -147,6 +148,8 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
           {shortcut}
         </kbd>
       </button>
+
+      <NotificationBell />
 
       {topbarLinks.map((item) => {
         const isActive = item === activeItem;

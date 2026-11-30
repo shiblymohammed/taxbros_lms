@@ -32,9 +32,11 @@ describe('staff access to admin screens (R3)', () => {
   });
 
   it('builds the staff menu from the permissions', () => {
-    expect(staffNav([]).map((n) => n.label)).toEqual(['Work Tasks', 'My Attendance', 'Class Register']);
+    expect(staffNav([]).map((n) => n.label)).toEqual(['Dashboard', 'Work Tasks', 'Work Reports', 'My Attendance', 'Class Register']);
     expect(staffNav(['MANAGE_COURSES', 'MANAGE_STUDENTS']).map((n) => n.label)).toEqual([
+      'Dashboard',
       'Work Tasks',
+      'Work Reports',
       'My Attendance',
       'Class Register',
       'Users',
@@ -45,8 +47,10 @@ describe('staff access to admin screens (R3)', () => {
 
   it('gives managers approvals and supervision on top of the staff menu', () => {
     expect(staffNav([], 'MANAGER').map((n) => n.label)).toEqual([
+      'Dashboard',
       'Approvals',
       'Work Tasks',
+      'Work Reports',
       'Supervision',
       'My Attendance',
       'Class Register',

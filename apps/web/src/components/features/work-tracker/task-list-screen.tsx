@@ -97,8 +97,15 @@ export function TaskListScreen({
   }, [load, search]);
 
   useEffect(() => {
-    workTasksApi.summary().then(setSummary).catch(() => setSummary(null));
-    if (showStudent) departmentsApi.list().then(setDepartments).catch(() => setDepartments([]));
+    workTasksApi
+      .summary()
+      .then(setSummary)
+      .catch(() => setSummary(null));
+    if (showStudent)
+      departmentsApi
+        .list()
+        .then(setDepartments)
+        .catch(() => setDepartments([]));
   }, [showStudent]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -219,14 +226,23 @@ export function TaskListScreen({
         </p>
       ) : (
         <>
-          <TaskCards tasks={items} hrefFor={(t) => `${basePath}/${t.id}`} showStudent={showStudent} />
+          <TaskCards
+            tasks={items}
+            hrefFor={(t) => `${basePath}/${t.id}`}
+            showStudent={showStudent}
+          />
           {pages > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
               <span>
                 Page {page} of {pages} · {total} tasks
               </span>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage(page - 1)}
+                >
                   Previous
                 </Button>
                 <Button

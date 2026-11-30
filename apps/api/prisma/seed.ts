@@ -177,7 +177,9 @@ async function seedPeople(passwordHash: string, resetPasswords: boolean) {
     },
   });
   const [staff1, staff2] = await Promise.all(
-    ['TB-STF-001', 'TB-STF-002'].map((staffId) => prisma.staff.findUniqueOrThrow({ where: { staffId } }))
+    ['TB-STF-001', 'TB-STF-002'].map((staffId) =>
+      prisma.staff.findUniqueOrThrow({ where: { staffId } })
+    )
   );
   await prisma.staff.updateMany({
     where: { id: { in: [staff1.id, staff2.id] }, managerId: null },
@@ -495,7 +497,9 @@ async function main() {
   console.log('Seed complete.');
   console.log(`  Super admin: superadmin@${DOMAIN}`);
   console.log(`  Staff:       staff1@${DOMAIN} (marks attendance), staff2@${DOMAIN}`);
-  console.log(`  Manager:     manager1@${DOMAIN} (approves work; staff1 and staff2 report to them)`);
+  console.log(
+    `  Manager:     manager1@${DOMAIN} (approves work; staff1 and staff2 report to them)`
+  );
   console.log(`  Students:    student01@${DOMAIN} ... student10@${DOMAIN}`);
   console.log(
     process.env.SEED_PASSWORD

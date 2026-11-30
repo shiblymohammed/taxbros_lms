@@ -54,7 +54,10 @@ export function ProgressBar({ value }: { value: number }) {
       aria-valuemax={100}
       aria-label="Progress"
     >
-      <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${value}%` }} />
+      <div
+        className="h-full rounded-full bg-brand transition-[width]"
+        style={{ width: `${value}%` }}
+      />
     </div>
   );
 }
@@ -74,7 +77,11 @@ export function StatTile({
       <p
         className={cn(
           'text-2xl font-bold tabular-nums',
-          tone === 'warn' ? 'text-amber-700' : tone === 'good' ? 'text-emerald-700' : 'text-slate-900'
+          tone === 'warn'
+            ? 'text-amber-700'
+            : tone === 'good'
+              ? 'text-emerald-700'
+              : 'text-slate-900'
         )}
       >
         {value}
@@ -120,7 +127,8 @@ export function TaskCards({
                   Reviewer: <span className="font-medium text-slate-700">{t.reviewer.name}</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" /> Due {formatDue(t.dueAt)}
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" /> Due{' '}
+                  {formatDue(t.dueAt)}
                 </span>
                 {t.correctionCount > 0 && (
                   <span className="inline-flex items-center gap-1 text-amber-700">

@@ -88,7 +88,8 @@ describe('AppShell staff access to admin screens (R3)', () => {
 
     expect(await screen.findByText('screen content')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Settings' }).length).toBeGreaterThan(0);
-    // Their name is fetched in the background; nothing else, and the screen didn't wait for it
-    for (const [url] of vi.mocked(apiClient.get).mock.calls) expect(url).toBe('/auth/me');
+    // Their name and the notification count are fetched in the background; nothing else, and the screen didn't wait
+    for (const [url] of vi.mocked(apiClient.get).mock.calls)
+      expect(['/auth/me', '/notifications/unread-count']).toContain(url);
   });
 });

@@ -66,8 +66,15 @@ export default function NewTaskPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    departmentsApi.list().then(setDepartments).catch((e) => setError(getApiErrorMessage(e)));
-    if (canPickReviewer) supervisionApi.supervisors().then(setSupervisors).catch(() => setSupervisors([]));
+    departmentsApi
+      .list()
+      .then(setDepartments)
+      .catch((e) => setError(getApiErrorMessage(e)));
+    if (canPickReviewer)
+      supervisionApi
+        .supervisors()
+        .then(setSupervisors)
+        .catch(() => setSupervisors([]));
   }, [canPickReviewer]);
 
   useEffect(() => {
@@ -80,7 +87,10 @@ export default function NewTaskPage() {
     return () => clearTimeout(t);
   }, [studentSearch]);
 
-  const selectedStudent = useMemo(() => students.find((s) => s.id === studentId), [students, studentId]);
+  const selectedStudent = useMemo(
+    () => students.find((s) => s.id === studentId),
+    [students, studentId]
+  );
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -104,7 +114,8 @@ export default function NewTaskPage() {
         studentId,
         priority,
         dueAt: due.toISOString(),
-        ...(canPickReviewer && reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
+        ...(canPickReviewer &&
+          reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
       });
       toast({ title: 'Task assigned', description: `${task.student.name} can see it now.` });
       router.push(`/staff/tasks/${task.id}`);
@@ -116,7 +127,10 @@ export default function NewTaskPage() {
 
   return (
     <div className="container mx-auto max-w-3xl px-4 py-6 sm:py-8">
-      <Link href="/staff/tasks" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+      <Link
+        href="/staff/tasks"
+        className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
+      >
         <ArrowLeft className="h-4 w-4" /> Back to tasks
       </Link>
       <Card className="mt-4">
@@ -125,8 +139,8 @@ export default function NewTaskPage() {
             Assign a task
           </CardTitle>
           <CardDescription>
-            The student sees it at once. When they submit, it comes back to the reviewer, then to the manager if
-            the department needs approval.
+            The student sees it at once. When they submit, it comes back to the reviewer, then to
+            the manager if the department needs approval.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -196,7 +210,11 @@ export default function NewTaskPage() {
                 onChange={(e) => setStudentSearch(e.target.value)}
                 placeholder="Search by name or admission ID"
               />
-              <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200" role="listbox" aria-label="Students">
+              <div
+                className="max-h-56 overflow-y-auto rounded-md border border-slate-200"
+                role="listbox"
+                aria-label="Students"
+              >
                 {students.length === 0 ? (
                   <p className="p-3 text-sm text-slate-500">
                     {role === 'STAFF'
@@ -218,7 +236,9 @@ export default function NewTaskPage() {
                       <span>
                         {s.name} <span className="text-slate-400">({s.admissionId})</span>
                       </span>
-                      <span className="text-xs text-slate-500">{s.supervisorName ?? 'No supervisor'}</span>
+                      <span className="text-xs text-slate-500">
+                        {s.supervisorName ?? 'No supervisor'}
+                      </span>
                     </button>
                   ))
                 )}
@@ -228,11 +248,22 @@ export default function NewTaskPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="due-date">Due date</Label>
-                <Input id="due-date" type="date" value={dueDate} min={inDays(0)} onChange={(e) => setDueDate(e.target.value)} />
+                <Input
+                  id="due-date"
+                  type="date"
+                  value={dueDate}
+                  min={inDays(0)}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="due-time">Due time</Label>
-                <Input id="due-time" type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} />
+                <Input
+                  id="due-time"
+                  type="time"
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                />
               </div>
             </div>
 
@@ -245,7 +276,10 @@ export default function NewTaskPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={SUPERVISOR_DEFAULT}>
-                      Student&apos;s supervisor{selectedStudent?.supervisorName ? ` (${selectedStudent.supervisorName})` : ''}
+                      Student&apos;s supervisor
+                      {selectedStudent?.supervisorName
+                        ? ` (${selectedStudent.supervisorName})`
+                        : ''}
                     </SelectItem>
                     {supervisors.map((s) => (
                       <SelectItem key={s.id} value={s.id}>

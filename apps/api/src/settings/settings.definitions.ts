@@ -17,7 +17,8 @@ export const SETTING_DEFINITIONS = {
     label: 'Institute timezone',
     description: 'Used for attendance dates and for showing times (IANA name, e.g. Asia/Kolkata).',
     defaultValue: DEFAULT_TIMEZONE,
-    validate: (v: string) => (isValidTimezone(v) ? null : 'Timezone must be a valid IANA name, e.g. Asia/Kolkata'),
+    validate: (v: string) =>
+      isValidTimezone(v) ? null : 'Timezone must be a valid IANA name, e.g. Asia/Kolkata',
   },
   instituteName: {
     label: 'Institute name',
@@ -39,19 +40,23 @@ export const SETTING_DEFINITIONS = {
     defaultValue: '',
     validate: (v: string) => {
       const parts = splitList(v);
-      if (parts.some((p) => !/^[0-9a-f.:]{2,45}$/i.test(p))) return 'Use addresses like 103.21.4.17 or 192.168.1., separated by commas';
+      if (parts.some((p) => !/^[0-9a-f.:]{2,45}$/i.test(p)))
+        return 'Use addresses like 103.21.4.17 or 192.168.1., separated by commas';
       return null;
     },
   },
   attendanceLocation: {
     label: 'Institute location',
-    description: 'Latitude and longitude of the institute, e.g. 9.9312, 76.2673. Leave empty to use the network check only.',
+    description:
+      'Latitude and longitude of the institute, e.g. 9.9312, 76.2673. Leave empty to use the network check only.',
     defaultValue: '',
-    validate: (v: string) => (v.trim() === '' || parseLatLng(v) ? null : 'Enter latitude, longitude, e.g. 9.9312, 76.2673'),
+    validate: (v: string) =>
+      v.trim() === '' || parseLatLng(v) ? null : 'Enter latitude, longitude, e.g. 9.9312, 76.2673',
   },
   attendanceRadiusMeters: {
     label: 'Allowed distance (metres)',
-    description: 'How far from the institute location a check-in may be. Phone GPS is often 20–50 m off indoors.',
+    description:
+      'How far from the institute location a check-in may be. Phone GPS is often 20–50 m off indoors.',
     defaultValue: '150',
     validate: (v: string) => integerIn(v, 20, 5000, 'Allowed distance'),
   },
@@ -73,21 +78,62 @@ export const SETTING_DEFINITIONS = {
   },
   studentLateAfterMinutes: {
     label: 'Students late after (minutes)',
-    description: 'Students who check in this many minutes after the teacher starts check-in are marked Late.',
+    description:
+      'Students who check in this many minutes after the teacher starts check-in are marked Late.',
     defaultValue: '10',
     validate: (v: string) => integerIn(v, 0, 180, 'Minutes'),
   },
   studentNetworkCheck: {
     label: 'Students must also be at the institute',
-    description: '"on": a class code only works on the institute network or at its location. "off": the code is enough.',
+    description:
+      '"on": a class code only works on the institute network or at its location. "off": the code is enough.',
     defaultValue: 'off',
     validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
   },
   maxStudentsPerStaff: {
     label: 'Students per supervisor',
-    description: 'Work tracker: the most students one staff member may supervise (a staff member can have their own limit).',
+    description:
+      'Work tracker: the most students one staff member may supervise (a staff member can have their own limit).',
     defaultValue: '15',
     validate: (v: string) => integerIn(v, 1, 500, 'Students per supervisor'),
+  },
+  workEmails: {
+    label: 'Work tracker emails',
+    description: '"on": task notifications are also emailed. "off": in-app notifications only.',
+    defaultValue: 'on',
+    validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
+  },
+  deadlineReminderHours: {
+    label: 'Deadline reminder (hours before)',
+    description: 'Student and reviewer are reminded this many hours before a task is due.',
+    defaultValue: '24',
+    validate: (v: string) => integerIn(v, 1, 168, 'Hours'),
+  },
+  dailyReportTime: {
+    label: 'Daily work report time',
+    description:
+      'When the end-of-day report is emailed to managers and administrators, e.g. 17:30 (institute time). "off" stops it.',
+    defaultValue: '17:30',
+    validate: (v: string) =>
+      v === 'off' || parseTime(v) !== null ? null : 'Use the form 17:30, or off',
+  },
+  dailyReportDays: {
+    label: 'Daily work report days',
+    description: 'Working days the report is sent, e.g. Mon,Tue,Wed,Thu,Fri,Sat',
+    defaultValue: 'Mon,Tue,Wed,Thu,Fri,Sat',
+    validate: (v: string) => {
+      const days = splitList(v);
+      const ok = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      if (days.length === 0) return 'List at least one day';
+      return days.every((d) => ok.includes(d)) ? null : `Use day names: ${ok.join(',')}`;
+    },
+  },
+  reviewEscalationHours: {
+    label: 'Escalate pending reviews after (hours)',
+    description:
+      'Reviews still waiting after this many hours are escalated to the manager (or administrators).',
+    defaultValue: '48',
+    validate: (v: string) => integerIn(v, 1, 720, 'Hours'),
   },
 } satisfies Record<string, SettingDefinition>;
 

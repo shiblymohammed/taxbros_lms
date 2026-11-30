@@ -371,7 +371,24 @@ export type SettingKey =
   | 'staffCheckInWindow'
   | 'staffLateAfter'
   | 'studentLateAfterMinutes'
-  | 'studentNetworkCheck';
+  | 'studentNetworkCheck'
+  // Work tracker
+  | 'maxStudentsPerStaff'
+  | 'workEmails'
+  | 'deadlineReminderHours'
+  | 'dailyReportTime'
+  | 'dailyReportDays'
+  | 'reviewEscalationHours';
+
+/** Settings shown under "Work tracker" on the settings page */
+export const WORK_TRACKER_SETTING_KEYS: SettingKey[] = [
+  'maxStudentsPerStaff',
+  'workEmails',
+  'deadlineReminderHours',
+  'dailyReportTime',
+  'dailyReportDays',
+  'reviewEscalationHours',
+];
 
 /** Settings shown under "Self attendance" on the settings page */
 export const ATTENDANCE_SETTING_KEYS: SettingKey[] = [

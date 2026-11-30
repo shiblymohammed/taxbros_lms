@@ -77,7 +77,9 @@ describe('task workflow', () => {
     const past = new Date('2026-11-30T10:00:00Z');
     expect(isOverdue({ dueAt: past, status: TaskStatus.STAFF_REVIEW }, now)).toBe(true);
     expect(isOverdue({ dueAt: past, status: TaskStatus.COMPLETED }, now)).toBe(false);
-    expect(isOverdue({ dueAt: new Date('2026-12-02'), status: TaskStatus.ASSIGNED }, now)).toBe(false);
+    expect(isOverdue({ dueAt: new Date('2026-12-02'), status: TaskStatus.ASSIGNED }, now)).toBe(
+      false
+    );
   });
 
   it('lists the actions each actor can take', () => {

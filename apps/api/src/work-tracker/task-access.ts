@@ -64,7 +64,7 @@ export function visibleTasksWhere(user: TrackerUser): Prisma.WorkTaskWhereInput 
     own.push(
       { managerStaffId: staffId },
       { managerStaffId: null },
-      { reviewer: { managerId: staffId } },
+      { reviewer: { managerId: staffId } }
     );
   }
   return { OR: own };

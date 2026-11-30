@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -10,8 +11,14 @@ import {
   Post,
   Put,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -21,7 +28,12 @@ import { isAdminRole } from '../auth/role-helpers';
 import { DepartmentsService } from './departments.service';
 import { SupervisionService } from './supervision.service';
 import { WorkTasksService } from './work-tasks.service';
+import { MAX_TASK_FILE_BYTES, TaskFilesService } from './task-files.service';
+import { TaskActivityService } from './task-activity.service';
+import { WorkTrackerScheduler } from './work-tracker.scheduler';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
+  AddCommentDto,
   AssignSupervisorDto,
   CreateDepartmentDto,
   CreateWorkTaskDto,
@@ -32,6 +44,7 @@ import {
   UpdateDepartmentDto,
   UpdateProgressDto,
   UpdateStaffSupervisionDto,
+  UploadTaskFileDto,
 } from './dto';
 
 /**
@@ -46,7 +59,21 @@ export class WorkTrackerController {
     private readonly departments: DepartmentsService,
     private readonly supervision: SupervisionService,
     private readonly tasks: WorkTasksService,
+    private readonly files: TaskFilesService,
+    private readonly activity: TaskActivityService,
+    private readonly scheduler: WorkTrackerScheduler,
+    private readonly notifications: NotificationsService
   ) {}
+
+  /** Run the reminder / overdue / escalation jobs and send queued emails now (they also run on their own) */
+  @Post('work-tracker/run-jobs')
+  @Roles(UserRole.ADMINISTRATOR)
+  @HttpCode(HttpStatus.OK)
+  async runJobs() {
+    const jobs = await this.scheduler.run();
+    const emails = await this.notifications.flushOutbox(100);
+    return { ...jobs, emails };
+  }
 
   // ---------------------------------------------------------------- departments
 
@@ -99,7 +126,7 @@ export class WorkTrackerController {
   @Roles(UserRole.ADMINISTRATOR)
   updateStaffSupervision(
     @Param('staffId', ParseUUIDPipe) staffId: string,
-    @Body() dto: UpdateStaffSupervisionDto,
+    @Body() dto: UpdateStaffSupervisionDto
   ) {
     return this.supervision.updateStaff(staffId, dto);
   }
@@ -125,6 +152,13 @@ export class WorkTrackerController {
     return this.tasks.summary(user);
   }
 
+  /** Per-student counts for supervisors and managers */
+  @Get('work-tasks/students-overview')
+  @Roles(UserRole.STAFF)
+  studentsOverview(@CurrentUser() user: CurrentUserPayload) {
+    return this.tasks.studentsOverview(user);
+  }
+
   @Get('work-tasks/:id')
   @Roles(UserRole.STUDENT)
   getTask(@CurrentUser() user: CurrentUserPayload, @Param('id', ParseUUIDPipe) id: string) {
@@ -137,7 +171,7 @@ export class WorkTrackerController {
   act(
     @CurrentUser() user: CurrentUserPayload,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: TaskActionDto,
+    @Body() dto: TaskActionDto
   ) {
     return this.tasks.act(user, id, dto);
   }
@@ -147,7 +181,7 @@ export class WorkTrackerController {
   updateProgress(
     @CurrentUser() user: CurrentUserPayload,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateProgressDto,
+    @Body() dto: UpdateProgressDto
   ) {
     return this.tasks.updateProgress(user, id, dto);
   }
@@ -157,8 +191,86 @@ export class WorkTrackerController {
   reassign(
     @CurrentUser() user: CurrentUserPayload,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: ReassignReviewerDto,
+    @Body() dto: ReassignReviewerDto
   ) {
     return this.tasks.reassignReviewer(user, id, dto.reviewerStaffId);
+  }
+
+  // ---------------------------------------------------------------- files
+
+  @Post('work-tasks/:id/files')
+  @Roles(UserRole.STUDENT)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_TASK_FILE_BYTES, files: 1 } }))
+  uploadFile(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UploadTaskFileDto,
+    @UploadedFile() file?: Express.Multer.File
+  ) {
+    return this.files.upload(user, id, dto.kind, file);
+  }
+
+  /** Authenticated download: files are never public */
+  @Get('work-tasks/:id/files/:fileId')
+  @Roles(UserRole.STUDENT)
+  async downloadFile(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const f = await this.files.download(user, id, fileId);
+    // Plain-ASCII fallback name for old clients; filename* carries the real (UTF-8) name
+    const ascii = f.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    res.set({
+      'Content-Type': f.mimeType || 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+      ...(f.size ? { 'Content-Length': String(f.size) } : {}),
+    });
+    return new StreamableFile(f.stream);
+  }
+
+  @Delete('work-tasks/:id/files/:fileId')
+  @Roles(UserRole.STUDENT)
+  removeFile(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string
+  ) {
+    return this.files.remove(user, id, fileId);
+  }
+
+  // ---------------------------------------------------------------- comments & time
+
+  @Post('work-tasks/:id/comments')
+  @Roles(UserRole.STUDENT)
+  async addComment(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddCommentDto
+  ) {
+    await this.activity.addComment(user, id, dto.body);
+    return this.tasks.get(user, id);
+  }
+
+  @Post('work-tasks/:id/timer/start')
+  @Roles(UserRole.STUDENT)
+  @HttpCode(HttpStatus.OK)
+  async startTimer(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string
+  ) {
+    await this.activity.startTimer(user, id);
+    return this.tasks.get(user, id);
+  }
+
+  @Post('work-tasks/:id/timer/stop')
+  @Roles(UserRole.STUDENT)
+  @HttpCode(HttpStatus.OK)
+  async stopTimer(@CurrentUser() user: CurrentUserPayload, @Param('id', ParseUUIDPipe) id: string) {
+    await this.activity.stopTimer(user, id);
+    return this.tasks.get(user, id);
   }
 }

@@ -54,6 +54,8 @@ keystore.properties
 
 # Uploads
 uploads/
+/storage/
+apps/api/storage/
 
 # Logs
 logs/

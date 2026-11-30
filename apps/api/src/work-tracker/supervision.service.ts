@@ -5,11 +5,7 @@ import { SettingsService } from '../settings/settings.service';
 import { isAdminRole } from '../auth/role-helpers';
 import { CLOSED_STATUSES } from './task-workflow';
 import type { TrackerUser } from './task-access';
-import {
-  AssignSupervisorDto,
-  SupervisionStudentsQueryDto,
-  UpdateStaffSupervisionDto,
-} from './dto';
+import { AssignSupervisorDto, SupervisionStudentsQueryDto, UpdateStaffSupervisionDto } from './dto';
 
 const name = (p: { firstName: string; lastName: string } | null | undefined) =>
   p ? `${p.firstName} ${p.lastName}`.trim() : null;
@@ -23,7 +19,7 @@ const name = (p: { firstName: string; lastName: string } | null | undefined) =>
 export class SupervisionService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: SettingsService,
+    private readonly settings: SettingsService
   ) {}
 
   async defaultLimit(): Promise<number> {
@@ -36,7 +32,10 @@ export class SupervisionService {
     const [rows, fallback] = await Promise.all([
       this.prisma.staff.findMany({
         where: {
-          user: { role: { in: [UserRole.STAFF, UserRole.MANAGER] }, status: { not: UserStatus.INACTIVE } },
+          user: {
+            role: { in: [UserRole.STAFF, UserRole.MANAGER] },
+            status: { not: UserStatus.INACTIVE },
+          },
         },
         orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         select: {
@@ -120,7 +119,8 @@ export class SupervisionService {
   async assignSupervisor(dto: AssignSupervisorDto) {
     const studentIds = [...new Set(dto.studentIds)];
     const found = await this.prisma.student.count({ where: { id: { in: studentIds } } });
-    if (found !== studentIds.length) throw new NotFoundException('One or more students were not found');
+    if (found !== studentIds.length)
+      throw new NotFoundException('One or more students were not found');
 
     let supervisor: { id: string; managerId: string | null } | null = null;
     if (dto.supervisorStaffId) {
@@ -138,7 +138,7 @@ export class SupervisionService {
       });
       if (already + adding > limit) {
         throw new BadRequestException(
-          `This supervisor can take ${Math.max(limit - already, 0)} more student(s) (limit ${limit}). Raise their limit or pick someone else.`,
+          `This supervisor can take ${Math.max(limit - already, 0)} more student(s) (limit ${limit}). Raise their limit or pick someone else.`
         );
       }
       supervisor = { id: s.id, managerId: s.managerId };
@@ -164,7 +164,8 @@ export class SupervisionService {
     if (!staff) throw new NotFoundException('Staff member not found');
 
     if (dto.managerId) {
-      if (dto.managerId === staffId) throw new BadRequestException("Someone can't be their own manager");
+      if (dto.managerId === staffId)
+        throw new BadRequestException("Someone can't be their own manager");
       const mgr = await this.prisma.staff.findUnique({
         where: { id: dto.managerId },
         select: { user: { select: { role: true } } },

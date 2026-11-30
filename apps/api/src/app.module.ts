@@ -26,6 +26,7 @@ import { LabModule } from './lab/lab.module';
 import { SettingsModule } from './settings/settings.module';
 import { StaffAccessModule } from './auth/staff-access.service';
 import { WorkTrackerModule } from './work-tracker/work-tracker.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -91,6 +92,9 @@ import { WorkTrackerModule } from './work-tracker/work-tracker.module';
 
     // Acharya work tracker: departments, supervision, task review workflow
     WorkTrackerModule,
+
+    // In-app notifications and the email outbox
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [

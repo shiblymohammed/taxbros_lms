@@ -56,10 +56,12 @@ export function staffCanOpen(path: string, permissions: string[] | undefined, ro
 /** Work tracker entries: everyone reviews and assigns; managers also approve and supervise. */
 export function workTrackerNav(role?: string): NavItem[] {
   return [
+    { href: '/staff/dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Work Tracker' },
     ...(role === 'MANAGER'
       ? [{ href: '/staff/approvals', label: 'Approvals', icon: 'approvals', group: 'Work Tracker' } as NavItem]
       : []),
     { href: '/staff/tasks', label: 'Work Tasks', icon: 'tasks', group: 'Work Tracker' },
+    { href: '/staff/reports', label: 'Work Reports', icon: 'reports', group: 'Work Tracker' },
     ...(role === 'MANAGER' ? MANAGER_AREAS.map((a) => a.nav!) : []),
   ];
 }

@@ -52,6 +52,7 @@ model User {
   studentProfile Student?
   staffProfile   Staff?
   refreshTokens  RefreshToken[]
+  notifications  Notification[]
 
   // Indexes
   @@index([email])
@@ -704,14 +705,23 @@ model WorkTask {
   reviewedAt              DateTime?
   approvedAt              DateTime?
   completedAt             DateTime?
+  // Scheduler bookkeeping: each automatic message goes out once
+  dueReminderSentAt       DateTime?
+  overdueNotifiedAt       DateTime?
+  // Cleared on every status change, so a stuck review escalates once per stage
+  escalatedAt             DateTime?
   createdAt               DateTime     @default(now())
   updatedAt               DateTime     @updatedAt
 
-  department Department  @relation(fields: [departmentId], references: [id])
-  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  reviewer   Staff       @relation("TaskReviewer", fields: [reviewerStaffId], references: [id])
-  manager    Staff?      @relation("TaskManager", fields: [managerStaffId], references: [id], onDelete: SetNull)
+  department Department    @relation(fields: [departmentId], references: [id])
+  student    Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviewer   Staff         @relation("TaskReviewer", fields: [reviewerStaffId], references: [id])
+  manager    Staff?        @relation("TaskManager", fields: [managerStaffId], references: [id], onDelete: SetNull)
   events     TaskEvent[]
+  files      TaskFile[]
+  reviews    TaskReview[]
+  comments   TaskComment[]
+  timeLogs   TimeLog[]
 
   @@index([studentId, status])
   @@index([reviewerStaffId, status])
@@ -738,4 +748,140 @@ model TaskEvent {
   @@index([taskId, createdAt])
   @@index([actorUserId])
   @@map("task_events")
+}
+
+enum TaskFileKind {
+  REFERENCE // instructions / source documents from the assigner or reviewer
+  SUBMISSION // the student's work
+  CORRECTED // the reviewer's or manager's corrected version
+}
+
+// Every upload is kept: a new upload of the same kind is a new version
+model TaskFile {
+  id               String       @id @default(uuid())
+  taskId           String
+  kind             TaskFileKind
+  version          Int
+  storageKey       String       @unique
+  fileName         String
+  mimeType         String
+  size             Int
+  uploadedByUserId String
+  uploadedByRole   UserRole
+  createdAt        DateTime     @default(now())
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, kind])
+  @@map("task_files")
+}
+
+enum ReviewStage {
+  STAFF
+  MANAGER
+}
+
+// One row per review decision (return, forward, approve ...), with the mistakes found
+model TaskReview {
+  id               String      @id @default(uuid())
+  taskId           String
+  reviewerUserId   String
+  stage            ReviewStage
+  outcome          String
+  remarks          String?
+  // [{ description: string, severity: "MINOR" | "MAJOR" }]
+  mistakes         Json        @default("[]")
+  qualityScore     Int?
+  timeSpentMinutes Int?
+  createdAt        DateTime    @default(now())
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@index([reviewerUserId, createdAt])
+  @@map("task_reviews")
+}
+
+model TaskComment {
+  id           String   @id @default(uuid())
+  taskId       String
+  authorUserId String
+  authorRole   UserRole
+  body         String
+  createdAt    DateTime @default(now())
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("task_comments")
+}
+
+// Time spent on a task (students working, staff reviewing, managers approving)
+model TimeLog {
+  id        String    @id @default(uuid())
+  taskId    String
+  userId    String
+  role      UserRole
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  minutes   Int?
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, userId])
+  @@index([userId, endedAt])
+  @@map("time_logs")
+}
+
+// In-app notifications (the bell). An email is queued alongside when email is on.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  link      String?
+  taskId    String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+enum EmailStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+// Outgoing email queue: written with the change that causes it, sent by a background worker with retries
+model EmailOutbox {
+  id            String      @id @default(uuid())
+  toEmail       String
+  toName        String?
+  subject       String
+  html          String
+  text          String
+  status        EmailStatus @default(PENDING)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  lastError     String?
+  sentAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@map("email_outbox")
+}
+
+// Once-per-period jobs (e.g. "daily-report:2026-11-30"): inserting the key claims the run
+model ScheduledJobRun {
+  key   String   @id
+  ranAt DateTime @default(now())
+
+  @@map("scheduled_job_runs")
 }

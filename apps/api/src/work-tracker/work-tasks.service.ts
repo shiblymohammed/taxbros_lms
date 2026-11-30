@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, TaskStatus, UserRole } from '@prisma/client';
+import { Prisma, ReviewStage, TaskFileKind, TaskStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isAdminRole } from '../auth/role-helpers';
 import {
@@ -24,12 +24,10 @@ import {
   type TrackerUser,
 } from './task-access';
 import { SupervisionService } from './supervision.service';
-import {
-  CreateWorkTaskDto,
-  ListWorkTasksQueryDto,
-  TaskActionDto,
-  UpdateProgressDto,
-} from './dto';
+import { TaskFilesService, uploadableKinds } from './task-files.service';
+import { TaskActivityService } from './task-activity.service';
+import { TaskNotifierService } from './task-notifier.service';
+import { CreateWorkTaskDto, ListWorkTasksQueryDto, TaskActionDto, UpdateProgressDto } from './dto';
 
 type Named = { firstName: string; lastName: string } | null | undefined;
 const fullName = (p: Named) => (p ? `${p.firstName} ${p.lastName}`.trim() : null);
@@ -40,6 +38,15 @@ const LIST_INCLUDE = {
   reviewer: { select: { id: true, firstName: true, lastName: true } },
   manager: { select: { id: true, firstName: true, lastName: true } },
 } satisfies Prisma.WorkTaskInclude;
+
+/** Actions that record a review (decisions by the reviewer or manager) */
+const REVIEW_DECISIONS: string[] = [
+  'RETURN_TO_STUDENT',
+  'FORWARD',
+  'APPROVE',
+  'RETURN_TO_STAFF',
+  'REQUEST_STUDENT_CORRECTION',
+];
 
 type TaskWithParties = Prisma.WorkTaskGetPayload<{ include: typeof LIST_INCLUDE }>;
 
@@ -52,7 +59,14 @@ export class WorkTasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly supervision: SupervisionService,
+    private readonly files: TaskFilesService,
+    private readonly activity: TaskActivityService,
+    private readonly notifier: TaskNotifierService
   ) {}
+
+  private async actorName(userId: string): Promise<string | null> {
+    return (await this.userNames([userId])).get(userId) ?? null;
+  }
 
   // ------------------------------------------------------------------ create
 
@@ -68,7 +82,8 @@ export class WorkTasksService {
       this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
     ]);
     if (!student) throw new NotFoundException('Student not found');
-    if (!department || !department.isActive) throw new BadRequestException('Pick an active department');
+    if (!department || !department.isActive)
+      throw new BadRequestException('Pick an active department');
 
     if (!(await this.supervision.canAssignTo(user, student.id))) {
       throw new ForbiddenException('You can only assign work to students you supervise');
@@ -83,17 +98,21 @@ export class WorkTasksService {
     }
     if (!reviewerStaffId) {
       throw new BadRequestException(
-        'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.',
+        'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.'
       );
     }
     const reviewer = await this.prisma.staff.findUnique({
       where: { id: reviewerStaffId },
       select: { id: true, managerId: true, user: { select: { role: true } } },
     });
-    if (!reviewer || (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)) {
+    if (
+      !reviewer ||
+      (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
+    ) {
       throw new BadRequestException('The reviewer must be a staff member or manager');
     }
 
+    const assignerName = await this.actorName(user.userId);
     const task = await this.prisma.$transaction(async (tx) => {
       const created = await tx.workTask.create({
         data: {
@@ -118,6 +137,7 @@ export class WorkTasksService {
           toStatus: TaskStatus.ASSIGNED,
         },
       });
+      await this.notifier.onCreated(tx, created.id, user.userId, assignerName);
       return created;
     });
     return this.get(user, task.id);
@@ -157,21 +177,25 @@ export class WorkTasksService {
           : user.role === UserRole.MANAGER
             ? {
                 OR: [
-                  { status: TaskStatus.MANAGER_REVIEW, OR: [{ managerStaffId: user.staffId }, { managerStaffId: null }] },
+                  {
+                    status: TaskStatus.MANAGER_REVIEW,
+                    OR: [{ managerStaffId: user.staffId }, { managerStaffId: null }],
+                  },
                   { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } },
                 ],
               }
             : { status: { in: [...REVIEW_QUEUE, TaskStatus.MANAGER_REVIEW] } };
 
-    const [total, completed, open, corrections, waiting, overdue, awaitingApproval] = await Promise.all([
-      count({}),
-      count({ status: TaskStatus.COMPLETED }),
-      count({ status: { notIn: CLOSED_STATUSES } }),
-      count({ status: TaskStatus.STUDENT_CORRECTION }),
-      count(waitingOnMe),
-      count({ status: { notIn: CLOSED_STATUSES }, dueAt: { lt: now } }),
-      count({ status: TaskStatus.MANAGER_REVIEW }),
-    ]);
+    const [total, completed, open, corrections, waiting, overdue, awaitingApproval] =
+      await Promise.all([
+        count({}),
+        count({ status: TaskStatus.COMPLETED }),
+        count({ status: { notIn: CLOSED_STATUSES } }),
+        count({ status: TaskStatus.STUDENT_CORRECTION }),
+        count(waitingOnMe),
+        count({ status: { notIn: CLOSED_STATUSES }, dueAt: { lt: now } }),
+        count({ status: TaskStatus.MANAGER_REVIEW }),
+      ]);
     return { total, completed, open, corrections, waitingOnMe: waiting, overdue, awaitingApproval };
   }
 
@@ -181,15 +205,65 @@ export class WorkTasksService {
       include: {
         ...LIST_INCLUDE,
         events: { orderBy: { createdAt: 'asc' } },
+        files: { orderBy: [{ kind: 'asc' }, { version: 'desc' }] },
+        reviews: { orderBy: { createdAt: 'asc' } },
+        comments: { orderBy: { createdAt: 'asc' } },
       },
     });
     if (!task) throw new NotFoundException('Task not found');
 
-    const actorIds = [...new Set([task.assignedByUserId, ...task.events.map((e) => e.actorUserId)])];
-    const names = await this.userNames(actorIds);
+    const actorIds = [
+      ...new Set([
+        task.assignedByUserId,
+        ...task.events.map((e) => e.actorUserId),
+        ...task.files.map((f) => f.uploadedByUserId),
+        ...task.reviews.map((r) => r.reviewerUserId),
+        ...task.comments.map((c) => c.authorUserId),
+      ]),
+    ];
     const actors = actorsFor(user, task);
+    const [names, deletable, time] = await Promise.all([
+      this.userNames(actorIds),
+      this.files.deletableIds(user, task, task.files),
+      this.activity.timeSummary(user, task.id),
+    ]);
 
     return {
+      files: task.files.map((f) => ({
+        id: f.id,
+        kind: f.kind,
+        version: f.version,
+        fileName: f.fileName,
+        mimeType: f.mimeType,
+        size: f.size,
+        createdAt: f.createdAt,
+        uploadedByRole: f.uploadedByRole,
+        uploadedByName: names.get(f.uploadedByUserId) ?? null,
+        canDelete: deletable.includes(f.id),
+      })),
+      uploadableKinds: uploadableKinds(actors, task.status),
+      hasSubmissionFile: task.files.some((f) => f.kind === TaskFileKind.SUBMISSION),
+      reviews: task.reviews.map((r) => ({
+        id: r.id,
+        stage: r.stage,
+        outcome: r.outcome,
+        remarks: r.remarks,
+        mistakes: (r.mistakes as unknown as Array<{ description: string; severity: string }>) ?? [],
+        qualityScore: r.qualityScore,
+        timeSpentMinutes: r.timeSpentMinutes,
+        createdAt: r.createdAt,
+        reviewerName: names.get(r.reviewerUserId) ?? null,
+      })),
+      comments: task.comments.map((c) => ({
+        id: c.id,
+        body: c.body,
+        createdAt: c.createdAt,
+        authorRole: c.authorRole,
+        authorName: names.get(c.authorUserId) ?? null,
+        mine: c.authorUserId === user.userId,
+      })),
+      time,
+      canTrackTime: actors.length > 0 && !CLOSED_STATUSES.includes(task.status),
       ...this.toListItem(task),
       instructions: task.instructions,
       assignedBy: { id: task.assignedByUserId, name: names.get(task.assignedByUserId) ?? null },
@@ -212,7 +286,9 @@ export class WorkTasksService {
       availableActions: availableActions(task.status, actors),
       canUpdateProgress:
         actors.includes('STUDENT') &&
-        (task.status === TaskStatus.ASSIGNED || task.status === TaskStatus.IN_PROGRESS || task.status === TaskStatus.STUDENT_CORRECTION),
+        (task.status === TaskStatus.ASSIGNED ||
+          task.status === TaskStatus.IN_PROGRESS ||
+          task.status === TaskStatus.STUDENT_CORRECTION),
     };
   }
 
@@ -244,6 +320,26 @@ export class WorkTasksService {
       throw err;
     }
 
+    // The student hands in at least one file
+    if (dto.action === 'SUBMIT') {
+      const files = await this.prisma.taskFile.count({
+        where: { taskId: id, kind: TaskFileKind.SUBMISSION },
+      });
+      if (files === 0) {
+        throw new BadRequestException({
+          code: 'NO_SUBMISSION_FILE',
+          message: 'Upload your work (Excel, PDF or other file) before submitting',
+        });
+      }
+    }
+
+    // Reviewer and manager decisions are kept as reviews (remarks, mistakes, score, time)
+    const reviewStage: ReviewStage | null = REVIEW_DECISIONS.includes(dto.action)
+      ? rule.actor === 'MANAGER'
+        ? ReviewStage.MANAGER
+        : ReviewStage.STAFF
+      : null;
+
     const now = new Date();
     const data: Prisma.WorkTaskUpdateManyMutationInput = { status: result.to };
     if (dto.action === 'SUBMIT') data.submittedAt = now;
@@ -251,12 +347,17 @@ export class WorkTasksService {
     if (result.path.includes(TaskStatus.APPROVED)) data.approvedAt = now;
     if (result.to === TaskStatus.COMPLETED) data.completedAt = now;
     if (result.countsAsCorrection) data.correctionCount = { increment: 1 };
+    // A new stage may escalate again if it gets stuck
+    data.escalatedAt = null;
 
+    const actorName = await this.actorName(user.userId);
     await this.prisma.$transaction(async (tx) => {
       // Only move the task if nobody changed it meanwhile
       const moved = await tx.workTask.updateMany({ where: { id, status: task.status }, data });
       if (moved.count === 0) {
-        throw new ConflictException('This task was just updated by someone else. Reload and try again.');
+        throw new ConflictException(
+          'This task was just updated by someone else. Reload and try again.'
+        );
       }
       let from: TaskStatus = task.status;
       for (const [i, to] of result.path.entries()) {
@@ -274,8 +375,112 @@ export class WorkTasksService {
         });
         from = to;
       }
+
+      // Handing the task on ends this person's timer on it
+      if (dto.action !== 'START' && dto.action !== 'START_REVIEW') {
+        await this.activity.stopRunning(tx, user.userId, now, id);
+      }
+
+      if (reviewStage) {
+        const lastReview = await tx.taskReview.findFirst({
+          where: { taskId: id, reviewerUserId: user.userId },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        });
+        const timed = await this.activity.minutesSince(
+          tx,
+          user.userId,
+          id,
+          lastReview?.createdAt ?? null
+        );
+        await tx.taskReview.create({
+          data: {
+            taskId: id,
+            reviewerUserId: user.userId,
+            stage: reviewStage,
+            outcome: dto.action,
+            remarks: dto.note?.trim() || null,
+            mistakes: (dto.mistakes ?? []).map((m) => ({
+              description: m.description.trim(),
+              severity: m.severity,
+            })),
+            qualityScore: dto.qualityScore ?? null,
+            timeSpentMinutes: dto.reviewMinutes ?? (timed > 0 ? timed : null),
+          },
+        });
+      }
+
+      // In-app notifications and queued emails are saved with the change itself
+      await this.notifier.onAction(
+        tx,
+        id,
+        dto.action,
+        user.userId,
+        actorName,
+        dto.note?.trim() || null
+      );
     });
     return this.get(user, id);
+  }
+
+  /** Per-student task counts for the supervisor dashboard */
+  async studentsOverview(user: TrackerUser) {
+    const studentWhere: Prisma.StudentWhereInput = isAdminRole(user.role)
+      ? { primarySupervisorId: { not: null } }
+      : user.role === UserRole.MANAGER
+        ? {
+            OR: [
+              { primarySupervisorId: user.staffId ?? '__none__' },
+              { primarySupervisor: { managerId: user.staffId ?? '__none__' } },
+            ],
+          }
+        : { primarySupervisorId: user.staffId ?? '__none__' };
+
+    const students = await this.prisma.student.findMany({
+      where: studentWhere,
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      take: 500,
+      select: {
+        id: true,
+        admissionId: true,
+        firstName: true,
+        lastName: true,
+        primarySupervisor: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const ids = students.map((s) => s.id);
+    const [byStatus, overdue] = await Promise.all([
+      this.prisma.workTask.groupBy({
+        by: ['studentId', 'status'],
+        where: { studentId: { in: ids } },
+        _count: { _all: true },
+      }),
+      this.prisma.workTask.groupBy({
+        by: ['studentId'],
+        where: {
+          studentId: { in: ids },
+          status: { notIn: CLOSED_STATUSES },
+          dueAt: { lt: new Date() },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    return students.map((s) => {
+      const rows = byStatus.filter((r) => r.studentId === s.id);
+      const n = (pred: (st: TaskStatus) => boolean) =>
+        rows.filter((r) => pred(r.status)).reduce((sum, r) => sum + r._count._all, 0);
+      return {
+        id: s.id,
+        admissionId: s.admissionId,
+        name: fullName(s),
+        supervisorName: fullName(s.primarySupervisor),
+        total: n(() => true),
+        open: n((st) => !CLOSED_STATUSES.includes(st)),
+        corrections: n((st) => st === TaskStatus.STUDENT_CORRECTION),
+        completed: n((st) => st === TaskStatus.COMPLETED),
+        overdue: overdue.find((o) => o.studentId === s.id)?._count._all ?? 0,
+      };
+    });
   }
 
   async updateProgress(user: TrackerUser, id: string, dto: UpdateProgressDto) {
@@ -325,17 +530,31 @@ export class WorkTasksService {
 
     const reviewer = await this.prisma.staff.findUnique({
       where: { id: reviewerStaffId },
-      select: { id: true, managerId: true, firstName: true, lastName: true, user: { select: { role: true } } },
+      select: {
+        id: true,
+        managerId: true,
+        firstName: true,
+        lastName: true,
+        user: { select: { role: true } },
+      },
     });
-    if (!reviewer || (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)) {
+    if (
+      !reviewer ||
+      (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
+    ) {
       throw new BadRequestException('The reviewer must be a staff member or manager');
     }
-    await this.prisma.$transaction([
-      this.prisma.workTask.update({
+    const actorName = await this.actorName(user.userId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.workTask.update({
         where: { id },
-        data: { reviewerStaffId: reviewer.id, managerStaffId: reviewer.managerId },
-      }),
-      this.prisma.taskEvent.create({
+        data: {
+          reviewerStaffId: reviewer.id,
+          managerStaffId: reviewer.managerId,
+          escalatedAt: null,
+        },
+      });
+      await tx.taskEvent.create({
         data: {
           taskId: id,
           actorUserId: user.userId,
@@ -343,8 +562,9 @@ export class WorkTasksService {
           action: 'REASSIGNED',
           note: `Reviewer changed to ${fullName(reviewer)}`,
         },
-      }),
-    ]);
+      });
+      await this.notifier.onReassigned(tx, id, user.userId, actorName);
+    });
     return this.get(user, id);
   }
 
@@ -416,7 +636,7 @@ export class WorkTasksService {
       },
     });
     return new Map(
-      users.map((u) => [u.id, fullName(u.staffProfile ?? u.studentProfile) ?? u.email]),
+      users.map((u) => [u.id, fullName(u.staffProfile ?? u.studentProfile) ?? u.email])
     );
   }
 }

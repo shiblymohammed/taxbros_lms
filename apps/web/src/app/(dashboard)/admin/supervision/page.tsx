@@ -52,7 +52,11 @@ export default function SupervisionPage() {
     try {
       setSupervisors(await supervisionApi.supervisors());
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load staff', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load staff',
+        description: getApiErrorMessage(err),
+      });
     }
   }, [toast]);
 
@@ -66,7 +70,11 @@ export default function SupervisionPage() {
         })
       );
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load students', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load students',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -104,13 +112,20 @@ export default function SupervisionPage() {
       setSelected(new Set());
       await Promise.all([loadStudents(), loadSupervisors()]);
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Not assigned', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Not assigned',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setAssigning(false);
     }
   };
 
-  const updateStaff = async (s: Supervisor, body: { managerId?: string | null; maxStudents?: number | null }) => {
+  const updateStaff = async (
+    s: Supervisor,
+    body: { managerId?: string | null; maxStudents?: number | null }
+  ) => {
     setSavingStaff(s.id);
     try {
       await supervisionApi.updateStaff(s.id, body);
@@ -130,8 +145,8 @@ export default function SupervisionPage() {
             Supervision
           </CardTitle>
           <CardDescription>
-            Each student has one supervisor who reviews their work. Each staff member reports to a manager who
-            approves the reviews.
+            Each student has one supervisor who reviews their work. Each staff member reports to a
+            manager who approves the reviews.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -177,10 +192,15 @@ export default function SupervisionPage() {
                           {isAdmin ? (
                             <Select
                               value={s.managerId ?? NONE}
-                              onValueChange={(v) => updateStaff(s, { managerId: v === NONE ? null : v })}
+                              onValueChange={(v) =>
+                                updateStaff(s, { managerId: v === NONE ? null : v })
+                              }
                               disabled={savingStaff === s.id}
                             >
-                              <SelectTrigger className="h-9 w-48" aria-label={`Manager of ${s.name}`}>
+                              <SelectTrigger
+                                className="h-9 w-48"
+                                aria-label={`Manager of ${s.name}`}
+                              >
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -198,7 +218,12 @@ export default function SupervisionPage() {
                             (s.managerName ?? '—')
                           )}
                         </td>
-                        <td className={cn('py-3 pr-4 tabular-nums', full && 'font-semibold text-amber-700')}>
+                        <td
+                          className={cn(
+                            'py-3 pr-4 tabular-nums',
+                            full && 'font-semibold text-amber-700'
+                          )}
+                        >
                           {s.supervisedCount} / {s.limit}
                         </td>
                         {isAdmin && (
@@ -278,10 +303,18 @@ export default function SupervisionPage() {
               </SelectContent>
             </Select>
             <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={moveTasks} onChange={(e) => setMoveTasks(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={moveTasks}
+                onChange={(e) => setMoveTasks(e.target.checked)}
+              />
               Move their open tasks too
             </label>
-            <Button onClick={assign} disabled={assigning || !target || selected.size === 0} className="sm:ml-auto">
+            <Button
+              onClick={assign}
+              disabled={assigning || !target || selected.size === 0}
+              className="sm:ml-auto"
+            >
               {assigning ? <InlineWave /> : 'Apply'}
             </Button>
           </div>
@@ -303,7 +336,9 @@ export default function SupervisionPage() {
                         aria-label="Select all shown"
                         checked={allShownSelected}
                         onChange={() =>
-                          setSelected(allShownSelected ? new Set() : new Set(students.map((s) => s.id)))
+                          setSelected(
+                            allShownSelected ? new Set() : new Set(students.map((s) => s.id))
+                          )
                         }
                       />
                     </th>
@@ -316,7 +351,10 @@ export default function SupervisionPage() {
                   {students.map((s) => (
                     <tr
                       key={s.id}
-                      className={cn('cursor-pointer border-b last:border-0 hover:bg-slate-50', selected.has(s.id) && 'bg-brand-soft/60')}
+                      className={cn(
+                        'cursor-pointer border-b last:border-0 hover:bg-slate-50',
+                        selected.has(s.id) && 'bg-brand-soft/60'
+                      )}
                       onClick={() => toggle(s.id)}
                     >
                       <td className="py-2.5">

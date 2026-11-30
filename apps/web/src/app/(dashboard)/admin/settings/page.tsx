@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import {
   ATTENDANCE_SETTING_KEYS,
+  WORK_TRACKER_SETTING_KEYS,
   settingsApi,
   timezoneOptions,
   type InstituteSetting,
@@ -101,6 +102,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         {settings.map((s) => {
           const firstAttendance = s.key === ATTENDANCE_SETTING_KEYS[0];
+          const firstWorkTracker = s.key === WORK_TRACKER_SETTING_KEYS[0];
           const changed = (draft[s.key] ?? '') !== s.value;
           const inputId = `setting-${s.key}`;
           return (
@@ -112,6 +114,16 @@ export default function SettingsPage() {
                     Staff check in and out themselves, and students check in to a class with the
                     code their teacher shows. Set the institute Wi-Fi address, its location, or
                     both: a check-in counts when either matches.
+                  </p>
+                </div>
+              )}
+              {firstWorkTracker && (
+                <div className="pt-4">
+                  <h2 className="text-lg font-bold">Work tracker</h2>
+                  <p className="text-sm text-gray-600">
+                    Supervision limits, task emails, deadline reminders and escalation of reviews
+                    that wait too long. Reminders and escalations run on the server every few
+                    minutes.
                   </p>
                 </div>
               )}
@@ -141,6 +153,16 @@ export default function SettingsPage() {
                               {z.replace(/_/g, ' ')}
                             </option>
                           ))}
+                        </select>
+                      ) : s.key === 'workEmails' ? (
+                        <select
+                          id={inputId}
+                          value={draft[s.key] ?? 'on'}
+                          onChange={(e) => setDraft((p) => ({ ...p, [s.key]: e.target.value }))}
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        >
+                          <option value="on">On: in-app notifications and email</option>
+                          <option value="off">Off: in-app notifications only</option>
                         </select>
                       ) : s.key === 'studentNetworkCheck' ? (
                         <select

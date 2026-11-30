@@ -258,35 +258,40 @@ profile and gets everything staff get, plus approvals and supervision.
 Phase 1 already includes the full review workflow (submit, return, forward, approve, return to staff), using
 notes instead of files. Phase 2 adds the files.
 
-### Phase 2: Submission, review, correction (Essential)
-- [ ] P2.1 Provision object storage (R2/S3); env vars on Render
-- [ ] P2.2 `TaskFile` model; upload endpoint (xlsx, xls, csv, pdf, docx, images, max 25 MB); signed-URL download; access checks
-- [ ] P2.3 Student: upload, progress %, submit, resubmit
-- [ ] P2.4 `TaskReview` + `TaskComment` models
-- [ ] P2.5 Staff review queue + review screen: approve, return with mistakes, upload corrected file, remarks, review timer
-- [ ] P2.6 Correction counter + full history timeline on the task page
-- [ ] P2.7 `TimeLog` start/stop for students and staff
-- [ ] P2.8 Staff dashboard (KPIs + queue)
+### Phase 2: Submission, review, correction (Essential): ✅ built 30 Nov 2026
+- [x] P2.1 Storage layer `work-tracker/storage/`: `STORAGE_DRIVER=local` (private folder, default) or `s3` (S3 / R2 / Supabase S3 / MinIO, signed with SigV4, tested against the AWS examples). No new npm dependency.
+- [ ] P2.1b **Production storage:** create a bucket and set `STORAGE_DRIVER=s3` + `S3_*` on Render, or mount a Render persistent disk at `PRIVATE_STORAGE_DIR`. Render's default disk is wiped on deploy.
+- [x] P2.2 `TaskFile` (versions per kind: reference / submission / corrected), upload `POST /work-tasks/:id/files` (xlsx, xls, xlsm, csv, ods, pdf, doc, docx, odt, txt, png, jpg; 25 MB), authenticated download (never public), remove until handed on
+- [x] P2.3 Student must upload at least one file before submitting; resubmits keep earlier versions
+- [x] P2.4 `TaskReview` (stage, outcome, remarks, mistakes with severity, 1–5 quality score, review minutes) and `TaskComment`
+- [x] P2.5 Review dialog with mistakes, score and time; reviewer/manager upload corrected files
+- [x] P2.6 Files, reviews, comments and history on the task page; uploads appear in the history
+- [x] P2.7 `TimeLog`: start/stop timer (one task at a time, stops automatically on hand-over); review time is filled from the timer unless typed
+- [x] P2.8 `/staff/dashboard`: KPIs, review queue, approvals (managers), per-student counts
+- [ ] P2.9 **Apply migration** `20261201090000_work_tracker_files_reviews`
 
-### Phase 3: Manager approval, notifications, automation (Essential)
-- [ ] P3.1 Manager review queue + screen: approve / return to staff / request student correction
-- [ ] P3.2 Per-department "manager approval required" logic
-- [ ] P3.3 `Notification` model, API, topbar bell with unread badge (polling at 60 s is fine to start)
-- [ ] P3.4 `MailModule` (Resend) + `EmailOutbox` with retry; branded black/orange HTML templates
-- [ ] P3.5 Wire all 9 triggers (table in spec §4) to in-app + email, with secure task links
-- [ ] P3.6 `@nestjs/schedule`: overdue flag (every 15 min), deadline reminder (configurable hours before), escalation for stale reviews
-- [ ] P3.7 Manager dashboard
-- [ ] P3.8 Email preference/unsubscribe for non-critical mails (optional)
+### Phase 3: Manager approval, notifications, automation (Essential): ✅ built 30 Nov 2026
+- [x] P3.1 Manager review queue + screen (built in Phase 1: `/staff/approvals`)
+- [x] P3.2 Per-department "manager approval required" (Phase 1)
+- [x] P3.3 `Notification` model, `/notifications` API, top-bar bell with unread badge (60 s polling + on focus)
+- [x] P3.4 `notifications/` module: `MailService` (Resend over HTTP, no SDK; `log` driver for development), `EmailOutbox` written in the same transaction as the change, worker every 30 s with retries (1, 5, 15, 60, 180 min) and claim-before-send; branded black/orange HTML + text templates
+- [x] P3.5 All triggers wired (`work-tracker/task-notifier.service.ts`): assigned, submitted, resubmitted, returned (with mistakes), review completed → manager (spec email content), manager returned → staff, manager asked student, approved → student + staff, cancelled, reassigned. The actor is never notified of their own action. Links go to the right screen per role.
+- [x] P3.6 `WorkTrackerScheduler` (no new dependency; every `WORK_TRACKER_JOBS_MINUTES`, default 5): deadline reminder (student + reviewer, `deadlineReminderHours`), overdue (reviewer + manager, once), escalation of stuck reviews → manager / stuck approvals → admins (`reviewEscalationHours`, once per stage). Safe with several API instances. Admins can run them now: `POST /work-tracker/run-jobs`.
+- [x] P3.7 Manager dashboard: `/staff/dashboard` shows the approval queue and team students for managers
+- [x] P3.8 Admin switch `workEmails` on/off (in-app only when off); per-user unsubscribe not built
+- [ ] P3.9 **Production:** set `RESEND_API_KEY`, `MAIL_FROM` (verified domain) and `APP_URL` on Render; apply migration `20261202090000_work_tracker_notifications`
 
-### Phase 4: Reports & analytics (Advanced)
-- [ ] P4.1 Install Recharts; chart components following the existing theme
-- [ ] P4.2 Student performance (assigned, completed, pending, returned, on-time %, quality score)
-- [ ] P4.3 Staff performance (students, tasks assigned, reviews, avg turnaround, corrections found, manager rejection rate, pending)
-- [ ] P4.4 Manager performance (approved, returned, avg approval time, outstanding)
-- [ ] P4.5 Daily work report job at configurable time (default 17:30 IST) emailed to manager + management
-- [ ] P4.6 Weekly/monthly reports + CSV/Excel export
-- [ ] P4.7 Attendance ↔ work correlation view
-- [ ] P4.8 Weighted performance score (quality, complexity/priority, timeliness, review outcome — not raw counts)
+### Phase 4: Reports & analytics (Advanced): ✅ built 30 Nov 2026
+- [x] P4.1 Charts as small SVG components (`report-charts.tsx`) instead of Recharts (no new dependency while pnpm 8.15 is blocked); palette validated with the dataviz validator; crosshair/hover tooltips, keyboard reading, legend, table view
+- [x] P4.2 Student performance: assigned, completed, pending, overdue, returned, on-time %, avg quality, attendance %, score
+- [x] P4.3 Staff performance: students, tasks assigned, reviews done, avg review time, mistakes found, returns, manager rejection %, pending, score
+- [x] P4.4 Manager performance: approved, returned, avg approval time, awaiting decision
+- [x] P4.5 Daily report: sent by the scheduler after `dailyReportTime` (default 17:30, or "off") on `dailyReportDays` (default Mon–Sat) to every active manager and administrator (in-app + email), once per day; admins can send it by hand
+- [x] P4.6 `/staff/reports`: Today / 7 days / 30 days / this month / custom range; CSV export per table (Excel opens CSV)
+- [x] P4.7 Attendance % (class registers in the same range) next to each student's work numbers
+- [x] P4.8 Weighted scores (formula shown on the page and in `reports/report-metrics.ts`): student = 35% quality, 25% on-time, 20% first-pass, 20% priority-weighted completion; staff = 50% manager acceptance, 50% timely reviews
+- [ ] P4.9 **Apply migration** `20261203090000_work_tracker_reports`
+- [ ] P4.10 Optional: native .xlsx export and work KPIs on the admin dashboard
 
 ### Cross-cutting (every phase)
 - [ ] Security: authorization tests per endpoint (student can't see another's task, staff can't see unsupervised students)

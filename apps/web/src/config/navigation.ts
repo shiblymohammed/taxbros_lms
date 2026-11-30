@@ -18,6 +18,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/labs', label: 'Labs', icon: 'labs', group: 'Learning' },
   { href: '/staff/approvals', label: 'Approvals', icon: 'approvals', group: 'Work Tracker' },
   { href: '/staff/tasks', label: 'Work Tasks', icon: 'tasks', group: 'Work Tracker' },
+  { href: '/staff/reports', label: 'Work Reports', icon: 'reports', group: 'Work Tracker' },
   { href: '/admin/supervision', label: 'Supervision', icon: 'supervision', group: 'Work Tracker' },
   { href: '/admin/departments', label: 'Departments', icon: 'departments', group: 'Work Tracker' },
   {
@@ -40,7 +41,9 @@ export const ADMIN_NAV: NavItem[] = [
 ];
 
 export const STAFF_NAV: NavItem[] = [
+  { href: '/staff/dashboard', label: 'Dashboard', icon: 'dashboard', group: 'Work Tracker' },
   { href: '/staff/tasks', label: 'Work Tasks', icon: 'tasks', group: 'Work Tracker' },
+  { href: '/staff/reports', label: 'Work Reports', icon: 'reports', group: 'Work Tracker' },
   { href: '/staff/check-in', label: 'My Attendance', icon: 'check-in', group: 'Attendance' },
   { href: '/staff/attendance', label: 'Class Register', icon: 'register', group: 'Attendance' },
 ];

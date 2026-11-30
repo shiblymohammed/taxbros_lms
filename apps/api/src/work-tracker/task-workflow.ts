@@ -103,7 +103,7 @@ export interface TransitionResult {
 export class TransitionError extends Error {
   constructor(
     readonly code: 'INVALID_TRANSITION' | 'NOTE_REQUIRED',
-    message: string,
+    message: string
   ) {
     super(message);
   }
@@ -114,7 +114,7 @@ export function transition(input: TransitionInput): TransitionResult {
   if (!rule.from.includes(input.status)) {
     throw new TransitionError(
       'INVALID_TRANSITION',
-      `Can't ${label(input.action)} a task that is ${statusLabel(input.status)}`,
+      `Can't ${label(input.action)} a task that is ${statusLabel(input.status)}`
     );
   }
   if (rule.noteRequired && !input.note?.trim()) {
@@ -129,7 +129,11 @@ export function transition(input: TransitionInput): TransitionResult {
     case 'START_REVIEW':
       return simple(TaskStatus.STAFF_REVIEW);
     case 'RETURN_TO_STUDENT':
-      return { to: TaskStatus.STUDENT_CORRECTION, path: [TaskStatus.STUDENT_CORRECTION], countsAsCorrection: true };
+      return {
+        to: TaskStatus.STUDENT_CORRECTION,
+        path: [TaskStatus.STUDENT_CORRECTION],
+        countsAsCorrection: true,
+      };
     case 'FORWARD':
       return input.requiresManagerApproval
         ? {
@@ -151,7 +155,11 @@ export function transition(input: TransitionInput): TransitionResult {
     case 'RETURN_TO_STAFF':
       return simple(TaskStatus.STAFF_CORRECTION);
     case 'REQUEST_STUDENT_CORRECTION':
-      return { to: TaskStatus.STUDENT_CORRECTION, path: [TaskStatus.STUDENT_CORRECTION], countsAsCorrection: true };
+      return {
+        to: TaskStatus.STUDENT_CORRECTION,
+        path: [TaskStatus.STUDENT_CORRECTION],
+        countsAsCorrection: true,
+      };
     case 'CANCEL':
       return simple(TaskStatus.CANCELLED);
   }
@@ -162,14 +170,17 @@ function simple(to: TaskStatus): TransitionResult {
 }
 
 /** Overdue is a flag: past the due date and not yet closed */
-export function isOverdue(task: { dueAt: Date; status: TaskStatus }, now: Date = new Date()): boolean {
+export function isOverdue(
+  task: { dueAt: Date; status: TaskStatus },
+  now: Date = new Date()
+): boolean {
   return task.dueAt.getTime() < now.getTime() && !CLOSED_STATUSES.includes(task.status);
 }
 
 /** Actions the given actor roles could take on a task right now (for showing buttons) */
 export function availableActions(status: TaskStatus, actors: TaskActor[]): TaskAction[] {
   return TASK_ACTIONS.filter(
-    (a) => actors.includes(ACTION_RULES[a].actor) && ACTION_RULES[a].from.includes(status),
+    (a) => actors.includes(ACTION_RULES[a].actor) && ACTION_RULES[a].from.includes(status)
   );
 }
 

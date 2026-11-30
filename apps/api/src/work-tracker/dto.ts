@@ -17,8 +17,9 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
-import { TaskPriority, TaskStatus } from '@prisma/client';
+import { TaskFileKind, TaskPriority, TaskStatus } from '@prisma/client';
 import { TASK_ACTIONS, type TaskAction } from './task-workflow';
 
 // ---------------------------------------------------------------- Departments
@@ -146,6 +147,16 @@ export class CreateWorkTaskDto {
   reviewerStaffId?: string;
 }
 
+export class MistakeDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  description: string;
+
+  @IsIn(['MINOR', 'MAJOR'])
+  severity: 'MINOR' | 'MAJOR';
+}
+
 export class TaskActionDto {
   @IsIn(TASK_ACTIONS as unknown as string[])
   action: TaskAction;
@@ -154,6 +165,40 @@ export class TaskActionDto {
   @IsString()
   @MaxLength(5000)
   note?: string;
+
+  /** Reviewer and manager decisions: the individual mistakes found */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => MistakeDto)
+  mistakes?: MistakeDto[];
+
+  /** Reviewer and manager decisions: quality of the work, 1 (poor) to 5 (excellent) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  qualityScore?: number;
+
+  /** Minutes spent on this review, when not timed in the app */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1440)
+  reviewMinutes?: number;
+}
+
+export class AddCommentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  body: string;
+}
+
+export class UploadTaskFileDto {
+  @IsEnum(TaskFileKind)
+  kind: TaskFileKind;
 }
 
 export class UpdateProgressDto {

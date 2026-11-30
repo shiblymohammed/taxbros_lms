@@ -37,7 +37,11 @@ export default function DepartmentsPage() {
     try {
       setRows(await departmentsApi.list(true));
     } catch (err) {
-      toast({ variant: 'destructive', title: 'Could not load departments', description: getApiErrorMessage(err) });
+      toast({
+        variant: 'destructive',
+        title: 'Could not load departments',
+        description: getApiErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -47,7 +51,10 @@ export default function DepartmentsPage() {
     load();
   }, [load]);
 
-  const patch = async (d: Department, body: Partial<Pick<Department, 'managerApprovalRequired' | 'isActive'>>) => {
+  const patch = async (
+    d: Department,
+    body: Partial<Pick<Department, 'managerApprovalRequired' | 'isActive'>>
+  ) => {
     setBusyId(d.id);
     try {
       const updated = await departmentsApi.update(d.id, body);
@@ -63,7 +70,8 @@ export default function DepartmentsPage() {
     e.preventDefault();
     setFormError(null);
     if (!name.trim()) return setFormError('Enter a name.');
-    if (!/^[A-Z0-9]{2,10}$/.test(code)) return setFormError('Code: 2-10 capital letters or digits, e.g. TDS.');
+    if (!/^[A-Z0-9]{2,10}$/.test(code))
+      return setFormError('Code: 2-10 capital letters or digits, e.g. TDS.');
     setSaving(true);
     try {
       await departmentsApi.create({ name: name.trim(), code, managerApprovalRequired: approval });
@@ -89,8 +97,8 @@ export default function DepartmentsPage() {
               Departments
             </CardTitle>
             <CardDescription>
-              Every task belongs to a department. Staff review is always required; choose per department whether a
-              manager must also approve.
+              Every task belongs to a department. Staff review is always required; choose per
+              department whether a manager must also approve.
             </CardDescription>
           </div>
           <Button onClick={() => setOpen(true)} className="gap-2">
@@ -116,7 +124,10 @@ export default function DepartmentsPage() {
                 </thead>
                 <tbody>
                   {rows.map((d) => (
-                    <tr key={d.id} className={cn('border-b last:border-0', !d.isActive && 'text-slate-400')}>
+                    <tr
+                      key={d.id}
+                      className={cn('border-b last:border-0', !d.isActive && 'text-slate-400')}
+                    >
                       <td className="py-3 pr-4 font-medium">{d.name}</td>
                       <td className="py-3 pr-4 font-mono text-xs">{d.code}</td>
                       <td className="py-3 pr-4 tabular-nums">{d.taskCount}</td>
@@ -159,7 +170,12 @@ export default function DepartmentsPage() {
             <div className="my-4 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="dept-name">Name</Label>
-                <Input id="dept-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+                <Input
+                  id="dept-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={80}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="dept-code">Short code</Label>
@@ -172,7 +188,11 @@ export default function DepartmentsPage() {
                 />
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={approval}
+                  onChange={(e) => setApproval(e.target.checked)}
+                />
                 Tasks need manager approval
               </label>
               {formError && (
