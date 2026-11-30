@@ -120,6 +120,11 @@ export default function LabsPage() {
                   {/* Lab Icon Header */}
                   <div className={`w-full h-40 bg-gradient-to-br ${colorClass} flex items-center justify-center relative`}>
                     <Icon className="h-20 w-20 text-white opacity-90" />
+                    <div className="absolute top-3 left-3">
+                      <Badge className="bg-amber-400/95 text-amber-950 border-amber-300 font-semibold shadow-xs">
+                        Demo / Practice
+                      </Badge>
+                    </div>
                     {!lab.isActive && (
                       <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                         <Badge variant="secondary">Coming Soon</Badge>

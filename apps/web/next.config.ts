@@ -31,8 +31,8 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  cacheComponents: isProduction,
+  partialPrefetching: isProduction,
   turbopack: {
     rules: {
       '*.css': {
