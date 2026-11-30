@@ -32,14 +32,28 @@ describe('staff access to admin screens (R3)', () => {
   });
 
   it('builds the staff menu from the permissions', () => {
-    expect(staffNav([]).map((n) => n.label)).toEqual(['My Attendance', 'Class Register']);
+    expect(staffNav([]).map((n) => n.label)).toEqual(['Work Tasks', 'My Attendance', 'Class Register']);
     expect(staffNav(['MANAGE_COURSES', 'MANAGE_STUDENTS']).map((n) => n.label)).toEqual([
+      'Work Tasks',
       'My Attendance',
       'Class Register',
       'Users',
       'Courses',
       'Quizzes',
     ]);
+  });
+
+  it('gives managers approvals and supervision on top of the staff menu', () => {
+    expect(staffNav([], 'MANAGER').map((n) => n.label)).toEqual([
+      'Approvals',
+      'Work Tasks',
+      'Supervision',
+      'My Attendance',
+      'Class Register',
+    ]);
+    expect(staffCanOpen('/admin/supervision', [], 'MANAGER')).toBe(true);
+    expect(staffCanOpen('/admin/supervision', [], 'STAFF')).toBe(false);
+    expect(staffCanOpen('/admin/departments', [], 'MANAGER')).toBe(false);
   });
 
   it('lets staff follow sign-in redirects into /admin (the shell then checks permissions)', () => {

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import * as SheetPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { logout, type UserRole } from '@/lib/auth';
+import { isStaffLike, logout, type UserRole } from '@/lib/auth';
 import { staffNav } from '@/lib/staff-access';
 import { cn } from '@/lib/utils';
 import { useSessionGuard } from '@/hooks/use-session-guard';
@@ -91,9 +91,9 @@ export function AppShell({
     isLessonPlayer;
 
   const isAdmin = user.role === 'ADMINISTRATOR' || user.role === 'SUPER_ADMIN';
-  const isStaff = user.role === 'STAFF';
-  const nav = isStaff ? staffNav(user.permissions) : isAdmin && adminNav ? adminNav : areaNav;
-  const roleLabel = isStaff ? 'Staff' : isAdmin && adminNav ? 'Administrator' : areaLabel;
+  const isStaff = isStaffLike(user.role);
+  const nav = isStaff ? staffNav(user.permissions, user.role) : isAdmin && adminNav ? adminNav : areaNav;
+  const roleLabel = isStaff ? (user.role === 'MANAGER' ? 'Manager' : 'Staff') : isAdmin && adminNav ? 'Administrator' : areaLabel;
 
   // Students have a Profile page; for everyone else the Profile tab opens the account panel
   const profileHref = user.role === 'STUDENT' ? '/student/profile' : undefined;
@@ -119,6 +119,9 @@ export function AppShell({
             nav={nav}
             pathname={pathname}
             roleLabel={roleLabel}
+            user={user}
+            signingOut={signingOut}
+            onSignOut={onSignOut}
             collapsed={collapsed}
             onToggleCollapsed={toggleCollapsed}
           />
@@ -140,6 +143,9 @@ export function AppShell({
                 nav={nav}
                 pathname={pathname}
                 roleLabel={roleLabel}
+                user={user}
+                signingOut={signingOut}
+                onSignOut={onSignOut}
                 onNavigate={() => setDrawerOpen(false)}
               />
               <SheetPrimitive.Close
@@ -154,7 +160,7 @@ export function AppShell({
 
         <div
           className={cn(
-            'flex min-h-screen flex-col transition-[padding] duration-200',
+            'flex min-h-screen flex-col transition-[padding] duration-200 lg:py-3 lg:pr-3',
             collapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64'
           )}
         >
@@ -164,7 +170,7 @@ export function AppShell({
             user={user}
             signingOut={signingOut}
             onSignOut={onSignOut}
-            className={ownMobileHeader ? 'max-md:hidden' : undefined}
+            className={cn('lg:top-3', ownMobileHeader && 'max-md:hidden')}
           />
           {/* Room for the phone tab bar */}
           <ScrollMemory />
@@ -178,6 +184,17 @@ export function AppShell({
             © {new Date().getFullYear()} TAXBROS Institute · Learning Management System
           </footer>
         </div>
+
+        {/* Desktop: the sidebar's dark colour wraps the page on the top, right and bottom, so the
+            page sits in a rounded window joined to the sidebar. A see-through rounded box whose
+            huge shadow paints everything outside it; content scrolls underneath. */}
+        <div
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none fixed bottom-3 right-3 top-3 z-[35] hidden rounded-[1.75rem] shadow-[0_0_0_100vmax_#072a33] ring-1 ring-white/10 transition-[left] duration-200 lg:block',
+            collapsed ? 'left-[4.5rem]' : 'left-64'
+          )}
+        />
 
         {!isLessonPlayer && (
           <BottomNav

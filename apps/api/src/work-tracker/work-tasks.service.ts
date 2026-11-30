@@ -1,0 +1,422 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, TaskStatus, UserRole } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { isAdminRole } from '../auth/role-helpers';
+import {
+  ACTION_RULES,
+  CLOSED_STATUSES,
+  TransitionError,
+  availableActions,
+  isOverdue,
+  transition,
+} from './task-workflow';
+import {
+  REVIEW_QUEUE,
+  STUDENT_QUEUE,
+  actorsFor,
+  visibleTasksWhere,
+  type TrackerUser,
+} from './task-access';
+import { SupervisionService } from './supervision.service';
+import {
+  CreateWorkTaskDto,
+  ListWorkTasksQueryDto,
+  TaskActionDto,
+  UpdateProgressDto,
+} from './dto';
+
+type Named = { firstName: string; lastName: string } | null | undefined;
+const fullName = (p: Named) => (p ? `${p.firstName} ${p.lastName}`.trim() : null);
+
+const LIST_INCLUDE = {
+  department: { select: { id: true, name: true, code: true } },
+  student: { select: { id: true, admissionId: true, firstName: true, lastName: true } },
+  reviewer: { select: { id: true, firstName: true, lastName: true } },
+  manager: { select: { id: true, firstName: true, lastName: true } },
+} satisfies Prisma.WorkTaskInclude;
+
+type TaskWithParties = Prisma.WorkTaskGetPayload<{ include: typeof LIST_INCLUDE }>;
+
+/**
+ * Acharya work tracker tasks: assignment, the review workflow and the activity log.
+ * Every status change goes through task-workflow.ts and is written to task_events.
+ */
+@Injectable()
+export class WorkTasksService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly supervision: SupervisionService,
+  ) {}
+
+  // ------------------------------------------------------------------ create
+
+  async create(user: TrackerUser, dto: CreateWorkTaskDto) {
+    const due = new Date(dto.dueAt);
+    if (Number.isNaN(due.getTime())) throw new BadRequestException('Enter a valid due date');
+
+    const [student, department] = await Promise.all([
+      this.prisma.student.findUnique({
+        where: { id: dto.studentId },
+        select: { id: true, primarySupervisorId: true },
+      }),
+      this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
+    ]);
+    if (!student) throw new NotFoundException('Student not found');
+    if (!department || !department.isActive) throw new BadRequestException('Pick an active department');
+
+    if (!(await this.supervision.canAssignTo(user, student.id))) {
+      throw new ForbiddenException('You can only assign work to students you supervise');
+    }
+
+    // Staff review what they assign; managers and admins may choose, else the student's supervisor
+    let reviewerStaffId: string | null | undefined;
+    if (user.role === UserRole.STAFF) {
+      reviewerStaffId = user.staffId;
+    } else {
+      reviewerStaffId = dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId;
+    }
+    if (!reviewerStaffId) {
+      throw new BadRequestException(
+        'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.',
+      );
+    }
+    const reviewer = await this.prisma.staff.findUnique({
+      where: { id: reviewerStaffId },
+      select: { id: true, managerId: true, user: { select: { role: true } } },
+    });
+    if (!reviewer || (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)) {
+      throw new BadRequestException('The reviewer must be a staff member or manager');
+    }
+
+    const task = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.workTask.create({
+        data: {
+          title: dto.title.trim(),
+          instructions: dto.instructions.trim(),
+          departmentId: department.id,
+          priority: dto.priority,
+          studentId: student.id,
+          assignedByUserId: user.userId,
+          reviewerStaffId: reviewer.id,
+          managerStaffId: reviewer.managerId,
+          dueAt: due,
+          requiresManagerApproval: department.managerApprovalRequired,
+        },
+      });
+      await tx.taskEvent.create({
+        data: {
+          taskId: created.id,
+          actorUserId: user.userId,
+          actorRole: user.role as UserRole,
+          action: 'CREATED',
+          toStatus: TaskStatus.ASSIGNED,
+        },
+      });
+      return created;
+    });
+    return this.get(user, task.id);
+  }
+
+  // ------------------------------------------------------------------ read
+
+  async list(user: TrackerUser, q: ListWorkTasksQueryDto) {
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 20;
+    const where = this.listWhere(user, q);
+    const [rows, total] = await Promise.all([
+      this.prisma.workTask.findMany({
+        where,
+        include: LIST_INCLUDE,
+        orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.workTask.count({ where }),
+    ]);
+    return { items: rows.map((t) => this.toListItem(t)), total, page, limit };
+  }
+
+  /** Headline counts for the signed-in user's dashboards */
+  async summary(user: TrackerUser) {
+    const scope = visibleTasksWhere(user);
+    const now = new Date();
+    const count = (extra: Prisma.WorkTaskWhereInput) =>
+      this.prisma.workTask.count({ where: { AND: [scope, extra] } });
+
+    const waitingOnMe: Prisma.WorkTaskWhereInput =
+      user.role === UserRole.STUDENT
+        ? { status: { in: STUDENT_QUEUE } }
+        : user.role === UserRole.STAFF
+          ? { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } }
+          : user.role === UserRole.MANAGER
+            ? {
+                OR: [
+                  { status: TaskStatus.MANAGER_REVIEW, OR: [{ managerStaffId: user.staffId }, { managerStaffId: null }] },
+                  { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } },
+                ],
+              }
+            : { status: { in: [...REVIEW_QUEUE, TaskStatus.MANAGER_REVIEW] } };
+
+    const [total, completed, open, corrections, waiting, overdue, awaitingApproval] = await Promise.all([
+      count({}),
+      count({ status: TaskStatus.COMPLETED }),
+      count({ status: { notIn: CLOSED_STATUSES } }),
+      count({ status: TaskStatus.STUDENT_CORRECTION }),
+      count(waitingOnMe),
+      count({ status: { notIn: CLOSED_STATUSES }, dueAt: { lt: now } }),
+      count({ status: TaskStatus.MANAGER_REVIEW }),
+    ]);
+    return { total, completed, open, corrections, waitingOnMe: waiting, overdue, awaitingApproval };
+  }
+
+  async get(user: TrackerUser, id: string) {
+    const task = await this.prisma.workTask.findFirst({
+      where: { AND: [{ id }, visibleTasksWhere(user)] },
+      include: {
+        ...LIST_INCLUDE,
+        events: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!task) throw new NotFoundException('Task not found');
+
+    const actorIds = [...new Set([task.assignedByUserId, ...task.events.map((e) => e.actorUserId)])];
+    const names = await this.userNames(actorIds);
+    const actors = actorsFor(user, task);
+
+    return {
+      ...this.toListItem(task),
+      instructions: task.instructions,
+      assignedBy: { id: task.assignedByUserId, name: names.get(task.assignedByUserId) ?? null },
+      submittedAt: task.submittedAt,
+      reviewedAt: task.reviewedAt,
+      approvedAt: task.approvedAt,
+      completedAt: task.completedAt,
+      updatedAt: task.updatedAt,
+      events: task.events.map((e) => ({
+        id: e.id,
+        action: e.action,
+        fromStatus: e.fromStatus,
+        toStatus: e.toStatus,
+        note: e.note,
+        createdAt: e.createdAt,
+        actorRole: e.actorRole,
+        actorName: names.get(e.actorUserId) ?? null,
+      })),
+      myRoles: actors,
+      availableActions: availableActions(task.status, actors),
+      canUpdateProgress:
+        actors.includes('STUDENT') &&
+        (task.status === TaskStatus.ASSIGNED || task.status === TaskStatus.IN_PROGRESS || task.status === TaskStatus.STUDENT_CORRECTION),
+    };
+  }
+
+  // ------------------------------------------------------------------ change
+
+  async act(user: TrackerUser, id: string, dto: TaskActionDto) {
+    const task = await this.prisma.workTask.findFirst({
+      where: { AND: [{ id }, visibleTasksWhere(user)] },
+    });
+    if (!task) throw new NotFoundException('Task not found');
+
+    const rule = ACTION_RULES[dto.action];
+    if (!actorsFor(user, task).includes(rule.actor)) {
+      throw new ForbiddenException("You can't do that on this task");
+    }
+
+    let result;
+    try {
+      result = transition({
+        action: dto.action,
+        status: task.status,
+        requiresManagerApproval: task.requiresManagerApproval,
+        note: dto.note,
+      });
+    } catch (err) {
+      if (err instanceof TransitionError) {
+        throw new BadRequestException({ code: err.code, message: err.message });
+      }
+      throw err;
+    }
+
+    const now = new Date();
+    const data: Prisma.WorkTaskUpdateManyMutationInput = { status: result.to };
+    if (dto.action === 'SUBMIT') data.submittedAt = now;
+    if (dto.action === 'FORWARD') data.reviewedAt = now;
+    if (result.path.includes(TaskStatus.APPROVED)) data.approvedAt = now;
+    if (result.to === TaskStatus.COMPLETED) data.completedAt = now;
+    if (result.countsAsCorrection) data.correctionCount = { increment: 1 };
+
+    await this.prisma.$transaction(async (tx) => {
+      // Only move the task if nobody changed it meanwhile
+      const moved = await tx.workTask.updateMany({ where: { id, status: task.status }, data });
+      if (moved.count === 0) {
+        throw new ConflictException('This task was just updated by someone else. Reload and try again.');
+      }
+      let from: TaskStatus = task.status;
+      for (const [i, to] of result.path.entries()) {
+        await tx.taskEvent.create({
+          data: {
+            taskId: id,
+            actorUserId: user.userId,
+            actorRole: user.role as UserRole,
+            action: dto.action,
+            fromStatus: from,
+            toStatus: to,
+            note: i === 0 ? dto.note?.trim() || null : null,
+            createdAt: new Date(now.getTime() + i), // keep the order stable
+          },
+        });
+        from = to;
+      }
+    });
+    return this.get(user, id);
+  }
+
+  async updateProgress(user: TrackerUser, id: string, dto: UpdateProgressDto) {
+    const task = await this.prisma.workTask.findFirst({
+      where: { AND: [{ id }, visibleTasksWhere(user)] },
+    });
+    if (!task) throw new NotFoundException('Task not found');
+    if (!actorsFor(user, task).includes('STUDENT')) {
+      throw new ForbiddenException('Only the student can update progress');
+    }
+    if (!STUDENT_QUEUE.includes(task.status)) {
+      throw new BadRequestException('Progress can only change while you are working on the task');
+    }
+    await this.prisma.workTask.update({
+      where: { id },
+      data: {
+        progressPercent: dto.progressPercent,
+        // Reporting progress on a new task means work has started
+        ...(task.status === TaskStatus.ASSIGNED && { status: TaskStatus.IN_PROGRESS }),
+      },
+    });
+    if (task.status === TaskStatus.ASSIGNED) {
+      await this.prisma.taskEvent.create({
+        data: {
+          taskId: id,
+          actorUserId: user.userId,
+          actorRole: user.role as UserRole,
+          action: 'START',
+          fromStatus: TaskStatus.ASSIGNED,
+          toStatus: TaskStatus.IN_PROGRESS,
+        },
+      });
+    }
+    return this.get(user, id);
+  }
+
+  /** Managers and admins move a task to another reviewer */
+  async reassignReviewer(user: TrackerUser, id: string, reviewerStaffId: string) {
+    if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
+      throw new ForbiddenException('Only managers and administrators can reassign tasks');
+    }
+    const task = await this.prisma.workTask.findFirst({
+      where: { AND: [{ id }, visibleTasksWhere(user)] },
+    });
+    if (!task) throw new NotFoundException('Task not found');
+    if (CLOSED_STATUSES.includes(task.status)) throw new BadRequestException('This task is closed');
+
+    const reviewer = await this.prisma.staff.findUnique({
+      where: { id: reviewerStaffId },
+      select: { id: true, managerId: true, firstName: true, lastName: true, user: { select: { role: true } } },
+    });
+    if (!reviewer || (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)) {
+      throw new BadRequestException('The reviewer must be a staff member or manager');
+    }
+    await this.prisma.$transaction([
+      this.prisma.workTask.update({
+        where: { id },
+        data: { reviewerStaffId: reviewer.id, managerStaffId: reviewer.managerId },
+      }),
+      this.prisma.taskEvent.create({
+        data: {
+          taskId: id,
+          actorUserId: user.userId,
+          actorRole: user.role as UserRole,
+          action: 'REASSIGNED',
+          note: `Reviewer changed to ${fullName(reviewer)}`,
+        },
+      }),
+    ]);
+    return this.get(user, id);
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  private listWhere(user: TrackerUser, q: ListWorkTasksQueryDto): Prisma.WorkTaskWhereInput {
+    const and: Prisma.WorkTaskWhereInput[] = [visibleTasksWhere(user)];
+    if (q.view === 'review') {
+      and.push({ status: { in: REVIEW_QUEUE } });
+      if (!isAdminRole(user.role)) and.push({ reviewerStaffId: user.staffId ?? '__none__' });
+    }
+    if (q.view === 'approvals') {
+      and.push({ status: TaskStatus.MANAGER_REVIEW });
+      if (user.role === UserRole.MANAGER) {
+        and.push({ OR: [{ managerStaffId: user.staffId }, { managerStaffId: null }] });
+      } else if (!isAdminRole(user.role)) {
+        and.push({ id: '__none__' });
+      }
+    }
+    if (q.status) and.push({ status: q.status });
+    if (q.departmentId) and.push({ departmentId: q.departmentId });
+    if (q.studentId) and.push({ studentId: q.studentId });
+    if (q.open === 'true') and.push({ status: { notIn: CLOSED_STATUSES } });
+    if (q.overdue === 'true') {
+      and.push({ status: { notIn: CLOSED_STATUSES }, dueAt: { lt: new Date() } });
+    }
+    const s = q.search?.trim();
+    if (s) {
+      and.push({
+        OR: [
+          { title: { contains: s, mode: 'insensitive' } },
+          { student: { firstName: { contains: s, mode: 'insensitive' } } },
+          { student: { lastName: { contains: s, mode: 'insensitive' } } },
+          { student: { admissionId: { contains: s, mode: 'insensitive' } } },
+        ],
+      });
+    }
+    return { AND: and };
+  }
+
+  private toListItem(t: TaskWithParties) {
+    return {
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      dueAt: t.dueAt,
+      isOverdue: isOverdue(t),
+      progressPercent: t.progressPercent,
+      correctionCount: t.correctionCount,
+      requiresManagerApproval: t.requiresManagerApproval,
+      createdAt: t.createdAt,
+      submittedAt: t.submittedAt,
+      department: t.department,
+      student: { id: t.student.id, admissionId: t.student.admissionId, name: fullName(t.student) },
+      reviewer: { id: t.reviewer.id, name: fullName(t.reviewer) },
+      manager: t.manager ? { id: t.manager.id, name: fullName(t.manager) } : null,
+    };
+  }
+
+  private async userNames(userIds: string[]): Promise<Map<string, string>> {
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: {
+        id: true,
+        email: true,
+        studentProfile: { select: { firstName: true, lastName: true } },
+        staffProfile: { select: { firstName: true, lastName: true } },
+      },
+    });
+    return new Map(
+      users.map((u) => [u.id, fullName(u.staffProfile ?? u.studentProfile) ?? u.email]),
+    );
+  }
+}

@@ -1,3 +1,4 @@
+import { isStaffLike } from '../auth/role-helpers';
 import {
   Injectable,
   ConflictException,
@@ -56,8 +57,8 @@ export class UsersService {
       throw new BadRequestException('Student profile is required for STUDENT role');
     }
 
-    if (dto.role === UserRole.STAFF && !dto.staffProfile) {
-      throw new BadRequestException('Staff profile is required for STAFF role');
+    if (isStaffLike(dto.role) && !dto.staffProfile) {
+      throw new BadRequestException('Staff profile is required for STAFF and MANAGER roles');
     }
 
     // Check email uniqueness
@@ -125,7 +126,7 @@ export class UsersService {
             },
           }),
         // Create staff profile if role is STAFF
-        ...(dto.role === UserRole.STAFF &&
+        ...(isStaffLike(dto.role) &&
           dto.staffProfile && {
             staffProfile: {
               create: {
@@ -552,8 +553,20 @@ export class UsersService {
     if (actingUserId && actingUserId === id) {
       throw new BadRequestException('You cannot delete your own account');
     }
-    if (user.role !== UserRole.STUDENT && user.role !== UserRole.STAFF) {
-      throw new BadRequestException('Only student and staff accounts can be deleted');
+    if (user.role !== UserRole.STUDENT && !isStaffLike(user.role)) {
+      throw new BadRequestException('Only student, staff and manager accounts can be deleted');
+    }
+
+    // Work tracker tasks keep their reviewer for the history, so reviewers can't be deleted
+    if (isStaffLike(user.role)) {
+      const reviewing = await this.prisma.workTask.count({
+        where: { reviewer: { userId: id } },
+      });
+      if (reviewing > 0) {
+        throw new BadRequestException(
+          `This person reviews ${reviewing} work tracker task(s). Reassign them or deactivate the account instead.`,
+        );
+      }
     }
 
     await this.prisma.user.delete({ where: { id } });

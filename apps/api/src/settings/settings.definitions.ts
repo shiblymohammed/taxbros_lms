@@ -83,6 +83,12 @@ export const SETTING_DEFINITIONS = {
     defaultValue: 'off',
     validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
   },
+  maxStudentsPerStaff: {
+    label: 'Students per supervisor',
+    description: 'Work tracker: the most students one staff member may supervise (a staff member can have their own limit).',
+    defaultValue: '15',
+    validate: (v: string) => integerIn(v, 1, 500, 'Students per supervisor'),
+  },
 } satisfies Record<string, SettingDefinition>;
 
 /** Comma-separated list → trimmed, non-empty entries. */

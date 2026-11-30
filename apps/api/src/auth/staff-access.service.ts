@@ -1,3 +1,4 @@
+import { isStaffLike } from './role-helpers';
 import { ForbiddenException, Global, Injectable, Module } from '@nestjs/common';
 import { StaffPermissionType, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,7 +29,7 @@ export class StaffAccessService {
 
   async permissionsOf(user: AccessUser): Promise<StaffPermissionType[]> {
     if (isAdmin(user.role)) return Object.values(StaffPermissionType);
-    if (user.role !== UserRole.STAFF || !user.staffId) return [];
+    if (!isStaffLike(user.role) || !user.staffId) return [];
     const rows = await this.prisma.staffPermission.findMany({
       where: { staffId: user.staffId },
       select: { permission: true },

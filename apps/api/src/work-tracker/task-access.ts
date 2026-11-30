@@ -1,0 +1,71 @@
+import { Prisma, TaskStatus, UserRole } from '@prisma/client';
+import { isAdminRole } from '../auth/role-helpers';
+import type { TaskActor } from './task-workflow';
+
+/** The signed-in user, as far as the work tracker needs it */
+export interface TrackerUser {
+  userId: string;
+  role: UserRole | string;
+  studentId?: string | null;
+  staffId?: string | null;
+}
+
+export interface TaskParties {
+  studentId: string;
+  reviewerStaffId: string;
+  managerStaffId: string | null;
+  assignedByUserId: string;
+}
+
+/**
+ * Which hats the user wears on this task. Administrators can act as reviewer and manager on any
+ * task; a manager approves tasks routed to them (or tasks with no manager on record).
+ */
+export function actorsFor(user: TrackerUser, task: TaskParties): TaskActor[] {
+  const actors: TaskActor[] = [];
+  const admin = isAdminRole(user.role);
+  const isTaskManager =
+    user.role === UserRole.MANAGER &&
+    !!user.staffId &&
+    (task.managerStaffId === user.staffId || task.managerStaffId === null);
+
+  if (user.role === UserRole.STUDENT && user.studentId === task.studentId) actors.push('STUDENT');
+  if (admin || (user.staffId && user.staffId === task.reviewerStaffId)) actors.push('REVIEWER');
+  if (admin || isTaskManager) actors.push('MANAGER');
+  if (admin || isTaskManager || user.userId === task.assignedByUserId) actors.push('ASSIGNER');
+  return actors;
+}
+
+/** Statuses waiting on the reviewer */
+export const REVIEW_QUEUE: TaskStatus[] = [
+  TaskStatus.SUBMITTED,
+  TaskStatus.STAFF_REVIEW,
+  TaskStatus.STAFF_CORRECTION,
+];
+
+/** Statuses waiting on the student */
+export const STUDENT_QUEUE: TaskStatus[] = [
+  TaskStatus.ASSIGNED,
+  TaskStatus.IN_PROGRESS,
+  TaskStatus.STUDENT_CORRECTION,
+];
+
+/** Tasks the user may see at all */
+export function visibleTasksWhere(user: TrackerUser): Prisma.WorkTaskWhereInput {
+  if (isAdminRole(user.role)) return {};
+  if (user.role === UserRole.STUDENT) return { studentId: user.studentId ?? '__none__' };
+
+  const staffId = user.staffId ?? '__none__';
+  const own: Prisma.WorkTaskWhereInput[] = [
+    { reviewerStaffId: staffId },
+    { assignedByUserId: user.userId },
+  ];
+  if (user.role === UserRole.MANAGER) {
+    own.push(
+      { managerStaffId: staffId },
+      { managerStaffId: null },
+      { reviewer: { managerId: staffId } },
+    );
+  }
+  return { OR: own };
+}

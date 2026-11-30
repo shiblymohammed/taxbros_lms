@@ -41,16 +41,34 @@ export function hasAnyPermission(user: Pick<SessionUser, 'permissions'> | null |
   return anyOf.some((p) => held.includes(p));
 }
 
+/** Admin screens a manager opens by role, without a permission */
+const MANAGER_AREAS: StaffArea[] = [
+  { prefix: '/admin/supervision', nav: { href: '/admin/supervision', label: 'Supervision', icon: 'supervision', group: 'Work Tracker' }, anyOf: [] },
+];
+
 /** Whether a staff member may open this /admin path (dashboard, settings and staff attendance stay admin-only). */
-export function staffCanOpen(path: string, permissions: string[] | undefined): boolean {
+export function staffCanOpen(path: string, permissions: string[] | undefined, role?: string): boolean {
+  if (role === 'MANAGER' && MANAGER_AREAS.some((a) => matches(path, a.prefix))) return true;
   const area = STAFF_AREAS.find((a) => matches(path, a.prefix));
   return !!area && area.anyOf.some((p) => (permissions ?? []).includes(p));
 }
 
-/** Staff menu: their own check-in, the class register, then every admin area their permissions open. */
-export function staffNav(permissions: string[] | undefined): NavItem[] {
+/** Work tracker entries: everyone reviews and assigns; managers also approve and supervise. */
+export function workTrackerNav(role?: string): NavItem[] {
+  return [
+    ...(role === 'MANAGER'
+      ? [{ href: '/staff/approvals', label: 'Approvals', icon: 'approvals', group: 'Work Tracker' } as NavItem]
+      : []),
+    { href: '/staff/tasks', label: 'Work Tasks', icon: 'tasks', group: 'Work Tracker' },
+    ...(role === 'MANAGER' ? MANAGER_AREAS.map((a) => a.nav!) : []),
+  ];
+}
+
+/** Staff menu: the work tracker, their own check-in, the class register, then every admin area their permissions open. */
+export function staffNav(permissions: string[] | undefined, role?: string): NavItem[] {
   const held = permissions ?? [];
   return [
+    ...workTrackerNav(role),
     { href: '/staff/check-in', label: 'My Attendance', icon: 'check-in', group: 'Attendance' },
     { href: '/staff/attendance', label: 'Class Register', icon: 'register', group: 'Attendance' },
     ...STAFF_AREAS.filter((a) => a.nav && a.anyOf.some((p) => held.includes(p))).map((a) => a.nav!),

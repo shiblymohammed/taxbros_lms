@@ -8,7 +8,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       roleLabel="Staff"
       nav={STAFF_NAV}
       adminNav={ADMIN_NAV}
-      roles={['STAFF', 'ADMINISTRATOR', 'SUPER_ADMIN']}
+      roles={['STAFF', 'MANAGER', 'ADMINISTRATOR', 'SUPER_ADMIN']}
     >
       {children}
     </AppShell>

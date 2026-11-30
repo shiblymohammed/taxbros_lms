@@ -10,11 +10,12 @@ import { ROLES_KEY } from '../decorators/roles.decorator';
 
 /**
  * Role Hierarchy (highest to lowest authority)
- * SUPER_ADMIN > ADMINISTRATOR > STAFF > STUDENT
+ * SUPER_ADMIN > ADMINISTRATOR > MANAGER > STAFF > STUDENT
  */
 const ROLE_HIERARCHY: Record<UserRole, number> = {
-  SUPER_ADMIN: 4,
-  ADMINISTRATOR: 3,
+  SUPER_ADMIN: 5,
+  ADMINISTRATOR: 4,
+  MANAGER: 3,
   STAFF: 2,
   STUDENT: 1,
 };

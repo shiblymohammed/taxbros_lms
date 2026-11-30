@@ -15,7 +15,11 @@ export type NavIcon =
   | 'staff-attendance'
   | 'reports'
   | 'settings'
-  | 'profile';
+  | 'profile'
+  | 'tasks'
+  | 'approvals'
+  | 'departments'
+  | 'supervision';
 
 export interface NavItem {
   href: string;
@@ -27,4 +31,6 @@ export interface NavItem {
   tab?: boolean;
   /** Shorter label for the bottom tab bar */
   tabLabel?: string;
+  /** Shown as an icon button in the top bar instead of in the sidebar (e.g. Settings) */
+  topbar?: boolean;
 }

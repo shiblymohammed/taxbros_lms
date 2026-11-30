@@ -1,0 +1,197 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { isAdminRole } from '../auth/role-helpers';
+import { CLOSED_STATUSES } from './task-workflow';
+import type { TrackerUser } from './task-access';
+import {
+  AssignSupervisorDto,
+  SupervisionStudentsQueryDto,
+  UpdateStaffSupervisionDto,
+} from './dto';
+
+const name = (p: { firstName: string; lastName: string } | null | undefined) =>
+  p ? `${p.firstName} ${p.lastName}`.trim() : null;
+
+/**
+ * Who supervises whom: each student has one primary supervisor (a staff member or manager), and
+ * each staff member reports to one manager. Administrators and managers assign students;
+ * only administrators set reporting lines and limits.
+ */
+@Injectable()
+export class SupervisionService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async defaultLimit(): Promise<number> {
+    const v = Number(await this.settings.get('maxStudentsPerStaff'));
+    return Number.isFinite(v) && v > 0 ? v : 15;
+  }
+
+  /** Staff and managers with their reporting line and caseload */
+  async listSupervisors() {
+    const [rows, fallback] = await Promise.all([
+      this.prisma.staff.findMany({
+        where: {
+          user: { role: { in: [UserRole.STAFF, UserRole.MANAGER] }, status: { not: UserStatus.INACTIVE } },
+        },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        select: {
+          id: true,
+          staffId: true,
+          firstName: true,
+          lastName: true,
+          designation: true,
+          department: true,
+          managerId: true,
+          maxStudents: true,
+          user: { select: { role: true, email: true } },
+          manager: { select: { firstName: true, lastName: true } },
+          _count: { select: { supervisedStudents: true } },
+        },
+      }),
+      this.defaultLimit(),
+    ]);
+    return rows.map((s) => ({
+      id: s.id,
+      staffCode: s.staffId,
+      name: name(s),
+      email: s.user.email,
+      role: s.user.role,
+      designation: s.designation,
+      department: s.department,
+      managerId: s.managerId,
+      managerName: name(s.manager),
+      maxStudents: s.maxStudents,
+      limit: s.maxStudents ?? fallback,
+      supervisedCount: s._count.supervisedStudents,
+    }));
+  }
+
+  /** Students with their supervisor, for the assignment screen */
+  async listStudents(q: SupervisionStudentsQueryDto) {
+    const where: Prisma.StudentWhereInput = {
+      user: { status: { not: UserStatus.INACTIVE } },
+      ...(q.supervisorId && { primarySupervisorId: q.supervisorId }),
+      ...(q.unassigned === 'true' && { primarySupervisorId: null }),
+      ...(q.search?.trim() && {
+        OR: [
+          { firstName: { contains: q.search.trim(), mode: 'insensitive' } },
+          { lastName: { contains: q.search.trim(), mode: 'insensitive' } },
+          { admissionId: { contains: q.search.trim(), mode: 'insensitive' } },
+        ],
+      }),
+    };
+    const rows = await this.prisma.student.findMany({
+      where,
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      take: 500,
+      select: {
+        id: true,
+        admissionId: true,
+        firstName: true,
+        lastName: true,
+        primarySupervisorId: true,
+        primarySupervisor: { select: { firstName: true, lastName: true } },
+      },
+    });
+    return rows.map((s) => ({
+      id: s.id,
+      admissionId: s.admissionId,
+      name: name(s),
+      supervisorId: s.primarySupervisorId,
+      supervisorName: name(s.primarySupervisor),
+    }));
+  }
+
+  /** Students the user may assign work to: their own for staff, everyone for managers and admins */
+  async assignableStudents(user: TrackerUser, search?: string) {
+    const scoped = user.role === UserRole.STAFF;
+    const rows = await this.listStudents({
+      search,
+      ...(scoped && { supervisorId: user.staffId ?? '00000000-0000-0000-0000-000000000000' }),
+    });
+    return rows;
+  }
+
+  async assignSupervisor(dto: AssignSupervisorDto) {
+    const studentIds = [...new Set(dto.studentIds)];
+    const found = await this.prisma.student.count({ where: { id: { in: studentIds } } });
+    if (found !== studentIds.length) throw new NotFoundException('One or more students were not found');
+
+    let supervisor: { id: string; managerId: string | null } | null = null;
+    if (dto.supervisorStaffId) {
+      const s = await this.prisma.staff.findUnique({
+        where: { id: dto.supervisorStaffId },
+        select: { id: true, managerId: true, maxStudents: true, user: { select: { role: true } } },
+      });
+      if (!s || (s.user.role !== UserRole.STAFF && s.user.role !== UserRole.MANAGER)) {
+        throw new BadRequestException('Pick a staff member or manager as the supervisor');
+      }
+      const limit = s.maxStudents ?? (await this.defaultLimit());
+      const already = await this.prisma.student.count({ where: { primarySupervisorId: s.id } });
+      const adding = await this.prisma.student.count({
+        where: { id: { in: studentIds }, NOT: { primarySupervisorId: s.id } },
+      });
+      if (already + adding > limit) {
+        throw new BadRequestException(
+          `This supervisor can take ${Math.max(limit - already, 0)} more student(s) (limit ${limit}). Raise their limit or pick someone else.`,
+        );
+      }
+      supervisor = { id: s.id, managerId: s.managerId };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.student.updateMany({
+        where: { id: { in: studentIds } },
+        data: { primarySupervisorId: supervisor?.id ?? null },
+      });
+      if (dto.moveOpenTasks && supervisor) {
+        await tx.workTask.updateMany({
+          where: { studentId: { in: studentIds }, status: { notIn: CLOSED_STATUSES } },
+          data: { reviewerStaffId: supervisor.id, managerStaffId: supervisor.managerId },
+        });
+      }
+    });
+    return { updated: studentIds.length };
+  }
+
+  async updateStaff(staffId: string, dto: UpdateStaffSupervisionDto) {
+    const staff = await this.prisma.staff.findUnique({ where: { id: staffId } });
+    if (!staff) throw new NotFoundException('Staff member not found');
+
+    if (dto.managerId) {
+      if (dto.managerId === staffId) throw new BadRequestException("Someone can't be their own manager");
+      const mgr = await this.prisma.staff.findUnique({
+        where: { id: dto.managerId },
+        select: { user: { select: { role: true } } },
+      });
+      if (!mgr || mgr.user.role !== UserRole.MANAGER) {
+        throw new BadRequestException('The reporting manager must have the Manager role');
+      }
+    }
+
+    return this.prisma.staff.update({
+      where: { id: staffId },
+      data: {
+        ...(dto.managerId !== undefined && { managerId: dto.managerId }),
+        ...(dto.maxStudents !== undefined && { maxStudents: dto.maxStudents }),
+      },
+      select: { id: true, managerId: true, maxStudents: true },
+    });
+  }
+
+  /** Whether a staff-like user may assign work to this student */
+  async canAssignTo(user: TrackerUser, studentId: string): Promise<boolean> {
+    if (isAdminRole(user.role) || user.role === UserRole.MANAGER) return true;
+    if (!user.staffId) return false;
+    const s = await this.prisma.student.findUnique({
+      where: { id: studentId },
+      select: { primarySupervisorId: true },
+    });
+    return s?.primarySupervisorId === user.staffId;
+  }
+}

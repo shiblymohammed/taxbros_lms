@@ -6,6 +6,7 @@ import {
   getAccessToken,
   getStoredUser,
   homePathForRole,
+  isStaffLike,
   loginRedirectUrl,
   refreshAccessToken,
   type SessionUser,
@@ -75,7 +76,7 @@ export function useSessionGuard({
             firstName: data.firstName ?? null,
             lastName: data.lastName ?? null,
             designation: data.designation ?? null,
-            ...(base.role === 'STAFF' ? { permissions: data.permissions ?? [] } : {}),
+            ...(isStaffLike(base.role) ? { permissions: data.permissions ?? [] } : {}),
           };
           localStorage.setItem('authUser', JSON.stringify(next));
           return next;
@@ -84,7 +85,7 @@ export function useSessionGuard({
           return base;
         }
       };
-      if (current.role === 'STAFF') {
+      if (isStaffLike(current.role)) {
         current = await refreshIdentity(current);
         if (cancelled) return;
         setUser(current);
@@ -105,12 +106,12 @@ export function useSessionGuard({
   // Staff in the admin area: only screens their permissions open (re-checked on every navigation)
   const staffBlocked =
     !!user &&
-    user.role === 'STAFF' &&
+    isStaffLike(user.role) &&
     !!staffByPermission &&
-    !staffCanOpen(pathname, user.permissions);
+    !staffCanOpen(pathname, user.permissions, user.role);
   useEffect(() => {
-    if (staffBlocked) router.replace(homePathForRole('STAFF'));
-  }, [staffBlocked, router]);
+    if (staffBlocked) router.replace(homePathForRole(user?.role));
+  }, [staffBlocked, router, user?.role]);
 
   return staffBlocked ? null : user;
 }

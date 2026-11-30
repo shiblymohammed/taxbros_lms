@@ -1,3 +1,4 @@
+import { isStaffLike } from '../auth/role-helpers';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClassStatus, EnrollmentStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -18,7 +19,7 @@ export class ClassAccessService {
 
   /** Classes the user may take attendance for; null means every class (administrators). */
   async teachableClassIds(user: AttendanceUser): Promise<string[] | null> {
-    if (user.role !== UserRole.STAFF) return null;
+    if (!isStaffLike(user.role)) return null;
     if (!user.staffId) return [];
     const rows = await this.prisma.classTeacher.findMany({
       where: { staffId: user.staffId },
@@ -39,7 +40,7 @@ export class ClassAccessService {
   }
 
   async assertCanTeachRegister(user: AttendanceUser, registerId: string): Promise<void> {
-    if (user.role !== UserRole.STAFF) return;
+    if (!isStaffLike(user.role)) return;
     const register = await this.prisma.studentAttendanceRegister.findUnique({
       where: { id: registerId },
       select: { classId: true },

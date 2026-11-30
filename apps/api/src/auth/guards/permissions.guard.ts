@@ -1,3 +1,4 @@
+import { isStaffLike } from '../role-helpers';
 import {
   Injectable,
   CanActivate,
@@ -95,7 +96,7 @@ export class PermissionsGuard implements CanActivate {
     }
 
     // STAFF permission check: Query StaffPermission table
-    if (user.role === UserRole.STAFF) {
+    if (isStaffLike(user.role)) {
       // Ensure staffId is present in user payload
       if (!user.staffId) {
         throw new ForbiddenException('Staff profile information is missing');

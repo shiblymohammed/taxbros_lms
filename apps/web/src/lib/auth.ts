@@ -6,7 +6,11 @@
  * - On a 401 the API client calls `refreshAccessToken()` once, then retries the request.
  */
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMINISTRATOR' | 'STAFF' | 'STUDENT';
+export type UserRole = 'SUPER_ADMIN' | 'ADMINISTRATOR' | 'MANAGER' | 'STAFF' | 'STUDENT';
+
+/** Managers are staff with work-approval authority: they get everything staff get */
+export const isStaffLike = (role: string | undefined | null): boolean =>
+  role === 'STAFF' || role === 'MANAGER';
 
 export interface SessionUser {
   id: string;
@@ -88,6 +92,8 @@ export function homePathForRole(role: UserRole | string | undefined): string {
     case 'SUPER_ADMIN':
     case 'ADMINISTRATOR':
       return '/admin/dashboard';
+    case 'MANAGER':
+      return '/staff/approvals';
     case 'STAFF':
       // Staff start the day by checking in
       return '/staff/check-in';
@@ -104,6 +110,7 @@ const ROLE_AREAS: Record<UserRole, string[]> = {
   ADMINISTRATOR: ['/admin', '/staff'],
   // Staff also open the admin screens their permissions allow (checked by AppShell)
   STAFF: ['/staff', '/admin'],
+  MANAGER: ['/staff', '/admin'],
   STUDENT: ['/student'],
 };
 

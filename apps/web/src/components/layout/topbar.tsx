@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Home, Search } from 'lucide-react';
+import { activeNavItem, NavIconGlyph } from './sidebar';
 import type { SessionUser } from '@/lib/auth';
 import { pageTrail } from '@/lib/breadcrumbs';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,9 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
   const back = crumbs.length > 1 ? crumbs.at(-2) : undefined;
   const home = nav[0];
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
+  // Entries kept out of the sidebar (Settings) sit here as icon buttons
+  const topbarLinks = nav.filter((item) => item.topbar);
+  const activeItem = activeNavItem(nav, pathname);
 
   // Ctrl K / ⌘ K opens page search from anywhere in the area
   useEffect(() => {
@@ -143,6 +147,30 @@ export function Topbar({ nav, pathname, user, signingOut, onSignOut, className }
           {shortcut}
         </kbd>
       </button>
+
+      {topbarLinks.map((item) => {
+        const isActive = item === activeItem;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-label={item.label}
+            title={item.label}
+            aria-current={isActive ? 'page' : undefined}
+            className={cn(
+              'group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+              isActive
+                ? 'border-flame/40 bg-flame/15 text-[#a8560c]'
+                : 'border-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800 lg:border-border lg:bg-slate-50 lg:hover:bg-white'
+            )}
+          >
+            <NavIconGlyph
+              icon={item.icon}
+              className="h-[18px] w-[18px] transition-transform duration-300 group-hover:rotate-45"
+            />
+          </Link>
+        );
+      })}
 
       {/* Phones and tablets: the menu (profile is in the bottom bar); laptops: the account menu */}
       <MobileMenuButton />

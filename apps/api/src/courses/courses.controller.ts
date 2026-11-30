@@ -1,3 +1,4 @@
+import { isStaffLike } from '../auth/role-helpers';
 import {
   Controller,
   Get,
@@ -190,7 +191,7 @@ export class CoursesController {
     @Req() req: any,
   ) {
     // Students enrol themselves (checked in the service); staff need MANAGE_COURSES
-    if (req.user.role === UserRole.STAFF) {
+    if (isStaffLike(req.user.role)) {
       await this.access.assertAny(req.user, [StaffPermissionType.MANAGE_COURSES]);
     }
     return this.coursesService.enrollStudent(
@@ -265,7 +266,7 @@ export class CoursesController {
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.STUDENT)
   @HttpCode(HttpStatus.OK)
   async unenrollStudent(@Param('id') enrollmentId: string, @Req() req: any) {
-    if (req.user.role === UserRole.STAFF) {
+    if (isStaffLike(req.user.role)) {
       await this.access.assertAny(req.user, [StaffPermissionType.MANAGE_COURSES]);
     }
     return this.coursesService.unenrollStudent(

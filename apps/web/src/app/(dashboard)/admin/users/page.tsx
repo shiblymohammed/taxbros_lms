@@ -58,6 +58,7 @@ const PAGE_SIZE = 20;
 const ROLE_LABEL: Record<UserRole, string> = {
   SUPER_ADMIN: 'Super admin',
   ADMINISTRATOR: 'Administrator',
+  MANAGER: 'Manager',
   STAFF: 'Staff',
   STUDENT: 'Student',
 };
@@ -304,6 +305,7 @@ export default function UsersPage() {
                   <SelectItem value="STUDENT">Students</SelectItem>
                 )}
                 {manageable.includes('STAFF') && <SelectItem value="STAFF">Staff</SelectItem>}
+                {!isStaffUser && <SelectItem value="MANAGER">Managers</SelectItem>}
                 {!isStaffUser && <SelectItem value="ADMINISTRATOR">Administrators</SelectItem>}
                 {!isStaffUser && <SelectItem value="SUPER_ADMIN">Super admins</SelectItem>}
               </SelectContent>

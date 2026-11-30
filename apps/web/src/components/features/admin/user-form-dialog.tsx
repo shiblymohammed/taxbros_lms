@@ -31,7 +31,10 @@ import type { UserRole } from '@/lib/auth';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { InlineWave } from '@/components/ui/wave-loader';
 
-type FormRole = 'STUDENT' | 'STAFF' | 'ADMINISTRATOR';
+type FormRole = 'STUDENT' | 'STAFF' | 'MANAGER' | 'ADMINISTRATOR';
+
+/** Staff and managers both have a staff profile */
+const hasStaffProfile = (role: FormRole) => role === 'STAFF' || role === 'MANAGER';
 
 interface FormState {
   role: FormRole;
@@ -71,7 +74,7 @@ function emptyForm(role: FormRole = 'STUDENT'): FormState {
 
 function fromUser(user: AdminUser): FormState {
   const base = emptyForm(
-    user.role === 'STAFF' ? 'STAFF' : user.role === 'STUDENT' ? 'STUDENT' : 'ADMINISTRATOR'
+    user.role === 'STAFF' || user.role === 'MANAGER' ? user.role : user.role === 'STUDENT' ? 'STUDENT' : 'ADMINISTRATOR'
   );
   const s = user.studentProfile;
   const st = user.staffProfile;
@@ -105,7 +108,7 @@ export function validateUserForm(f: FormState, isEdit: boolean): Record<string, 
     if (!f.admissionId.trim()) e.admissionId = 'Required';
     if (!f.admissionDate) e.admissionDate = 'Required';
   }
-  if (f.role === 'STAFF') {
+  if (hasStaffProfile(f.role)) {
     if (!f.staffId.trim()) e.staffId = 'Required';
     if (!f.designation.trim()) e.designation = 'Required';
     if (!f.department.trim()) e.department = 'Required';
@@ -183,7 +186,7 @@ export function UserFormDialog({
       if (isEdit && user) {
         const payload: Record<string, unknown> = { email: trim(form.email) };
         if (form.role === 'STUDENT') payload.studentProfile = studentProfile;
-        if (form.role === 'STAFF') payload.staffProfile = staffProfile;
+        if (hasStaffProfile(form.role)) payload.staffProfile = staffProfile;
         const saved = await usersApi.update(user.id, payload);
         onSaved(saved);
       } else {
@@ -192,7 +195,7 @@ export function UserFormDialog({
           password: form.password,
           role: form.role as UserRole,
           ...(form.role === 'STUDENT' ? { studentProfile } : {}),
-          ...(form.role === 'STAFF' ? { staffProfile } : {}),
+          ...(hasStaffProfile(form.role) ? { staffProfile } : {}),
         };
         const saved = await usersApi.create(payload);
         onSaved(saved, form.password);
@@ -267,6 +270,9 @@ export function UserFormDialog({
                   {(allowedRoles.includes('STAFF') || form.role === 'STAFF') && (
                     <SelectItem value="STAFF">Staff</SelectItem>
                   )}
+                  {(canCreateAdmins || form.role === 'MANAGER') && (
+                    <SelectItem value="MANAGER">Manager</SelectItem>
+                  )}
                   {(canCreateAdmins || form.role === 'ADMINISTRATOR') && (
                     <SelectItem value="ADMINISTRATOR">Administrator</SelectItem>
                   )}
@@ -319,7 +325,7 @@ export function UserFormDialog({
             </div>
           )}
 
-          {form.role === 'STAFF' && (
+          {hasStaffProfile(form.role) && (
             <div className="grid gap-4 sm:grid-cols-2">
               {field('staffId', 'Staff ID')}
               {field('designation', 'Designation')}

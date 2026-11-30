@@ -11,7 +11,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
-import { userDisplayName, userInitials, type SessionUser } from '@/lib/auth';
+import { isStaffLike, userDisplayName, userInitials, type SessionUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { InlineWave } from '@/components/ui/wave-loader';
 
@@ -19,6 +19,7 @@ import { InlineWave } from '@/components/ui/wave-loader';
 export const ROLE_NAMES: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
   ADMINISTRATOR: 'Admin',
+  MANAGER: 'Manager',
   STAFF: 'Staff',
   STUDENT: 'Student',
 };
@@ -26,6 +27,7 @@ export const ROLE_NAMES: Record<string, string> = {
 const ROLE_BADGE: Record<string, string> = {
   SUPER_ADMIN: 'bg-flame/15 text-[#a8560c] ring-flame/30',
   ADMINISTRATOR: 'bg-brand-soft text-brand-strong ring-brand/25',
+  MANAGER: 'bg-violet-50 text-violet-700 ring-violet-600/20',
   STAFF: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   STUDENT: 'bg-sky-50 text-sky-700 ring-sky-600/20',
 };
@@ -70,12 +72,14 @@ export function UserAvatar({ user, size = 'md' }: { user: SessionUser; size?: 'm
 }
 
 /** The links an account menu offers for this person */
-function accountLinks(user: SessionUser): Array<{ href: string; label: string; icon: LucideIcon }> {
+export function accountLinks(
+  user: SessionUser
+): Array<{ href: string; label: string; icon: LucideIcon }> {
   return [
     ...(user.role === 'STUDENT'
       ? [{ href: '/student/profile', label: 'My profile', icon: UserRound }]
       : []),
-    ...(user.role === 'STAFF'
+    ...(isStaffLike(user.role)
       ? [{ href: '/staff/check-in', label: 'My attendance', icon: CalendarCheck }]
       : []),
     { href: '/change-password', label: 'Change password', icon: KeyRound },

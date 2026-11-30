@@ -21,6 +21,7 @@ datasource db {
 enum UserRole {
   SUPER_ADMIN
   ADMINISTRATOR
+  MANAGER // Acharya work tracker: approves staff-reviewed work (has a Staff profile)
   STAFF
   STUDENT
 }
@@ -60,34 +61,39 @@ model User {
 }
 
 model Student {
-  id            String    @id @default(uuid())
-  userId        String    @unique
-  admissionId   String    @unique
-  firstName     String
-  lastName      String
-  dateOfBirth   DateTime?
-  gender        String?
-  phoneNumber   String?
-  address       String?
-  city          String?
-  state         String?
-  pincode       String?
-  admissionDate DateTime
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  admissionId         String    @unique
+  firstName           String
+  lastName            String
+  dateOfBirth         DateTime?
+  gender              String?
+  phoneNumber         String?
+  address             String?
+  city                String?
+  state               String?
+  pincode             String?
+  admissionDate       DateTime
+  // Work tracker: the staff member who reviews this student's work
+  primarySupervisorId String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   // Relations
   user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primarySupervisor Staff?              @relation("StudentSupervisor", fields: [primarySupervisorId], references: [id], onDelete: SetNull)
   classEnrollments  ClassEnrollment[]
   attendanceRecords StudentAttendance[]
   courseEnrollments CourseEnrollment[]
   lessonProgress    LessonProgress[]
   quizAttempts      QuizAttempt[]
   labAttempts       LabAttempt[]
+  workTasks         WorkTask[]
 
   // Indexes
   @@index([admissionId])
   @@index([userId])
+  @@index([primarySupervisorId])
   @@map("students")
 }
 
@@ -119,20 +125,30 @@ model Staff {
   joiningDate DateTime
   phoneNumber String?
   address     String?
+  // Work tracker: the manager (a Staff profile whose user has role MANAGER) this staff member reports to
+  managerId   String?
+  // Work tracker: how many students this staff member may supervise (null = institute default)
+  maxStudents Int?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   // Relations
-  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  permissions       StaffPermission[]
-  attendanceRecords StaffAttendance[]
-  classAssignments  ClassTeacher[]
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissions        StaffPermission[]
+  attendanceRecords  StaffAttendance[]
+  classAssignments   ClassTeacher[]
+  manager            Staff?            @relation("StaffManager", fields: [managerId], references: [id], onDelete: SetNull)
+  reports            Staff[]           @relation("StaffManager")
+  supervisedStudents Student[]         @relation("StudentSupervisor")
+  tasksToReview      WorkTask[]        @relation("TaskReviewer")
+  tasksToApprove     WorkTask[]        @relation("TaskManager")
 
   // Indexes
   @@index([staffId])
   @@index([userId])
   @@index([department])
   @@index([category])
+  @@index([managerId])
   @@map("staff")
 }
 
@@ -625,4 +641,101 @@ model InstituteSetting {
   updatedAt DateTime @updatedAt // stored in UTC (R6.7)
 
   @@map("institute_settings")
+}
+
+// ============================================================================
+// ACHARYA WORK TRACKER - Departments, tasks, workflow and activity log
+// ============================================================================
+
+model Department {
+  id                      String   @id @default(uuid())
+  name                    String   @unique
+  code                    String   @unique
+  description             String?
+  // When false, a staff-completed review closes the task without manager approval
+  managerApprovalRequired Boolean  @default(true)
+  isActive                Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  tasks WorkTask[]
+
+  @@index([isActive])
+  @@map("departments")
+}
+
+enum TaskStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  STAFF_REVIEW
+  STUDENT_CORRECTION
+  STAFF_REVIEW_COMPLETED
+  MANAGER_REVIEW
+  STAFF_CORRECTION
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model WorkTask {
+  id                      String       @id @default(uuid())
+  title                   String
+  instructions            String
+  departmentId            String
+  priority                TaskPriority @default(MEDIUM)
+  status                  TaskStatus   @default(ASSIGNED)
+  studentId               String
+  assignedByUserId        String
+  reviewerStaffId         String
+  managerStaffId          String?
+  dueAt                   DateTime
+  progressPercent         Int          @default(0)
+  correctionCount         Int          @default(0)
+  requiresManagerApproval Boolean      @default(true)
+  submittedAt             DateTime?
+  reviewedAt              DateTime?
+  approvedAt              DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  department Department  @relation(fields: [departmentId], references: [id])
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviewer   Staff       @relation("TaskReviewer", fields: [reviewerStaffId], references: [id])
+  manager    Staff?      @relation("TaskManager", fields: [managerStaffId], references: [id], onDelete: SetNull)
+  events     TaskEvent[]
+
+  @@index([studentId, status])
+  @@index([reviewerStaffId, status])
+  @@index([managerStaffId, status])
+  @@index([departmentId])
+  @@index([dueAt])
+  @@map("work_tasks")
+}
+
+// Append-only activity log: who did what to a task, and when
+model TaskEvent {
+  id          String      @id @default(uuid())
+  taskId      String
+  actorUserId String
+  actorRole   UserRole
+  action      String
+  fromStatus  TaskStatus?
+  toStatus    TaskStatus?
+  note        String?
+  createdAt   DateTime    @default(now())
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@index([actorUserId])
+  @@map("task_events")
 }

@@ -155,6 +155,43 @@ async function seedPeople(passwordHash: string, resetPasswords: boolean) {
     students.push(student);
   }
 
+  // Work tracker: a manager the staff report to, and a supervisor for every student
+  const managerUser = await upsertUser(
+    `manager1@${DOMAIN}`,
+    UserRole.MANAGER,
+    passwordHash,
+    resetPasswords
+  );
+  const manager = await prisma.staff.upsert({
+    where: { userId: managerUser.id },
+    update: {},
+    create: {
+      userId: managerUser.id,
+      staffId: 'TB-MGR-001',
+      firstName: 'Lakshmi',
+      lastName: 'Rao',
+      designation: 'Review Manager',
+      department: 'Taxation',
+      category: 'TEACHING',
+      joiningDate: new Date('2026-01-05'),
+    },
+  });
+  const [staff1, staff2] = await Promise.all(
+    ['TB-STF-001', 'TB-STF-002'].map((staffId) => prisma.staff.findUniqueOrThrow({ where: { staffId } }))
+  );
+  await prisma.staff.updateMany({
+    where: { id: { in: [staff1.id, staff2.id] }, managerId: null },
+    data: { managerId: manager.id },
+  });
+  await prisma.student.updateMany({
+    where: { id: { in: students.slice(0, 5).map((s) => s.id) }, primarySupervisorId: null },
+    data: { primarySupervisorId: staff1.id },
+  });
+  await prisma.student.updateMany({
+    where: { id: { in: students.slice(5).map((s) => s.id) }, primarySupervisorId: null },
+    data: { primarySupervisorId: staff2.id },
+  });
+
   return { superAdmin, students };
 }
 
@@ -458,6 +495,7 @@ async function main() {
   console.log('Seed complete.');
   console.log(`  Super admin: superadmin@${DOMAIN}`);
   console.log(`  Staff:       staff1@${DOMAIN} (marks attendance), staff2@${DOMAIN}`);
+  console.log(`  Manager:     manager1@${DOMAIN} (approves work; staff1 and staff2 report to them)`);
   console.log(`  Students:    student01@${DOMAIN} ... student10@${DOMAIN}`);
   console.log(
     process.env.SEED_PASSWORD

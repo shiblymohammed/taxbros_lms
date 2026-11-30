@@ -1,3 +1,4 @@
+import { isStaffLike } from '../auth/role-helpers';
 import {
   Controller,
   Get,
@@ -222,7 +223,7 @@ export class AttendanceController {
     @Request() req?: any
   ) {
     // Staff members can only view their own attendance
-    if (req.user.role === UserRole.STAFF) {
+    if (isStaffLike(req.user.role)) {
       const staff = await this.attendanceService['prisma'].staff.findUnique({
         where: { userId: req.user.userId },
       });

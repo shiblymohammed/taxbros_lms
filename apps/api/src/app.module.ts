@@ -25,6 +25,7 @@ import { QuizzesModule } from './quizzes/quizzes.module';
 import { LabModule } from './lab/lab.module';
 import { SettingsModule } from './settings/settings.module';
 import { StaffAccessModule } from './auth/staff-access.service';
+import { WorkTrackerModule } from './work-tracker/work-tracker.module';
 
 @Module({
   imports: [
@@ -87,6 +88,9 @@ import { StaffAccessModule } from './auth/staff-access.service';
 
     // Staff access to admin features (R2.7, R3)
     StaffAccessModule,
+
+    // Acharya work tracker: departments, supervision, task review workflow
+    WorkTrackerModule,
   ],
   controllers: [AppController],
   providers: [

@@ -1,3 +1,4 @@
+import { isStaffLike } from '../auth/role-helpers';
 import { Controller, Get, Query, UseGuards, Request, Param } from '@nestjs/common';
 import {
   ApiTags,
@@ -323,7 +324,7 @@ export class ReportsController {
     @Request() req?: any
   ) {
     // If the user is a staff member, enforce data isolation
-    if (req.user.role === UserRole.STAFF) {
+    if (isStaffLike(req.user.role)) {
       // Get the staff profile for the authenticated user
       const staff = await this.reportsService['prisma'].staff.findUnique({
         where: { userId: req.user.userId },
