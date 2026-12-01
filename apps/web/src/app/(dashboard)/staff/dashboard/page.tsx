@@ -88,12 +88,23 @@ export default function StaffDashboardPage() {
 
       {summary && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <StatTile label="Students" value={students.length} />
-          <StatTile label="Waiting on me" value={summary.waitingOnMe} tone="warn" />
-          <StatTile label="Open tasks" value={summary.open} />
-          <StatTile label="In correction" value={summary.corrections} />
+          {isManager ? (
+            <>
+              <StatTile label="Staff members" value={summary.staffMembers} />
+              <StatTile label="Student tasks" value={summary.total} />
+              <StatTile label="Pending approvals" value={summary.awaitingApproval} tone="warn" />
+              <StatTile label="Approved by me" value={summary.approvedByMe} tone="good" />
+            </>
+          ) : (
+            <>
+              <StatTile label="Students assigned" value={summary.studentsSupervised} />
+              <StatTile label="Tasks assigned" value={summary.assignedByMe} />
+              <StatTile label="Pending reviews" value={summary.waitingOnMe} tone="warn" />
+              <StatTile label="Reviewed" value={summary.reviewedByMe} tone="good" />
+            </>
+          )}
           <StatTile label="Overdue" value={summary.overdue} tone="warn" />
-          <StatTile label="Completed" value={summary.completed} tone="good" />
+          <StatTile label="In correction" value={summary.corrections} />
         </div>
       )}
 

@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PageContainer, PageHeader } from '@/components/layout/page-header';
+import { AdminWorkOverview } from '@/components/features/work-tracker/dashboard-cards';
 import { RouteLoading } from '@/components/shared/route-states';
 import { StatCard } from '@/components/shared/stat-card';
 import { AttendanceSummaryCard } from '@/components/features/attendance/attendance-summary-card';
@@ -127,6 +128,8 @@ export default function AdminDashboard() {
           tone="orange"
         />
       </section>
+
+      <AdminWorkOverview />
 
       <section
         aria-label={`Attendance on ${todayAttendance.date}`}

@@ -44,7 +44,8 @@ export function buildThrottlers(env: NodeJS.ProcessEnv = process.env): Throttler
     {
       name: THROTTLER_NAMES.login,
       ttl: num(env.LOGIN_RATE_WINDOW_MINUTES, 15) * MINUTE,
-      limit: num(env.LOGIN_RATE_LIMIT, 5),
+      // LOGIN_LOCKOUT=off: no sign-in rate limit
+      limit: env.LOGIN_LOCKOUT === 'off' ? 1_000_000 : num(env.LOGIN_RATE_LIMIT, 5),
       skipIf: (context) => !isLoginRequest(context),
     },
   ];

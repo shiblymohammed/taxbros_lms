@@ -7,6 +7,9 @@ import { RefreshTokenService } from './refresh-token.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 
+// Lockout is under test here: ignore a LOGIN_LOCKOUT=off picked up from .env
+delete process.env.LOGIN_LOCKOUT;
+
 /**
  * In-memory stand-in for the parts of Prisma that AuthService.login touches. The suite used to
  * write test users into the configured (development) database; it now runs entirely in memory

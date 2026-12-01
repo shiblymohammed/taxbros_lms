@@ -85,14 +85,18 @@ export class WorkTrackerController {
 
   @Post('departments')
   @Roles(UserRole.ADMINISTRATOR)
-  createDepartment(@Body() dto: CreateDepartmentDto) {
-    return this.departments.create(dto);
+  createDepartment(@CurrentUser() user: CurrentUserPayload, @Body() dto: CreateDepartmentDto) {
+    return this.departments.create(user, dto);
   }
 
   @Patch('departments/:id')
   @Roles(UserRole.ADMINISTRATOR)
-  updateDepartment(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateDepartmentDto) {
-    return this.departments.update(id, dto);
+  updateDepartment(
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDepartmentDto
+  ) {
+    return this.departments.update(user, id, dto);
   }
 
   // ---------------------------------------------------------------- supervision
@@ -118,17 +122,25 @@ export class WorkTrackerController {
 
   @Put('supervision/students')
   @Roles(UserRole.MANAGER)
-  assignSupervisor(@Body() dto: AssignSupervisorDto) {
-    return this.supervision.assignSupervisor(dto);
+  assignSupervisor(@CurrentUser() user: CurrentUserPayload, @Body() dto: AssignSupervisorDto) {
+    return this.supervision.assignSupervisor(user, dto);
+  }
+
+  /** Who changed supervision, reporting lines, limits or departments, and when */
+  @Get('supervision/history')
+  @Roles(UserRole.MANAGER)
+  supervisionHistory(@Query('limit') limit?: string) {
+    return this.supervision.history(Number(limit) || 50);
   }
 
   @Patch('supervision/staff/:staffId')
   @Roles(UserRole.ADMINISTRATOR)
   updateStaffSupervision(
+    @CurrentUser() user: CurrentUserPayload,
     @Param('staffId', ParseUUIDPipe) staffId: string,
     @Body() dto: UpdateStaffSupervisionDto
   ) {
-    return this.supervision.updateStaff(staffId, dto);
+    return this.supervision.updateStaff(user, staffId, dto);
   }
 
   // ---------------------------------------------------------------- tasks

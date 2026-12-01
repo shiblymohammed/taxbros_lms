@@ -1,5 +1,6 @@
 'use client';
 
+import { StudentWorkSection } from '@/components/features/work-tracker/dashboard-cards';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -25,7 +26,6 @@ import {
   LabShortcuts,
   QuietNote,
   SectionHeading,
-  StudentAppBar,
 } from '@/components/features/student/student-ui';
 import { PageContainer } from '@/components/layout/page-header';
 import { continueCourse, greeting, type StudentCourse } from '@/hooks/use-student-progress';
@@ -147,19 +147,16 @@ export default function StudentDashboardPage() {
       })),
   ];
 
-  // Phones: the TAXBROS app bar, then "Good morning, Ishaan 👋"
-  // The app bar is a direct child of the page container so it stays pinned while the page scrolls
   const header = (
-    <>
-      <StudentAppBar name={name} menu={<MobileMenuButton framed className="md:hidden" />} />
-      <div className="max-md:!mt-0">
-        <h1 className="font-display text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl">
-          {greeting()}, <span className="text-brand-strong">{firstName}</span>{' '}
-          <span aria-hidden="true">👋</span>
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-sm text-slate-500 sm:text-base">{greeting()},</p>
+        <h1 className="truncate font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+          {firstName} <span aria-hidden="true">👋</span>
         </h1>
-        <p className="mt-1 text-sm text-slate-500 sm:text-base">Let&apos;s keep learning today.</p>
       </div>
-    </>
+      <MobileMenuButton framed className="md:hidden" />
+    </div>
   );
 
   /* ---------- New student: not enrolled in anything yet ---------- */
@@ -197,6 +194,7 @@ export default function StudentDashboardPage() {
               </div>
             </section>
 
+            <StudentWorkSection />
             <section className="rounded-[1.25rem] border bg-white p-5 shadow-sm">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-base font-bold text-slate-900 sm:text-lg">Getting started</h2>
@@ -409,6 +407,7 @@ export default function StudentDashboardPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0 space-y-6">
           {hero}
+          <StudentWorkSection />
 
           <section
             aria-label="Shortcuts"

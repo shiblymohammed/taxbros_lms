@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException, NotFoundExcepti
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtTokenService, JwtPayload } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
-import { FailedLoginTrackerService } from './failed-login-tracker.service';
+import { FailedLoginTrackerService, lockoutDisabled } from './failed-login-tracker.service';
 import * as bcrypt from 'bcrypt';
 
 export interface LoginResponse {
@@ -91,7 +91,9 @@ export class AuthService {
       }
 
       throw new UnauthorizedException(
-        `Invalid credentials. ${remainingAttempts} ${remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before lockout.`,
+        lockoutDisabled()
+          ? 'Invalid credentials.'
+          : `Invalid credentials. ${remainingAttempts} ${remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before lockout.`,
       );
     }
 

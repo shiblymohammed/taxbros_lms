@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { InlineWave } from '@/components/ui/wave-loader';
 import { useToast } from '@/hooks/use-toast';
 import { getApiErrorMessage } from '@/lib/lab-validation';
+import { getStoredUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import {
   ACTION_META,
@@ -26,7 +27,9 @@ import {
   formatBytes,
   formatDateTime,
   formatMinutes,
+  supervisionApi,
   workTasksApi,
+  type Supervisor,
   type TaskDetail,
   type TaskFile,
   type TaskFileKind,
@@ -174,16 +177,22 @@ export function FilesCard({
                 {files.map((f, i) => (
                   <li
                     key={f.id}
-                    className={cn('flex items-center gap-3 p-3', i > 0 && 'bg-slate-50/60')}
+                    className={cn(
+                      'flex items-center gap-3 p-3',
+                      i > 0 && kind !== 'REFERENCE' && 'bg-slate-50/60'
+                    )}
                   >
                     <FileIcon name={f.fileName} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-900">
                         {f.fileName}{' '}
-                        <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          v{f.version}
-                          {i === 0 && files.length > 1 ? ' · latest' : ''}
-                        </span>
+                        {/* Reference documents are separate files; submissions and corrections are versions */}
+                        {kind !== 'REFERENCE' && (
+                          <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            v{f.version}
+                            {i === 0 && files.length > 1 ? ' · latest' : ''}
+                          </span>
+                        )}
                       </p>
                       <p className="text-xs text-slate-500">
                         {formatBytes(f.size)} · {f.uploadedByName} · {formatDateTime(f.createdAt)}
@@ -451,5 +460,102 @@ export function CommentsCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Managers and administrators move an open task to another reviewer */
+export function ReassignReviewer({
+  task,
+  onChanged,
+}: {
+  task: TaskDetail;
+  onChanged: (t: TaskDetail) => void;
+}) {
+  const { toast } = useToast();
+  const [allowed, setAllowed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState<Supervisor[]>([]);
+  const [choice, setChoice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const role = getStoredUser()?.role;
+    setAllowed(role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN');
+  }, []);
+
+  const closed = ['APPROVED', 'COMPLETED', 'CANCELLED'].includes(task.status);
+  if (!allowed || closed) return null;
+
+  const start = async () => {
+    setOpen(true);
+    setChoice('');
+    try {
+      setOptions((await supervisionApi.supervisors()).filter((s) => s.id !== task.reviewer.id));
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not load staff',
+        description: getApiErrorMessage(err),
+      });
+    }
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!choice) return;
+    setBusy(true);
+    try {
+      const t = await workTasksApi.reassign(task.id, choice);
+      onChanged(t);
+      setOpen(false);
+      toast({
+        title: 'Reviewer changed',
+        description: `${t.reviewer.name} now reviews this task.`,
+      });
+    } catch (err) {
+      toast({ variant: 'destructive', title: 'Not changed', description: getApiErrorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={start}
+        className="mt-1 block text-xs font-medium text-brand-strong hover:underline"
+      >
+        Change reviewer
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className="mt-2 space-y-2">
+      <select
+        value={choice}
+        onChange={(e) => setChoice(e.target.value)}
+        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+        aria-label="New reviewer"
+      >
+        <option value="">Pick a reviewer…</option>
+        {options.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name} · {s.role === 'MANAGER' ? 'Manager' : s.designation}
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!choice || busy}>
+          {busy ? <InlineWave /> : 'Save'}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      <p className="text-[11px] text-slate-500">
+        The new reviewer is notified. The manager follows their reporting line.
+      </p>
+    </form>
   );
 }

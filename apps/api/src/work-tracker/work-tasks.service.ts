@@ -196,7 +196,54 @@ export class WorkTasksService {
         count({ status: { notIn: CLOSED_STATUSES }, dueAt: { lt: now } }),
         count({ status: TaskStatus.MANAGER_REVIEW }),
       ]);
-    return { total, completed, open, corrections, waitingOnMe: waiting, overdue, awaitingApproval };
+    // Dashboard figures from the specification (staff: students, tasks assigned, reviewed;
+    // manager: staff members, approved)
+    const team = await this.supervision.teamStaffIds(user);
+    const [assignedByMe, reviewedTasks, approvedByMe, staffMembers, studentsSupervised] =
+      await Promise.all([
+        this.prisma.workTask.count({ where: { assignedByUserId: user.userId } }),
+        this.prisma.taskReview.findMany({
+          where: { reviewerUserId: user.userId, stage: 'STAFF' },
+          distinct: ['taskId'],
+          select: { taskId: true },
+        }),
+        this.prisma.taskReview.count({
+          where: { reviewerUserId: user.userId, outcome: 'APPROVE' },
+        }),
+        user.role === UserRole.STUDENT
+          ? Promise.resolve(0)
+          : this.prisma.staff.count({
+              where: {
+                user: {
+                  role: { in: [UserRole.STAFF, UserRole.MANAGER] },
+                  status: { not: 'INACTIVE' },
+                },
+                ...(team && { id: { in: team.filter((id) => id !== user.staffId) } }),
+              },
+            }),
+        user.role === UserRole.STUDENT
+          ? Promise.resolve(0)
+          : this.prisma.student.count({
+              where: team
+                ? { primarySupervisorId: { in: team } }
+                : { primarySupervisorId: { not: null } },
+            }),
+      ]);
+
+    return {
+      total,
+      completed,
+      open,
+      corrections,
+      waitingOnMe: waiting,
+      overdue,
+      awaitingApproval,
+      assignedByMe,
+      reviewedByMe: reviewedTasks.length,
+      approvedByMe,
+      staffMembers,
+      studentsSupervised,
+    };
   }
 
   async get(user: TrackerUser, id: string) {
@@ -425,16 +472,10 @@ export class WorkTasksService {
 
   /** Per-student task counts for the supervisor dashboard */
   async studentsOverview(user: TrackerUser) {
-    const studentWhere: Prisma.StudentWhereInput = isAdminRole(user.role)
-      ? { primarySupervisorId: { not: null } }
-      : user.role === UserRole.MANAGER
-        ? {
-            OR: [
-              { primarySupervisorId: user.staffId ?? '__none__' },
-              { primarySupervisor: { managerId: user.staffId ?? '__none__' } },
-            ],
-          }
-        : { primarySupervisorId: user.staffId ?? '__none__' };
+    const team = await this.supervision.teamStaffIds(user);
+    const studentWhere: Prisma.StudentWhereInput = team
+      ? { primarySupervisorId: { in: team } }
+      : { primarySupervisorId: { not: null } };
 
     const students = await this.prisma.student.findMany({
       where: studentWhere,

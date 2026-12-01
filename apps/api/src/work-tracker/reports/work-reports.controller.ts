@@ -43,8 +43,9 @@ class SendDailyDto {
 export class WorkReportsController {
   constructor(private readonly reports: WorkReportsService) {}
 
+  /** Students get their own performance; staff, managers and admins their scope */
   @Get()
-  @Roles(UserRole.STAFF)
+  @Roles(UserRole.STUDENT)
   report(@CurrentUser() user: CurrentUserPayload, @Query() q: ReportQueryDto) {
     return this.reports.report(user, q);
   }

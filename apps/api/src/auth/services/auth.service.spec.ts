@@ -7,6 +7,9 @@ import { JwtTokenService } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { FailedLoginTrackerService } from './failed-login-tracker.service';
 
+// Lockout is under test here: ignore a LOGIN_LOCKOUT=off picked up from .env
+delete process.env.LOGIN_LOCKOUT;
+
 /**
  * AuthService unit tests (R2, R36, R37).
  * Lockout is counted in memory per email by FailedLoginTrackerService (5 attempts, 15 minutes);

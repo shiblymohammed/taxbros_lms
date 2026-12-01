@@ -85,10 +85,6 @@ export default function LessonVideoPlayerPage() {
   const playerRef = useRef<HTMLVideoElement | null>(null);
   const resumedRef = useRef(false);
   const lastUpdateRef = useRef<number>(0);
-  // First watch: no skipping ahead past the furthest point watched. Rewatching a completed lesson is free.
-  const maxWatchedRef = useRef(0);
-  const completedRef = useRef(false);
-  const [skipNotice, setSkipNotice] = useState(false);
 
   // Course outline with lock state; reloaded after the lesson completes so the next step unlocks
   const loadOutline = useCallback(async () => {
@@ -107,8 +103,6 @@ export default function LessonVideoPlayerPage() {
     let cancelled = false;
     resumedRef.current = false;
     lastUpdateRef.current = 0;
-    maxWatchedRef.current = 0;
-    completedRef.current = false;
     (async () => {
       try {
         setLoading(true);
@@ -119,8 +113,6 @@ export default function LessonVideoPlayerPage() {
         if (cancelled) return;
         setLesson(l.data);
         setProgress(p.data);
-        maxWatchedRef.current = p.data.lastPosition || 0;
-        completedRef.current = p.data.status === 'COMPLETED';
         setError(null);
         setLocked(null);
       } catch (err) {
@@ -144,31 +136,6 @@ export default function LessonVideoPlayerPage() {
       cancelled = true;
     };
   }, [lessonId, courseId, loadOutline]);
-
-  useEffect(() => {
-    completedRef.current = progress?.status === 'COMPLETED';
-  }, [progress?.status]);
-
-  useEffect(() => {
-    if (!skipNotice) return;
-    const id = setTimeout(() => setSkipNotice(false), 4000);
-    return () => clearTimeout(id);
-  }, [skipNotice]);
-
-  /** On a first watch, send the video back if it jumped past what has been watched. True if it did. */
-  const blockSkip = (player: HTMLVideoElement) => {
-    if (completedRef.current) return false;
-    if ((player.currentTime || 0) > maxWatchedRef.current + 2) {
-      player.currentTime = maxWatchedRef.current;
-      setSkipNotice(true);
-      return true;
-    }
-    return false;
-  };
-
-  const handleSeeking = (event: SyntheticEvent<HTMLVideoElement>) => {
-    blockSkip(event.currentTarget);
-  };
 
   const markLocal = (status: ProgressData['status']) =>
     setCourseLessons((ls) => ls.map((l) => (l.lessonId === lessonId ? { ...l, status } : l)));
@@ -206,9 +173,6 @@ export default function LessonVideoPlayerPage() {
 
   const handleTimeUpdate = (event: SyntheticEvent<HTMLVideoElement>) => {
     const player = event.currentTarget;
-    // Some players skip without a "seeking" event: catch the jump here too
-    if (blockSkip(player)) return;
-    maxWatchedRef.current = Math.max(maxWatchedRef.current, player.currentTime || 0);
     const currentTime = Math.floor(player.currentTime || 0);
     if (currentTime - lastUpdateRef.current >= 10) {
       lastUpdateRef.current = currentTime;
@@ -394,22 +358,11 @@ export default function LessonVideoPlayerPage() {
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
               onTimeUpdate={handleTimeUpdate}
-              onSeeking={handleSeeking}
               onReady={resumeFromLastPosition}
               onLoadedMetadata={resumeFromLastPosition}
               config={{ youtube: { rel: 0 } }}
             />
           </div>
-
-          {skipNotice && (
-            <p
-              role="status"
-              className="flex items-center gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 md:mt-3 md:rounded-xl"
-            >
-              <Lock className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-              Skipping ahead opens after you have watched this lesson once. Going back is fine.
-            </p>
-          )}
 
           <div className="min-h-[60vh] bg-white px-4 pb-8 pt-5 sm:px-6 md:min-h-0 md:bg-transparent md:px-0 md:pb-0">
             <h1 className="font-display text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">

@@ -293,6 +293,17 @@ notes instead of files. Phase 2 adds the files.
 - [ ] P4.9 **Apply migration** `20261203090000_work_tracker_reports`
 - [ ] P4.10 Optional: native .xlsx export and work KPIs on the admin dashboard
 
+### Spec cross-check fixes: ✅ 30 Nov 2026
+- [x] G1 "Change reviewer" on the task page for managers and admins (notifies the new reviewer)
+- [x] G2 Student home shows "My work" (total / completed / pending / corrections + open tasks)
+- [x] G3 Admin dashboard "Work tracker" card (open, under review, awaiting approval, overdue, 30-day quality / on-time / review time, top staff, students needing help)
+- [x] G4 Reference documents can be attached when assigning a task
+- [x] G5 Students see "My performance" (score, on-time, quality, returns, attendance) on My Work
+- [x] G6 Dashboard figures per spec: staff (students assigned, tasks assigned, pending reviews, reviewed); manager (staff members, student tasks, pending approvals, approved); queue cards show "Submitted" time
+- [x] G7 `ActivityLog`: supervisor moves, reporting lines, limits and department changes recorded with who/when; shown under "Recent changes" on Supervision
+- [x] G8 Staff with no manager are included in every manager's team (tasks, dashboard, reports) and flagged on Supervision
+- [ ] **Apply migration** `20261204090000_work_tracker_activity_log`
+
 ### Cross-cutting (every phase)
 - [ ] Security: authorization tests per endpoint (student can't see another's task, staff can't see unsupervised students)
 - [ ] Update `docs/manuals/*` and `docs/API.md` / `openapi.json`

@@ -155,6 +155,16 @@ export interface TaskSummary {
   waitingOnMe: number;
   overdue: number;
   awaitingApproval: number;
+  /** Tasks this person assigned */
+  assignedByMe: number;
+  /** Tasks this person reviewed as staff */
+  reviewedByMe: number;
+  /** Approvals this person gave as manager */
+  approvedByMe: number;
+  /** Staff in their team (managers) / everyone (admins) */
+  staffMembers: number;
+  /** Students supervised by them (staff) or their team (managers) */
+  studentsSupervised: number;
 }
 
 export interface Paged<T> {
@@ -189,6 +199,15 @@ export interface Supervisor {
   maxStudents: number | null;
   limit: number;
   supervisedCount: number;
+}
+
+export interface ActivityEntry {
+  id: string;
+  action: string;
+  details: string;
+  entity: string;
+  createdAt: string;
+  actorName: string | null;
 }
 
 export interface SupervisedStudent {
@@ -230,6 +249,8 @@ export const supervisionApi = {
     supervisorStaffId: string | null;
     moveOpenTasks?: boolean;
   }) => (await apiClient.put<{ updated: number }>('/supervision/students', body)).data,
+  history: async (limit = 50) =>
+    (await apiClient.get<ActivityEntry[]>('/supervision/history', { params: { limit } })).data,
   updateStaff: async (
     staffId: string,
     body: { managerId?: string | null; maxStudents?: number | null }

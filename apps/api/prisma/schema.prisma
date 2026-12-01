@@ -885,3 +885,19 @@ model ScheduledJobRun {
 
   @@map("scheduled_job_runs")
 }
+
+// Audit trail for changes outside a task (supervision, reporting lines, limits, departments)
+model ActivityLog {
+  id          String   @id @default(uuid())
+  actorUserId String
+  actorRole   UserRole
+  entity      String // STUDENT | STAFF | DEPARTMENT
+  entityId    String
+  action      String
+  details     String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@map("activity_logs")
+}

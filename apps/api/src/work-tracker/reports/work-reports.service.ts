@@ -109,7 +109,23 @@ export class WorkReportsService {
   }
 
   private scopeName(user: TrackerUser) {
+    if (user.role === UserRole.STUDENT) return 'self';
     return isAdminRole(user.role) ? 'institute' : user.role === UserRole.MANAGER ? 'team' : 'mine';
+  }
+
+  /** Staff ids in the user's scope: null for everyone (admins); see SupervisionService.teamStaffIds */
+  private async teamIds(user: TrackerUser): Promise<string[] | null> {
+    if (isAdminRole(user.role)) return null;
+    if (user.role === UserRole.STUDENT) return [];
+    if (user.role !== UserRole.MANAGER) return user.staffId ? [user.staffId] : [];
+    const me = user.staffId ?? '__none__';
+    const rows = await this.prisma.staff.findMany({
+      where: {
+        OR: [{ id: me }, { managerId: me }, { managerId: null, user: { role: UserRole.STAFF } }],
+      },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   }
 
   private async build(
@@ -121,7 +137,9 @@ export class WorkReportsService {
     const fromAt = startOfDayInTz(range.from, tz);
     const toAt = startOfDayInTz(addDays(range.to, 1), tz);
     const admin = isAdminRole(user.role);
+    const student = user.role === UserRole.STUDENT;
     const meStaff = user.staffId ?? '__none__';
+    const teamIds = await this.teamIds(user);
 
     // Who is in scope
     const staffRows = await this.prisma.staff.findMany({
@@ -130,11 +148,7 @@ export class WorkReportsService {
           role: { in: [UserRole.STAFF, UserRole.MANAGER] },
           status: { not: UserStatus.INACTIVE },
         },
-        ...(admin
-          ? {}
-          : user.role === UserRole.MANAGER
-            ? { OR: [{ id: meStaff }, { managerId: meStaff }] }
-            : { id: meStaff }),
+        ...(teamIds && { id: { in: teamIds } }),
       },
       select: {
         id: true,
@@ -148,7 +162,6 @@ export class WorkReportsService {
       },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
     });
-    const team = staffRows.map((s) => s.id);
     const toStaff = (s: (typeof staffRows)[number]): RStaff => ({
       id: s.id,
       userId: s.userId,
@@ -161,9 +174,11 @@ export class WorkReportsService {
 
     const taskScope: Prisma.WorkTaskWhereInput = admin
       ? {}
-      : user.role === UserRole.MANAGER
-        ? { OR: [{ reviewerStaffId: { in: team } }, { managerStaffId: meStaff }] }
-        : { OR: [{ reviewerStaffId: meStaff }, { assignedByUserId: user.userId }] };
+      : student
+        ? { studentId: user.studentId ?? '__none__' }
+        : user.role === UserRole.MANAGER
+          ? { OR: [{ reviewerStaffId: { in: teamIds ?? [] } }, { managerStaffId: meStaff }] }
+          : { OR: [{ reviewerStaffId: meStaff }, { assignedByUserId: user.userId }] };
 
     const tasks = await this.prisma.workTask.findMany({
       where: {
@@ -203,10 +218,16 @@ export class WorkReportsService {
     const studentRows = await this.prisma.student.findMany({
       where: {
         user: { status: { not: UserStatus.INACTIVE } },
-        OR: [
-          { id: { in: [...studentIds] } },
-          admin ? { primarySupervisorId: { not: null } } : { primarySupervisorId: { in: team } },
-        ],
+        ...(student
+          ? { id: user.studentId ?? '__none__' }
+          : {
+              OR: [
+                { id: { in: [...studentIds] } },
+                teamIds
+                  ? { primarySupervisorId: { in: teamIds } }
+                  : { primarySupervisorId: { not: null } },
+              ],
+            }),
       },
       select: {
         id: true,

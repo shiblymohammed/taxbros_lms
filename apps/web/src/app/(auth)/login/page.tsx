@@ -88,21 +88,15 @@ function LoginForm() {
   };
 
   return (
-    <Card className="h-fit w-full max-w-sm rounded-2xl shadow-lg sm:p-2 lg:max-w-md lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none">
-      <CardHeader className="lg:px-0 lg:pb-8">
-        <CardTitle
-          role="heading"
-          aria-level={1}
-          className="font-display text-2xl font-extrabold lg:text-4xl"
-        >
+    <Card className="h-fit w-full max-w-sm rounded-2xl shadow-lg sm:p-2 lg:shadow-sm">
+      <CardHeader className="items-center text-center">
+        <CardTitle role="heading" aria-level={1} className="text-2xl">
           Sign in
         </CardTitle>
-        <CardDescription className="text-base">
-          Use the email and password your institute gave you.
-        </CardDescription>
+        <CardDescription>TAXBROS Learning Management System</CardDescription>
       </CardHeader>
-      <CardContent className="lg:px-0">
-        <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <CardContent>
+        <form onSubmit={onSubmit} noValidate className="space-y-4">
           {error && (
             <div
               role="alert"
@@ -140,7 +134,7 @@ function LoginForm() {
             />
           </div>
 
-          <Button type="submit" className="h-11 w-full text-base" disabled={submitting}>
+          <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? (
               <>
                 <InlineWave className="mr-2" /> Signing in…
@@ -152,8 +146,8 @@ function LoginForm() {
             )}
           </Button>
 
-          <p className="text-center text-sm text-muted-foreground lg:text-left">
-            Forgot your password? Ask the institute administrator to reset it.
+          <p className="text-center text-xs text-gray-500">
+            Forgotten your password? Ask the institute administrator to reset it.
           </p>
         </form>
       </CardContent>

@@ -1,6 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FailedLoginTrackerService } from './failed-login-tracker.service';
 
+// Lockout is under test here: ignore a LOGIN_LOCKOUT=off picked up from .env
+delete process.env.LOGIN_LOCKOUT;
+
 describe('FailedLoginTrackerService', () => {
   let service: FailedLoginTrackerService;
 
@@ -218,5 +221,18 @@ describe('FailedLoginTrackerService', () => {
       expect(service.isLocked(email1)).toBe(true);
       expect(service.isLocked(email2)).toBe(false);
     });
+  });
+});
+
+describe('FailedLoginTrackerService with LOGIN_LOCKOUT=off', () => {
+  afterEach(() => {
+    delete process.env.LOGIN_LOCKOUT;
+  });
+
+  it('never locks an account', () => {
+    process.env.LOGIN_LOCKOUT = 'off';
+    const tracker = new FailedLoginTrackerService();
+    for (let i = 0; i < 10; i++) tracker.recordFailedAttempt('a@b.test');
+    expect(tracker.isLocked('a@b.test')).toBe(false);
   });
 });

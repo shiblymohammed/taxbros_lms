@@ -1,18 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { AlertTriangle, CalendarClock, ChevronRight, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronRight, RotateCcw, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   PRIORITY_LABEL,
   PRIORITY_TONE,
   STATUS_LABEL,
   STATUS_TONE,
+  formatDateTime,
   formatDue,
   type TaskListItem,
   type TaskPriority,
   type TaskStatus,
 } from '@/lib/work-tracker';
+
+/** Stages where the reviewer or manager is working from a submission */
+const SUBMITTED_STAGES = ['SUBMITTED', 'STAFF_REVIEW', 'STAFF_CORRECTION', 'MANAGER_REVIEW'];
 
 export function StatusPill({ status, className }: { status: TaskStatus; className?: string }) {
   return (
@@ -126,6 +130,12 @@ export function TaskCards({
                 <span>
                   Reviewer: <span className="font-medium text-slate-700">{t.reviewer.name}</span>
                 </span>
+                {t.submittedAt && SUBMITTED_STAGES.includes(t.status) && (
+                  <span className="inline-flex items-center gap-1 font-medium text-indigo-700">
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" /> Submitted{' '}
+                    {formatDateTime(t.submittedAt)}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" /> Due{' '}
                   {formatDue(t.dueAt)}

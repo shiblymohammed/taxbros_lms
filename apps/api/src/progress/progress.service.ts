@@ -213,22 +213,6 @@ export class ProgressService {
    * @param duration - Total video duration in seconds
    * @returns true if position >= 90% of duration
    */
-  /**
-   * Furthest point a student can have reached by watching (not skipping) since the last saved position:
-   * up to double speed for the time that has passed, plus a little slack for network delays.
-   * The player saves every 10 seconds of playback, so honest watching always stays within it.
-   */
-  maxReachablePosition(
-    current: { lastPosition: number; updatedAt: Date } | null,
-    now: Date = new Date(),
-  ): number {
-    const SLACK_SECONDS = 15;
-    const MAX_PLAYBACK_RATE = 2;
-    if (!current) return SLACK_SECONDS;
-    const elapsed = Math.max(0, (now.getTime() - new Date(current.updatedAt).getTime()) / 1000);
-    return current.lastPosition + elapsed * MAX_PLAYBACK_RATE + SLACK_SECONDS;
-  }
-
   shouldAutoComplete(position: number, duration: number | null): boolean {
     if (!duration || duration <= 0) {
       return false;
@@ -257,7 +241,7 @@ export class ProgressService {
     studentId: string,
     updateDto: { position: number; watchedDuration?: number },
   ) {
-    const { position: requestedPosition, watchedDuration } = updateDto;
+    const { position, watchedDuration } = updateDto;
     // Verify lesson exists and get duration
     const lesson = await this.prisma.lesson.findUnique({
       where: { id: lessonId },
@@ -308,10 +292,7 @@ export class ProgressService {
       };
     }
 
-    // First watch: no skipping ahead. Accept at most what real playback could have reached since the
-    // last save (rewatching a completed lesson returned above, so seeking is free there).
-    const position = Math.min(requestedPosition, this.maxReachablePosition(currentProgress));
-
+    // Students may drag the video anywhere, on a first watch too: the position is saved as sent.
     // Calculate the incremental watched duration
     // If watchedDuration is provided, use it; otherwise calculate from position difference
     let watchedIncrement = 0;

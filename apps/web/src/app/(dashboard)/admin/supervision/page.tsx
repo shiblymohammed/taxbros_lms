@@ -17,7 +17,13 @@ import { useToast } from '@/hooks/use-toast';
 import { getStoredUser } from '@/lib/auth';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { cn } from '@/lib/utils';
-import { supervisionApi, type SupervisedStudent, type Supervisor } from '@/lib/work-tracker';
+import {
+  formatDateTime,
+  supervisionApi,
+  type ActivityEntry,
+  type SupervisedStudent,
+  type Supervisor,
+} from '@/lib/work-tracker';
 
 const NONE = '__none__';
 const ALL = '__all__';
@@ -47,6 +53,18 @@ export default function SupervisionPage() {
   const [savingStaff, setSavingStaff] = useState<string | null>(null);
 
   const managers = useMemo(() => supervisors.filter((s) => s.role === 'MANAGER'), [supervisors]);
+  const unmanaged = supervisors.filter((s) => s.role === 'STAFF' && !s.managerId);
+  const [history, setHistory] = useState<ActivityEntry[]>([]);
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await supervisionApi.history(30));
+    } catch {
+      setHistory([]);
+    }
+  }, []);
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   const loadSupervisors = useCallback(async () => {
     try {
@@ -110,7 +128,7 @@ export default function SupervisionPage() {
       });
       toast({ title: `${res.updated} student(s) updated` });
       setSelected(new Set());
-      await Promise.all([loadStudents(), loadSupervisors()]);
+      await Promise.all([loadStudents(), loadSupervisors(), loadHistory()]);
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -130,6 +148,7 @@ export default function SupervisionPage() {
     try {
       await supervisionApi.updateStaff(s.id, body);
       await loadSupervisors();
+      loadHistory();
     } catch (err) {
       toast({ variant: 'destructive', title: 'Not changed', description: getApiErrorMessage(err) });
     } finally {
@@ -151,6 +170,17 @@ export default function SupervisionPage() {
         </CardHeader>
         <CardContent>
           <h2 className="mb-3 text-sm font-semibold text-slate-900">Staff and managers</h2>
+          {unmanaged.length > 0 && (
+            <p
+              role="note"
+              className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              {unmanaged.length} staff member{unmanaged.length === 1 ? ' has' : 's have'} no
+              reporting manager ({unmanaged.map((u) => u.name).join(', ')}). Every manager sees
+              their work until one is set
+              {isAdmin ? ' below' : ' by an administrator'}.
+            </p>
+          )}
           {supervisors.length === 0 ? (
             <p className="text-sm text-slate-500">
               No staff yet. Create staff and manager accounts under Users.
@@ -376,6 +406,36 @@ export default function SupervisionPage() {
                 </tbody>
               </table>
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Recent changes</CardTitle>
+          <CardDescription>
+            Who changed supervisors, reporting lines, limits or departments, and when.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {history.length === 0 ? (
+            <p className="text-sm text-slate-500">No changes recorded yet.</p>
+          ) : (
+            <ol className="space-y-2">
+              {history.map((h) => (
+                <li
+                  key={h.id}
+                  className="flex flex-col gap-0.5 border-b border-slate-100 pb-2 text-sm last:border-0 sm:flex-row sm:gap-3"
+                >
+                  <span className="shrink-0 text-xs text-slate-500 sm:w-36">
+                    {formatDateTime(h.createdAt)}
+                  </span>
+                  <span className="min-w-0 text-slate-800">
+                    {h.details} <span className="text-slate-500">· {h.actorName ?? 'Someone'}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           )}
         </CardContent>
       </Card>

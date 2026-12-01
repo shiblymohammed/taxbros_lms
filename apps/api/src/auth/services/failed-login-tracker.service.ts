@@ -17,6 +17,9 @@ interface LoginAttempt {
  * 
  * **Validates Requirements:** R37 (Session Management)
  */
+/** LOGIN_LOCKOUT=off turns off account lockout and the sign-in rate limit (e.g. for demos) */
+export const lockoutDisabled = () => process.env.LOGIN_LOCKOUT === 'off';
+
 @Injectable()
 export class FailedLoginTrackerService {
   // In-memory storage: Map<email, LoginAttempt>
@@ -32,6 +35,7 @@ export class FailedLoginTrackerService {
    * @returns New attempt count
    */
   recordFailedAttempt(email: string): number {
+    if (lockoutDisabled()) return 0;
     const attempt = this.attempts.get(email) || { count: 0, lockedUntil: null };
     attempt.count += 1;
     
@@ -52,6 +56,7 @@ export class FailedLoginTrackerService {
    * @returns True if locked, false otherwise
    */
   isLocked(email: string): boolean {
+    if (lockoutDisabled()) return false;
     const attempt = this.attempts.get(email);
     
     if (!attempt || !attempt.lockedUntil) {

@@ -42,7 +42,7 @@ import {
   type TaskDetail,
 } from '@/lib/work-tracker';
 import { OverduePill, PriorityText, ProgressBar, StatusPill } from './task-ui';
-import { CommentsCard, FilesCard, ReviewsCard, TimerCard } from './task-sections';
+import { CommentsCard, FilesCard, ReassignReviewer, ReviewsCard, TimerCard } from './task-sections';
 
 /** One task: details, the actions the viewer may take now, progress and the full history */
 export function TaskDetailScreen({ id, backHref }: { id: string; backHref: string }) {
@@ -324,6 +324,7 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
               </Fact>
               <Fact icon={UserRound} label="Reviewer">
                 {task.reviewer.name}
+                <ReassignReviewer task={task} onChanged={setTask} />
               </Fact>
               <Fact icon={ShieldCheck} label="Manager approval">
                 {task.requiresManagerApproval
@@ -431,7 +432,7 @@ function Fact({
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
       <div className="min-w-0">
         <p className="text-xs text-slate-500">{label}</p>
-        <p className="font-medium text-slate-800">{children}</p>
+        <div className="font-medium text-slate-800">{children}</div>
       </div>
     </div>
   );

@@ -61,6 +61,6 @@ describe('work tracker access', () => {
     const staff = visibleTasksWhere({ userId: 'u', role: UserRole.STAFF, staffId: 'staff-1' });
     expect(staff.OR).toHaveLength(2);
     const mgr = visibleTasksWhere({ userId: 'u', role: UserRole.MANAGER, staffId: 'mgr-1' });
-    expect(mgr.OR).toHaveLength(5);
+    expect(mgr.OR).toHaveLength(6);
   });
 });

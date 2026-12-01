@@ -21,6 +21,8 @@ import { useToast } from '@/hooks/use-toast';
 import { getStoredUser } from '@/lib/auth';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import {
+  FILE_ACCEPT,
+  MAX_FILE_MB,
   PRIORITY_LABEL,
   departmentsApi,
   supervisionApi,
@@ -63,6 +65,26 @@ export default function NewTaskPage() {
   const [dueTime, setDueTime] = useState('18:00');
   const [reviewerId, setReviewerId] = useState(SUPERVISOR_DEFAULT);
   const [saving, setSaving] = useState(false);
+  const [refFiles, setRefFiles] = useState<File[]>([]);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
+
+  const addFiles = (list: FileList | null) => {
+    if (!list) return;
+    const ok: File[] = [];
+    const rejected: string[] = [];
+    for (const f of Array.from(list)) {
+      const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+      if (
+        !FILE_ACCEPT.split(',').includes(ext) ||
+        f.size > MAX_FILE_MB * 1024 * 1024 ||
+        f.size === 0
+      ) {
+        rejected.push(f.name);
+      } else ok.push(f);
+    }
+    setRefFiles((prev) => [...prev, ...ok].slice(0, 10));
+    setError(rejected.length ? `Skipped (type or size not allowed): ${rejected.join(', ')}` : null);
+  };
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -117,7 +139,24 @@ export default function NewTaskPage() {
         ...(canPickReviewer &&
           reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
       });
-      toast({ title: 'Task assigned', description: `${task.student.name} can see it now.` });
+      // Reference documents go up right after the task exists
+      const failed: string[] = [];
+      for (const [i, f] of refFiles.entries()) {
+        setUploadNote(`Uploading ${i + 1} of ${refFiles.length}: ${f.name}`);
+        try {
+          await workTasksApi.uploadFile(task.id, 'REFERENCE', f);
+        } catch {
+          failed.push(f.name);
+        }
+      }
+      setUploadNote(null);
+      toast({
+        title: 'Task assigned',
+        description: failed.length
+          ? `Not uploaded: ${failed.join(', ')}. Add them on the task page.`
+          : `${task.student.name} can see it now.`,
+        ...(failed.length && { variant: 'destructive' as const }),
+      });
       router.push(`/staff/tasks/${task.id}`);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Could not assign the task'));
@@ -267,6 +306,44 @@ export default function NewTaskPage() {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="ref-files">Reference documents (optional)</Label>
+              <Input
+                id="ref-files"
+                type="file"
+                multiple
+                accept={FILE_ACCEPT}
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = '';
+                }}
+                className="h-auto py-2"
+              />
+              <p className="text-xs text-slate-500">
+                Excel, PDF, Word, CSV or images, up to {MAX_FILE_MB} MB each (10 files at most).
+              </p>
+              {refFiles.length > 0 && (
+                <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
+                  {refFiles.map((f, i) => (
+                    <li
+                      key={`${f.name}-${i}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span className="truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        className="text-xs text-red-700 hover:underline"
+                        onClick={() => setRefFiles(refFiles.filter((_, j) => j !== i))}
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             {canPickReviewer && (
               <div className="space-y-2">
                 <Label>Reviewer</Label>
@@ -291,6 +368,11 @@ export default function NewTaskPage() {
               </div>
             )}
 
+            {uploadNote && (
+              <p className="text-sm text-slate-600" aria-live="polite">
+                {uploadNote}
+              </p>
+            )}
             {error && (
               <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
                 {error}
@@ -302,7 +384,7 @@ export default function NewTaskPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? <InlineWave /> : 'Assign task'}
+                {saving ? <InlineWave label={uploadNote ?? undefined} /> : 'Assign task'}
               </Button>
             </div>
           </form>
