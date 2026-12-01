@@ -76,7 +76,7 @@ describe('AuthService.changePassword (R36.1, R36.5, R36.6)', () => {
       createRefreshToken: jest.fn().mockResolvedValue({ token: 'new-refresh', expiresAt: new Date() }),
     };
     const jwt = { generateAccessToken: jest.fn().mockReturnValue('new-access') };
-    service = new AuthService(prisma, jwt as any, refreshTokens, {} as any);
+    service = new AuthService(prisma, jwt as any, refreshTokens);
   });
 
   it('rejects a wrong current password', async () => {

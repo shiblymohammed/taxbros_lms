@@ -23,13 +23,8 @@ function loginErrorMessage(err: any): string {
   const text = Array.isArray(message) ? message.join('; ') : message;
 
   if (status === 401) return 'Incorrect email or password.';
-  if (status === 429) {
-    // Account lockout (AuthService) explains itself; the IP rate limit returns a generic message
-    if (text && /locked/i.test(text)) return text;
-    const retryAfter = Number(err?.response?.headers?.['retry-after']);
-    const minutes = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter / 60) : 15;
-    return `Too many sign-in attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
-  }
+  // Sign-in has no lockout or waiting time; only the general API traffic limit can answer 429
+  if (status === 429) return 'The server is busy. Please try again in a moment.';
   if (status === 403) return text || 'This account is not allowed to sign in.';
   if (status === 400) return text || 'Please enter a valid email and password.';
   if (!err?.response) return 'Cannot reach the server. Check your connection and try again.';

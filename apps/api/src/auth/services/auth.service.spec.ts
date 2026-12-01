@@ -1,23 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, HttpStatus, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtTokenService } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
-import { FailedLoginTrackerService } from './failed-login-tracker.service';
-
-// Lockout is under test here: ignore a LOGIN_LOCKOUT=off picked up from .env
-delete process.env.LOGIN_LOCKOUT;
 
 /**
  * AuthService unit tests (R2, R36, R37).
- * Lockout is counted in memory per email by FailedLoginTrackerService (5 attempts, 15 minutes);
- * the real tracker is used so the two are tested together.
+ * There is no sign-in lockout: wrong passwords never make anyone wait.
  */
 describe('AuthService', () => {
   let service: AuthService;
-  let tracker: FailedLoginTrackerService;
 
   const mockUser = {
     id: 'test-user-id',
@@ -51,7 +45,6 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
-        FailedLoginTrackerService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtTokenService, useValue: jwt },
         { provide: RefreshTokenService, useValue: refreshTokens },
@@ -59,7 +52,6 @@ describe('AuthService', () => {
     }).compile();
 
     service = module.get(AuthService);
-    tracker = module.get(FailedLoginTrackerService);
     prisma.user.findUnique.mockResolvedValue({ ...mockUser });
     prisma.user.update.mockResolvedValue({});
   });
@@ -71,63 +63,51 @@ describe('AuthService', () => {
   }
 
   describe('login', () => {
-    it('returns tokens and the user, records the login time and resets earlier failures', async () => {
+    it('returns tokens and the user, and records the login time, even after wrong passwords', async () => {
       await failLogin(2);
       const result = await service.login(mockUser.email, 'correctPassword');
 
       expect(result).toMatchObject({
         accessToken: 'mock-access-token',
         refreshToken: 'mock-refresh-token',
-        user: { id: mockUser.id, email: mockUser.email, role: 'STUDENT', mustChangePassword: false },
+        user: {
+          id: mockUser.id,
+          email: mockUser.email,
+          role: 'STUDENT',
+          mustChangePassword: false,
+        },
       });
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: mockUser.id },
         data: { lastLoginAt: expect.any(Date) },
       });
-      expect(tracker.getAttemptCount(mockUser.email)).toBe(0);
     });
 
-    it('counts down remaining attempts on wrong passwords', async () => {
-      await expect(service.login(mockUser.email, 'wrong')).rejects.toThrow('4 attempts remaining');
-      await failLogin(2);
-      await expect(service.login(mockUser.email, 'wrong')).rejects.toThrow('1 attempt remaining');
+    it('rejects a wrong password with 401 and no attempt countdown', async () => {
+      const err = await service.login(mockUser.email, 'wrong').catch((e) => e);
+      expect(err).toBeInstanceOf(UnauthorizedException);
+      expect(err.message).toBe('Invalid email or password');
     });
 
-    it('locks the account with 429 on the 5th failure and refuses even the right password', async () => {
-      await failLogin(4);
-      const fifth = await service.login(mockUser.email, 'wrong').catch((e) => e);
-      expect(fifth.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
-      expect(fifth.message).toMatch(/temporarily locked.*15 minutes/);
-
-      const locked = await service.login(mockUser.email, 'correctPassword').catch((e) => e);
-      expect(locked.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
-      expect(jwt.generateAccessToken).not.toHaveBeenCalled();
-    });
-
-    it('allows login again once the lockout has expired', async () => {
-      jest.useFakeTimers({ now: new Date('2026-11-21T10:00:00Z') });
-      try {
-        await failLogin(5);
-        expect(tracker.isLocked(mockUser.email)).toBe(true);
-
-        jest.setSystemTime(new Date('2026-11-21T10:16:00Z'));
-        await expect(service.login(mockUser.email, 'correctPassword')).resolves.toMatchObject({
-          accessToken: 'mock-access-token',
-        });
-      } finally {
-        jest.useRealTimers();
-      }
+    it('never locks the account: the right password works after many wrong ones', async () => {
+      await failLogin(20);
+      await expect(service.login(mockUser.email, 'correctPassword')).resolves.toMatchObject({
+        accessToken: 'mock-access-token',
+      });
     });
 
     it('rejects inactive accounts (R1.8)', async () => {
       prisma.user.findUnique.mockResolvedValue({ ...mockUser, status: 'INACTIVE' });
-      await expect(service.login(mockUser.email, 'correctPassword')).rejects.toThrow(UnauthorizedException);
+      await expect(service.login(mockUser.email, 'correctPassword')).rejects.toThrow(
+        UnauthorizedException
+      );
     });
 
-    it('gives the same message for unknown emails and still counts the attempt', async () => {
+    it('gives the same message for unknown emails', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      await expect(service.login('nobody@example.com', 'x')).rejects.toThrow('Invalid email or password');
-      expect(tracker.getAttemptCount('nobody@example.com')).toBe(1);
+      await expect(service.login('nobody@example.com', 'x')).rejects.toThrow(
+        'Invalid email or password'
+      );
     });
   });
 
@@ -139,18 +119,25 @@ describe('AuthService', () => {
       expect(bcrypt.getRounds(data.passwordHash)).toBe(12);
       expect(data.mustChangePassword).toBe(false);
       expect(refreshTokens.invalidateAllUserTokens).toHaveBeenCalledWith(mockUser.id);
-      expect(result).toEqual({ accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token' });
+      expect(result).toEqual({
+        accessToken: 'mock-access-token',
+        refreshToken: 'mock-refresh-token',
+      });
     });
 
     it('rejects a wrong current password without changing anything', async () => {
-      await expect(service.changePassword(mockUser.id, 'wrong', 'N3w#Password')).rejects.toThrow(BadRequestException);
+      await expect(service.changePassword(mockUser.id, 'wrong', 'N3w#Password')).rejects.toThrow(
+        BadRequestException
+      );
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(refreshTokens.invalidateAllUserTokens).not.toHaveBeenCalled();
     });
 
     it('throws NotFound for an unknown user', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      await expect(service.changePassword('missing', 'a', 'N3w#Password')).rejects.toThrow(NotFoundException);
+      await expect(service.changePassword('missing', 'a', 'N3w#Password')).rejects.toThrow(
+        NotFoundException
+      );
     });
   });
 });

@@ -86,7 +86,7 @@ form validation. `500` responses never include internal details; the cause is in
 | 403 | Signed in but not allowed (role, permission, or someone else's record); deactivated account |
 | 404 | Record not found |
 | 409 | Conflict, e.g. duplicate email or admission ID |
-| 429 | Rate limit or account lockout; see `Retry-After` |
+| 429 | Rate limit; see `Retry-After` |
 | 500 | Unexpected server error |
 
 ## Rate limits
@@ -95,8 +95,8 @@ form validation. `500` responses never include internal details; the cause is in
 |---|---|---|---|
 | Per user | 100 requests / minute | User ID from a valid token | `USER_RATE_LIMIT` |
 | Per IP address | 500 requests / minute | Client IP | `IP_RATE_LIMIT` |
-| Login | 5 attempts / 15 minutes | Client IP, `POST /api/auth/login` only | `LOGIN_RATE_LIMIT`, `LOGIN_RATE_WINDOW_MINUTES` |
 
+Sign-in has no separate limit and no account lockout: wrong passwords never make anyone wait.
 Exceeding a limit returns `429` with a `Retry-After` header in seconds. Limits are counted per API process,
 so with 2 PM2 instances the effective limit can be up to twice the setting. Behind Nginx, set `TRUST_PROXY=1`.
 

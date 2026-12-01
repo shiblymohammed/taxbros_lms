@@ -1,8 +1,12 @@
-import { BadRequestException, Injectable, UnauthorizedException, NotFoundException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtTokenService, JwtPayload } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
-import { FailedLoginTrackerService, lockoutDisabled } from './failed-login-tracker.service';
 import * as bcrypt from 'bcrypt';
 
 export interface LoginResponse {
@@ -26,31 +30,18 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtTokenService: JwtTokenService,
-    private readonly refreshTokenService: RefreshTokenService,
-    private readonly failedLoginTracker: FailedLoginTrackerService,
+    private readonly refreshTokenService: RefreshTokenService
   ) {}
 
   /**
-   * Login method: validate credentials and generate tokens
-   * Uses in-memory FailedLoginTracker for rate limiting and account lockout
+   * Login method: validate credentials and generate tokens.
+   * There is no sign-in lockout or waiting time after wrong passwords (removed on request).
    * @param email User email
    * @param password User password (plain text)
    * @returns Login response with access token, refresh token, and user info
    * @throws UnauthorizedException if credentials are invalid
-   * @throws HttpException (429) if account is locked
    */
   async login(email: string, password: string): Promise<LoginResponse> {
-    // Check if account is locked (in-memory tracker)
-    if (this.failedLoginTracker.isLocked(email)) {
-      const remainingSeconds = this.failedLoginTracker.getLockoutTimeRemaining(email);
-      const remainingMinutes = Math.ceil(remainingSeconds / 60);
-      
-      throw new HttpException(
-        `Account is temporarily locked due to too many failed login attempts. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? 's' : ''}.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
     // Find user by email
     const user = await this.prisma.user.findUnique({
       where: { email },
@@ -61,8 +52,7 @@ export class AuthService {
     });
 
     if (!user) {
-      // Record failed attempt even for non-existent users to prevent enumeration
-      this.failedLoginTracker.recordFailedAttempt(email);
+      // Same message as a wrong password, so it does not reveal which emails exist
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -75,30 +65,8 @@ export class AuthService {
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isPasswordValid) {
-      // Record failed attempt in in-memory tracker
-      this.failedLoginTracker.recordFailedAttempt(email);
-      const remainingAttempts = this.failedLoginTracker.getRemainingAttempts(email);
-
-      // Check if account is now locked after this attempt
-      if (this.failedLoginTracker.isLocked(email)) {
-        const remainingSeconds = this.failedLoginTracker.getLockoutTimeRemaining(email);
-        const remainingMinutes = Math.ceil(remainingSeconds / 60);
-        
-        throw new HttpException(
-          `Account is temporarily locked due to too many failed login attempts. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? 's' : ''}.`,
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-
-      throw new UnauthorizedException(
-        lockoutDisabled()
-          ? 'Invalid credentials.'
-          : `Invalid credentials. ${remainingAttempts} ${remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before lockout.`,
-      );
+      throw new UnauthorizedException('Invalid email or password');
     }
-
-    // Reset failed login attempts on successful login (in-memory tracker)
-    this.failedLoginTracker.resetAttempts(email);
 
     // Update last login time in database
     await this.prisma.user.update({
@@ -174,7 +142,7 @@ export class AuthService {
     // Rotate refresh token (invalidate old, create new)
     const { token: newRefreshToken } = await this.refreshTokenService.rotateRefreshToken(
       refreshToken,
-      user.id,
+      user.id
     );
 
     return {
@@ -243,7 +211,7 @@ export class AuthService {
   async changePassword(
     userId: string,
     currentPassword: string,
-    newPassword: string,
+    newPassword: string
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

@@ -29,7 +29,7 @@ The demo data was loaded with `pnpm --filter api exec prisma db seed` and the st
 | Scenario | Evidence | Result |
 |---|---|---|
 | Sign in, tokens, refresh rotation, sign out | `auth/services/*.spec.ts`, `auth/controllers/auth.controller.spec.ts` (66 tests) | Pass |
-| 5 failed sign-ins lock the account for 15 minutes | `auth-failed-login.integration.spec.ts`, `failed-login-tracker.service.spec.ts` | Pass |
+| Wrong passwords never lock the account or make anyone wait (lockout removed) | `auth.service.spec.ts`, `throttling.spec.ts` | Pass |
 | Rate limits (100/min per user, 5 logins per 15 min) | `common/throttling/throttling.spec.ts` | Pass |
 | Forced password change, change and reset password | `auth/password-management.spec.ts`, `app/change-password/page.test.tsx` | Pass |
 | Deactivated user can't sign in and is signed out everywhere | `users.service.spec.ts`, `password-management.spec.ts` | Pass |
