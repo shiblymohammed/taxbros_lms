@@ -39,6 +39,7 @@ import {
   ItrValidationScreenView,
   ItrVerifyReturnView,
 } from './itr-preview-verify-views';
+import { useLabsHome } from '@/lib/labs-home';
 
 const SESSION_STORAGE_KEY = 'taxbros_itr_lab_portal_v4';
 
@@ -189,6 +190,7 @@ function ItrOnboardingIllustration() {
 
 export function ItrEfilingPortal() {
   const router = useRouter();
+  const labsHome = useLabsHome();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -618,7 +620,7 @@ export function ItrEfilingPortal() {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => router.push('/student/labs')}
+              onClick={() => router.push(labsHome)}
               className="inline-flex items-center gap-1.5 font-medium text-[#1e3a8a] hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" />

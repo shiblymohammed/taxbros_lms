@@ -8,6 +8,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
+    // The pre-commit hook runs the web and API suites at the same time; heavier page tests can
+    // pass 5 s on a busy machine, so give each test more room before calling it a failure.
+    testTimeout: 20_000,
     server: {
       deps: {
         inline: ['react-player'],

@@ -70,6 +70,7 @@ import {
   DEFAULT_VERIFICATION_STATE,
   type VerificationFormState,
 } from './gst-verification-tab';
+import { useLabsHome } from '@/lib/labs-home';
 
 type RegistrationMode = 'NEW_REGISTRATION' | 'TRN';
 
@@ -415,6 +416,7 @@ function SimulatedCaptchaGraphic({
 
 export function GstPortalRegistration() {
   const router = useRouter();
+  const labsHome = useLabsHome();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -1126,7 +1128,7 @@ export function GstPortalRegistration() {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => router.push('/student/labs')}
+              onClick={() => router.push(labsHome)}
               className="inline-flex items-center gap-1.5 font-medium text-[#1b3c73] hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" />

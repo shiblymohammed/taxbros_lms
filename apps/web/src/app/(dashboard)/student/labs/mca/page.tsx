@@ -21,6 +21,7 @@ import { SimulationWarning } from '@/components/features/labs/simulation-warning
 import { FormField } from '@/components/features/labs/form-field';
 import { DummyChecklist, allChecked } from '@/components/features/labs/dummy-checklist';
 import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
+import { useLabsHome } from '@/lib/labs-home';
 
 /**
  * MCA company incorporation lab (Task 56, Requirement R30)
@@ -85,6 +86,7 @@ function fromSample(sample: Record<string, any> | undefined): McaFormState {
 
 export default function McaIncorporationLabPage() {
   const router = useRouter();
+  const labsHome = useLabsHome();
   const { toast } = useToast();
   const [lab, setLab] = useState<Lab | null>(null);
   const [loading, setLoading] = useState(true);
@@ -251,7 +253,7 @@ export default function McaIncorporationLabPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 px-4 text-center">
         <p className="text-red-600 text-lg">{loadError ?? 'Lab not found'}</p>
-        <Button onClick={() => router.push('/student/labs')}>Back to Labs</Button>
+        <Button onClick={() => router.push(labsHome)}>Back to Labs</Button>
       </div>
     );
   }
@@ -320,7 +322,7 @@ export default function McaIncorporationLabPage() {
                 <Button onClick={handleReset} variant="outline" className="flex-1">
                   Try Again
                 </Button>
-                <Button onClick={() => router.push('/student/labs')} className="flex-1">
+                <Button onClick={() => router.push(labsHome)} className="flex-1">
                   Back to Labs
                 </Button>
               </div>

@@ -8,9 +8,11 @@ import { labsApi, type Lab } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
 import { ItrEfilingPortal } from '@/components/features/labs/itr/itr-efiling-portal';
+import { useLabsHome } from '@/lib/labs-home';
 
 export default function ItrFilingLabPage() {
   const router = useRouter();
+  const labsHome = useLabsHome();
   const { toast } = useToast();
   const [lab, setLab] = useState<Lab | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,7 +49,7 @@ export default function ItrFilingLabPage() {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
         <p className="text-lg text-red-600">Income Tax Return Lab is not available</p>
-        <Button onClick={() => router.push('/student/labs')}>Back to Practice Labs</Button>
+        <Button onClick={() => router.push(labsHome)}>Back to Practice Labs</Button>
       </div>
     );
   }

@@ -39,17 +39,17 @@ const LAB_META: Record<LabType, { icon: typeof Building2; color: string; route: 
   GST_REGISTRATION: {
     icon: Building2,
     color: 'text-brand bg-brand-soft/50',
-    route: '/student/labs/gst',
+    route: '/admin/labs/preview/gst',
   },
   INCOME_TAX_RETURN: {
     icon: Receipt,
     color: 'text-green-600 bg-green-50',
-    route: '/student/labs/itr',
+    route: '/admin/labs/preview/itr',
   },
   MCA_INCORPORATION: {
     icon: ScrollText,
     color: 'text-purple-600 bg-purple-50',
-    route: '/student/labs/mca',
+    route: '/admin/labs/preview/mca',
   },
 };
 
