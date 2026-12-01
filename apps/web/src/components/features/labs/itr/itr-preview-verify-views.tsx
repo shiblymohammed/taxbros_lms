@@ -20,6 +20,7 @@ import {
   type ItrSummarySectionKey,
   type ItrVerificationMethod,
 } from './itr-types';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 function downloadDemoReturnJson(state: ItrPortalSessionState) {
   const summary = computeItr1Summary(state);
@@ -620,7 +621,7 @@ export function ItrVerifyReturnView({
           disabled={submittingReturn}
           className="inline-flex h-[40px] items-center gap-1.5 rounded-[4px] bg-[#213f8f] px-7 text-[13.5px] font-semibold text-white hover:bg-[#193170] disabled:opacity-60"
         >
-          <FileCheck2 className="h-4 w-4" />
+          {submittingReturn ? <InlineWave /> : <FileCheck2 className="h-4 w-4" />}
           <span>{submittingReturn ? 'Submitting Return...' : 'Submit Return'}</span>
         </button>
       </div>

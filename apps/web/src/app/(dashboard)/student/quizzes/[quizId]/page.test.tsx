@@ -104,9 +104,9 @@ describe('QuizTakingPage', () => {
 
       render(<QuizTakingPage />);
 
-      // Check for loading spinner by class name
-      const spinner = document.querySelector('.animate-spin');
-      expect(spinner).toBeInTheDocument();
+      // The branded logo loader shows while the quiz loads
+      const loader = document.querySelector('.tb-logo-loader');
+      expect(loader).toBeInTheDocument();
     });
 
     it('should load and display quiz details', async () => {

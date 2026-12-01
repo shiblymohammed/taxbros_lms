@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { WaveLoader } from '@/components/ui/wave-loader';
 import { Button } from '@/components/ui/button';
 import { labsApi, type Lab } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
@@ -40,7 +40,7 @@ export default function ItrFilingLabPage() {
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" aria-busy="true">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+        <WaveLoader size="md" label="Loading lab…" />
       </div>
     );
   }
@@ -58,7 +58,7 @@ export default function ItrFilingLabPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[60vh] items-center justify-center" aria-busy="true">
-          <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+          <WaveLoader size="md" label="Loading lab…" />
         </div>
       }
     >

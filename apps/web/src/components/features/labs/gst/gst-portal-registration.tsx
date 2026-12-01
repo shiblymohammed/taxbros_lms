@@ -71,6 +71,7 @@ import {
   type VerificationFormState,
 } from './gst-verification-tab';
 import { useLabsHome } from '@/lib/labs-home';
+import { InlineWave } from '@/components/ui/wave-loader';
 
 type RegistrationMode = 'NEW_REGISTRATION' | 'TRN';
 
@@ -2473,8 +2474,9 @@ export function GstPortalRegistration() {
                 <button
                   type="submit"
                   disabled={submittingAttempt}
-                  className="h-[40px] min-w-[148px] bg-[#233e6b] px-7 text-[15px] font-normal uppercase tracking-wide text-white transition-colors hover:bg-[#1a3054] disabled:opacity-60"
+                  className="inline-flex h-[40px] min-w-[148px] items-center justify-center gap-2 bg-[#233e6b] px-7 text-[15px] font-normal uppercase tracking-wide text-white transition-colors hover:bg-[#1a3054] disabled:opacity-60"
                 >
+                  {submittingAttempt && <InlineWave />}
                   {submittingAttempt ? 'VERIFYING...' : 'PROCEED'}
                 </button>
               </div>
