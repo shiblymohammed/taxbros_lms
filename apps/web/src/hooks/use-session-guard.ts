@@ -103,6 +103,20 @@ export function useSessionGuard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rolesKey, router]);
 
+  // Tabs share one sign-in. When another tab signs in as someone else or signs out, reload this
+  // one so it shows (and acts as) whoever is signed in now, instead of the person it showed before.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== 'authUser' && e.key !== 'accessToken') return;
+      const now = getAccessToken() ? getStoredUser() : null;
+      if (now?.id !== userId) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [userId]);
+
   // Staff in the admin area: only screens their permissions open (re-checked on every navigation)
   const staffBlocked =
     !!user &&

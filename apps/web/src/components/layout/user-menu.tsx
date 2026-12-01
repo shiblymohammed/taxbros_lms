@@ -15,6 +15,15 @@ import { isStaffLike, userDisplayName, userInitials, type SessionUser } from '@/
 import { cn } from '@/lib/utils';
 import { InlineWave } from '@/components/ui/wave-loader';
 
+/** Role names in the account menu, as before the 29 Nov redesign */
+const ROLE_LONG: Record<string, string> = {
+  SUPER_ADMIN: 'Super administrator',
+  ADMINISTRATOR: 'Administrator',
+  MANAGER: 'Manager',
+  STAFF: 'Staff',
+  STUDENT: 'Student',
+};
+
 /** Short role names for the badge next to the signed-in person's name */
 export const ROLE_NAMES: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
@@ -112,8 +121,8 @@ function Identity({ user, showEmail }: { user: SessionUser; showEmail?: boolean 
 export function UserMenu({ user, signingOut, onSignOut }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const roleName = ROLE_LONG[user.role] ?? user.role;
   const name = userDisplayName(user);
-  const roleName = ROLE_NAMES[user.role] ?? user.role;
 
   useEffect(() => {
     if (!open) return;
@@ -138,18 +147,17 @@ export function UserMenu({ user, signingOut, onSignOut }: UserMenuProps) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Account menu: ${name}, ${roleName}`}
-        className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:pr-2.5"
+        aria-label="Account menu"
+        className="flex min-h-10 items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:pr-2.5"
       >
-        <UserAvatar user={user} />
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-strong ring-1 ring-brand/20">
+          {userInitials(user)}
+        </span>
         <span className="hidden min-w-0 leading-tight sm:block">
-          <span className="block max-w-[12rem] truncate text-sm font-semibold text-slate-900">
+          <span className="block max-w-[11rem] truncate text-sm font-medium text-slate-900">
             {name}
           </span>
-          <span className="block max-w-[12rem] truncate text-xs text-slate-500">
-            {roleName}
-            {user.designation ? ` · ${user.designation}` : ''}
-          </span>
+          <span className="block text-xs text-slate-500">{roleName}</span>
         </span>
         <ChevronDown
           className={cn(
@@ -163,37 +171,36 @@ export function UserMenu({ user, signingOut, onSignOut }: UserMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-72 origin-top-right overflow-hidden rounded-2xl border bg-white shadow-xl shadow-slate-900/10 tb-pop"
+          className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border bg-white py-1 shadow-lg"
         >
-          <div className="flex items-center gap-3 bg-gradient-to-br from-brand-soft/70 to-white px-4 py-4">
-            <UserAvatar user={user} size="lg" />
-            <Identity user={user} showEmail />
+          <div className="border-b px-4 py-3">
+            <p className="truncate text-sm font-medium text-slate-900">{name}</p>
+            <p className="truncate text-xs text-slate-500" title={user.email}>
+              {user.email}
+            </p>
+            <p className="text-xs text-slate-500">{roleName}</p>
           </div>
-          <div className="border-t py-1">
-            {accountLinks(user).map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className="flex min-h-10 items-center gap-2.5 px-4 text-sm text-slate-700 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
-              >
-                <Icon className="h-4 w-4 text-slate-400" aria-hidden="true" /> {label}
-              </Link>
-            ))}
-          </div>
-          <div className="border-t py-1">
-            <button
-              type="button"
+          {accountLinks(user).map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
               role="menuitem"
-              onClick={onSignOut}
-              disabled={signingOut}
-              className="flex min-h-10 w-full items-center gap-2.5 px-4 text-sm font-medium text-red-600 hover:bg-red-50 focus-visible:bg-red-50 focus-visible:outline-none disabled:opacity-60"
+              onClick={() => setOpen(false)}
+              className="flex min-h-10 items-center gap-2.5 px-4 text-sm text-slate-700 hover:bg-slate-50"
             >
-              {signingOut ? <InlineWave /> : <LogOut className="h-4 w-4" aria-hidden="true" />}
-              {signingOut ? 'Signing out…' : 'Sign out'}
-            </button>
-          </div>
+              <Icon className="h-4 w-4 text-slate-400" aria-hidden="true" /> {label}
+            </Link>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={onSignOut}
+            disabled={signingOut}
+            className="flex min-h-10 w-full items-center gap-2.5 px-4 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            {signingOut ? <InlineWave /> : <LogOut className="h-4 w-4" aria-hidden="true" />} Sign
+            out
+          </button>
         </div>
       )}
     </div>

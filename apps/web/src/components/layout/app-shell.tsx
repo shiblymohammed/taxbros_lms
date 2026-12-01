@@ -92,8 +92,18 @@ export function AppShell({
 
   const isAdmin = user.role === 'ADMINISTRATOR' || user.role === 'SUPER_ADMIN';
   const isStaff = isStaffLike(user.role);
-  const nav = isStaff ? staffNav(user.permissions, user.role) : isAdmin && adminNav ? adminNav : areaNav;
-  const roleLabel = isStaff ? (user.role === 'MANAGER' ? 'Manager' : 'Staff') : isAdmin && adminNav ? 'Administrator' : areaLabel;
+  const nav = isStaff
+    ? staffNav(user.permissions, user.role)
+    : isAdmin && adminNav
+      ? adminNav
+      : areaNav;
+  const roleLabel = isStaff
+    ? user.role === 'MANAGER'
+      ? 'Manager'
+      : 'Staff'
+    : isAdmin && adminNav
+      ? 'Administrator'
+      : areaLabel;
 
   // Students have a Profile page; for everyone else the Profile tab opens the account panel
   const profileHref = user.role === 'STUDENT' ? '/student/profile' : undefined;
@@ -160,7 +170,7 @@ export function AppShell({
 
         <div
           className={cn(
-            'flex min-h-screen flex-col transition-[padding] duration-200 lg:py-3 lg:pr-3',
+            'flex min-h-screen flex-col transition-[padding] duration-200',
             collapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64'
           )}
         >
@@ -170,7 +180,7 @@ export function AppShell({
             user={user}
             signingOut={signingOut}
             onSignOut={onSignOut}
-            className={cn('lg:top-3', ownMobileHeader && 'max-md:hidden')}
+            className={cn(ownMobileHeader && 'max-md:hidden')}
           />
           {/* Room for the phone tab bar */}
           <ScrollMemory />
@@ -184,17 +194,6 @@ export function AppShell({
             © {new Date().getFullYear()} TAXBROS Institute · Learning Management System
           </footer>
         </div>
-
-        {/* Desktop: the sidebar's dark colour wraps the page on the top, right and bottom, so the
-            page sits in a rounded window joined to the sidebar. A see-through rounded box whose
-            huge shadow paints everything outside it; content scrolls underneath. */}
-        <div
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none fixed bottom-3 right-3 top-3 z-[35] hidden rounded-[1.75rem] shadow-[0_0_0_100vmax_#072a33] ring-1 ring-white/10 transition-[left] duration-200 lg:block',
-            collapsed ? 'left-[4.5rem]' : 'left-64'
-          )}
-        />
 
         {!isLessonPlayer && (
           <BottomNav

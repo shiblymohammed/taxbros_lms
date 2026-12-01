@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { AlertTriangle, HelpCircle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,8 +12,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { InlineWave } from '@/components/ui/wave-loader';
-import { cn } from '@/lib/utils';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -67,26 +65,11 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <DialogContent className="max-w-md">
-        <DialogHeader className="sm:flex-row sm:items-start sm:gap-4 sm:space-y-0 sm:text-left">
-          <span
-            className={cn(
-              'mx-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full sm:mx-0',
-              destructive ? 'bg-red-100 text-red-600' : 'bg-brand-soft text-brand-strong'
-            )}
-            aria-hidden="true"
-          >
-            {destructive ? (
-              <AlertTriangle className="h-5 w-5" />
-            ) : (
-              <HelpCircle className="h-5 w-5" />
-            )}
-          </span>
-          <div className="space-y-1.5">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription asChild={typeof description !== 'string'}>
-              {typeof description === 'string' ? description : <div>{description}</div>}
-            </DialogDescription>
-          </div>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription asChild={typeof description !== 'string'}>
+            {typeof description === 'string' ? description : <div>{description}</div>}
+          </DialogDescription>
         </DialogHeader>
 
         {children}
@@ -125,7 +108,7 @@ export function ConfirmDialog({
             disabled={busy || !unlocked}
             className="gap-2"
           >
-            {busy && <InlineWave />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy && busyLabel ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

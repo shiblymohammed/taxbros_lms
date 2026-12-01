@@ -91,8 +91,8 @@ interface SidebarProps {
 
 /**
  * Role-based navigation menu (design.md: Layout Components → Sidebar).
- * Deep brand-teal panel: logo and TAXBROS at the top, rounded menu entries with the current page
- * filled in logo orange, and an account card at the bottom that opens a small menu upwards.
+ * Teal gradient panel (the look on main and feat/gst-practice-portal): logo and TAXBROS at the
+ * top, the current page as a white pill, then the account card and the collapse button.
  */
 export function Sidebar({
   nav,
@@ -110,24 +110,24 @@ export function Sidebar({
   const menu = nav.filter((item) => !item.topbar);
 
   return (
-    <div className="relative flex h-full flex-col bg-[#072a33] text-white">
+    <div className="flex h-full flex-col bg-sidebar bg-gradient-to-b from-[#0f4c5c] to-[#0a3440] text-sidebar-foreground">
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center',
+          'flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border',
           collapsed ? 'justify-center px-2' : 'px-5'
         )}
       >
         <Link
           href={nav[0]?.href ?? '/'}
           onClick={onNavigate}
-          className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-flame/70"
+          className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white shadow-lg shadow-black/20">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/95">
             <Image
               src="/logo-mark.webp"
               alt=""
-              width={30}
-              height={27}
+              width={28}
+              height={25}
               priority
               unoptimized
               className="h-6 w-auto"
@@ -135,44 +135,24 @@ export function Sidebar({
           </span>
           {!collapsed && (
             <span className="leading-tight">
-              <span className="block font-display text-lg font-extrabold tracking-wide text-white">
-                TAXBROS
-              </span>
-              <span className="block text-[11px] font-medium uppercase tracking-[0.14em] text-flame">
-                {roleLabel}
-              </span>
+              <span className="block text-sm font-bold tracking-wide text-white">TAXBROS</span>
+              <span className="block text-xs text-sidebar-muted">{roleLabel}</span>
             </span>
           )}
           {collapsed && <span className="sr-only">TAXBROS {roleLabel}</span>}
         </Link>
       </div>
 
-      {onToggleCollapsed && (
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand menu' : 'Collapse menu'}
-          className="absolute -right-3 top-[1.375rem] z-10 flex h-6 w-6 items-center justify-center rounded-full bg-flame text-[#0b3b47] shadow-md shadow-black/30 ring-4 ring-[#072a33] transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-white/70"
-        >
-          {collapsed ? (
-            <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronsLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
-      )}
-
-      <nav aria-label="Main" className="sidebar-scroll flex-1 overflow-y-auto px-3 pb-2 pt-1">
+      <nav aria-label="Main" className="sidebar-scroll flex-1 overflow-y-auto px-3 py-4">
         {groupNav(menu).map(({ group, items }) => (
-          <div key={group ?? 'main'} className="mb-2 last:mb-0">
+          <div key={group ?? 'main'} className="mb-5 last:mb-0">
             {group && !collapsed && (
-              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
                 {group}
               </p>
             )}
             {group && collapsed && (
-              <div className="mx-3 mb-1.5 border-t border-white/10" aria-hidden="true" />
+              <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
             )}
             <ul className="space-y-0.5">
               {items.map((item) => {
@@ -186,18 +166,18 @@ export function Sidebar({
                       aria-current={isActive ? 'page' : undefined}
                       title={collapsed ? item.label : undefined}
                       className={cn(
-                        'group relative flex min-h-[34px] items-center gap-2.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors duration-150',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-flame/70',
+                        'group relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
                         collapsed && 'justify-center px-0',
                         isActive
-                          ? 'bg-flame font-semibold text-[#0b3b47] shadow-md shadow-flame/20'
-                          : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+                          ? 'bg-white text-brand-strong shadow-sm'
+                          : 'hover:bg-white/10 hover:text-white'
                       )}
                     >
                       <Icon
                         className={cn(
-                          'h-4 w-4 shrink-0 transition-colors',
-                          isActive ? 'text-[#0b3b47]' : 'text-white/55 group-hover:text-white'
+                          'h-[18px] w-[18px] shrink-0',
+                          isActive ? 'text-brand' : 'text-sidebar-muted group-hover:text-white'
                         )}
                         aria-hidden="true"
                       />
@@ -211,17 +191,38 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-white/[0.06] p-3">
-        {user && onSignOut && (
-          <SidebarAccount
-            user={user}
-            collapsed={collapsed}
-            signingOut={signingOut}
-            onSignOut={onSignOut}
-            onNavigate={onNavigate}
-          />
-        )}
-      </div>
+      {((user && onSignOut) || onToggleCollapsed) && (
+        <div className="shrink-0 space-y-1 border-t border-sidebar-border p-3">
+          {user && onSignOut && (
+            <SidebarAccount
+              user={user}
+              collapsed={collapsed}
+              signingOut={signingOut}
+              onSignOut={onSignOut}
+              onNavigate={onNavigate}
+            />
+          )}
+          {onToggleCollapsed && (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={cn(
+                'flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+                collapsed && 'justify-center px-0'
+              )}
+            >
+              {collapsed ? (
+                <ChevronsRight className="h-[18px] w-[18px]" aria-hidden="true" />
+              ) : (
+                <ChevronsLeft className="h-[18px] w-[18px]" aria-hidden="true" />
+              )}
+              {!collapsed && 'Collapse'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -267,7 +268,7 @@ function SidebarAccount({
         <div
           role="menu"
           className={cn(
-            'tb-pop absolute bottom-full z-50 mb-2 overflow-hidden rounded-2xl bg-white py-1 text-slate-700 shadow-2xl shadow-black/30',
+            'absolute bottom-full z-50 mb-2 overflow-hidden rounded-xl border bg-white py-1 text-slate-700 shadow-lg',
             collapsed ? 'left-0 w-60' : 'inset-x-0'
           )}
         >
@@ -311,20 +312,20 @@ function SidebarAccount({
         aria-label={`Account: ${name}, ${roleName}`}
         title={collapsed ? name : undefined}
         className={cn(
-          'flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.05] text-left transition-colors hover:bg-white/[0.09]',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-flame/70',
+          'flex w-full items-center gap-3 rounded-lg text-left transition-colors hover:bg-white/10',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
           collapsed ? 'justify-center p-1' : 'p-2'
         )}
       >
         <span className="relative shrink-0">
           <span
-            className="flex h-9 w-9 select-none items-center justify-center rounded-full bg-gradient-to-br from-flame to-[#d9731a] text-sm font-bold text-[#0b3b47] ring-2 ring-white/15"
+            className="flex h-9 w-9 select-none items-center justify-center rounded-full bg-white/95 text-xs font-semibold text-brand-strong"
             aria-hidden="true"
           >
             {userInitials(user)}
           </span>
           <span
-            className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#072a33]"
+            className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0a3440]"
             aria-hidden="true"
           />
         </span>
@@ -332,13 +333,13 @@ function SidebarAccount({
           <>
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-sm font-semibold text-white">{name}</span>
-              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-white/55">
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-sidebar-muted">
                 <span className="truncate">{roleName}</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-emerald-300">Active</span>
               </span>
             </span>
-            <ChevronsUpDown className="h-4 w-4 shrink-0 text-white/45" aria-hidden="true" />
+            <ChevronsUpDown className="h-4 w-4 shrink-0 text-sidebar-muted" aria-hidden="true" />
           </>
         )}
       </button>
