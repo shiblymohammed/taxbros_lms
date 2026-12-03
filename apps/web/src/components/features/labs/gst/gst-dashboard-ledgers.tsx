@@ -38,7 +38,6 @@ function RedDot() {
 // 1. REAL GST.GOV.IN STYLE LOGIN (`gst-login`)
 // =============================================================================
 export function GstTaxpayerLoginView({
-  portal,
   captchaCode,
   onRefreshCaptcha,
   onLoginSuccess,
@@ -50,8 +49,8 @@ export function GstTaxpayerLoginView({
   onLoginSuccess: () => void;
   onGoToRegister: () => void;
 }) {
-  const [username, setUsername] = useState(portal.profile.username);
-  const [password, setPassword] = useState('Demo@1234');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [captchaInput, setCaptchaInput] = useState('');
   const [error, setError] = useState('');
 
@@ -66,34 +65,23 @@ export function GstTaxpayerLoginView({
       return;
     }
     setError('');
+    setUsername('');
+    setPassword('');
+    setCaptchaInput('');
     onLoginSuccess();
   };
 
   return (
-    <div className="mx-auto max-w-[540px] border border-[#d6d6d6] bg-white">
+    <div className="mx-auto max-w-[525px] border border-[#d6d6d6] bg-white">
       <div className="flex items-center justify-between border-b border-[#e0e0e0] px-6 py-4">
-        <h1 className="text-[22px] font-normal text-[#222222]">Login</h1>
-        <span className="text-[11px] text-[#555555]">
+        <h1 className="text-[18px] font-medium text-[#212121]">Login</h1>
+        <span className="text-[12px] text-[#555555]">
           <span className="mr-1 inline-block h-[6px] w-[6px] rounded-full bg-[#e50000]" />
-          indicates mandatory fields
+          Indicates mandatory fields
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5 text-[13px] text-[#222222]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border border-[#bce8f1] bg-[#d9edf7] px-3 py-2 text-[11.5px] text-[#31708f]">
-          <span>
-            Demo Credentials: <strong className="font-mono">{portal.profile.username}</strong> /{' '}
-            <strong className="font-mono">Demo@1234</strong>
-          </span>
-          <button
-            type="button"
-            onClick={onLoginSuccess}
-            className="border border-[#14315d] bg-white px-2.5 py-0.5 text-[11px] font-semibold uppercase text-[#14315d] hover:bg-[#f0f4fa]"
-          >
-            Quick Demo Login
-          </button>
-        </div>
-
+      <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5 text-[14px] text-[#212121]">
         <div>
           <label className="mb-1 block font-medium text-[#333333]">
             Username
@@ -104,7 +92,7 @@ export function GstTaxpayerLoginView({
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Enter Username"
-            className="h-[36px] w-full rounded-[2px] border border-[#cccccc] px-3 text-[13px] focus:border-[#1f5d9c] focus:outline-none"
+            className="h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] focus:border-[#66AFE9] focus:outline-none"
           />
         </div>
 
@@ -118,7 +106,7 @@ export function GstTaxpayerLoginView({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter Password"
-            className="h-[36px] w-full rounded-[2px] border border-[#cccccc] px-3 text-[13px] focus:border-[#1f5d9c] focus:outline-none"
+            className="h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] focus:border-[#66AFE9] focus:outline-none"
           />
         </div>
 
@@ -157,7 +145,7 @@ export function GstTaxpayerLoginView({
 
         <button
           type="submit"
-          className="h-[38px] w-full rounded-[2px] bg-[#14315d] text-[13px] font-semibold uppercase tracking-wide text-white hover:bg-[#0e2447]"
+          className="h-[34px] w-full rounded-none border border-[#264373] bg-[#2C4E86] px-[25px] text-[14px] font-normal uppercase text-white hover:bg-[#1e3f75]"
         >
           LOGIN
         </button>
@@ -166,11 +154,11 @@ export function GstTaxpayerLoginView({
           <button
             type="button"
             onClick={onGoToRegister}
-            className="text-[#1f5d9c] hover:underline"
+            className="text-[#337ab7] hover:underline"
           >
             First time login / New Registration?
           </button>
-          <span className="text-[#666666]">GSTIN: {portal.profile.gstin}</span>
+          <span className="text-[#666666]">Practice Mode</span>
         </div>
       </form>
     </div>
@@ -211,6 +199,76 @@ export function GstTaxpayerDashboardView({
             Filing Frequency: <strong>{profile.filingFrequency}</strong>
           </span>
         </div>
+      </div>
+
+      {/* 4-Color Semantic Ledger Summary Tiles (GST Simulator Style) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('ledgers')}
+          className="border border-[#d6d6d6] bg-white text-left transition-shadow hover:shadow-md"
+        >
+          <div className="bg-[#2B4E84] px-3.5 py-2 text-[12px] font-semibold uppercase text-white">
+            Electronic Liability
+          </div>
+          <div className="px-3.5 py-3">
+            <div className="text-[20px] font-bold text-[#2B4E84]">
+              {formatGstRupee(sumTaxHeads(liab))}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#666666]">Return-related liability</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('ledgers')}
+          className="border border-[#d6d6d6] bg-white text-left transition-shadow hover:shadow-md"
+        >
+          <div className="bg-[#35BD97] px-3.5 py-2 text-[12px] font-semibold uppercase text-white">
+            Electronic Cash Ledger
+          </div>
+          <div className="px-3.5 py-3">
+            <div className="text-[20px] font-bold text-[#1b7a3d]">
+              {formatGstRupee(sumTaxHeads(cashLedger))}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#666666]">Available cash balance</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('ledgers')}
+          className="border border-[#d6d6d6] bg-white text-left transition-shadow hover:shadow-md"
+        >
+          <div className="bg-[#18C3BD] px-3.5 py-2 text-[12px] font-semibold uppercase text-white">
+            Electronic Credit Ledger
+          </div>
+          <div className="px-3.5 py-3">
+            <div className="text-[20px] font-bold text-[#0e6b67]">
+              {formatGstRupee(sumTaxHeads(creditLedger))}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#666666]">Available ITC balance</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('returns-dashboard')}
+          className="border border-[#d6d6d6] bg-white text-left transition-shadow hover:shadow-md"
+        >
+          <div className="bg-[#F09B0A] px-3.5 py-2 text-[12px] font-semibold uppercase text-white">
+            Active Return Period
+          </div>
+          <div className="px-3.5 py-3">
+            <div className="text-[16px] font-bold text-[#222222]">
+              {activeReturnPeriod.periodLabel}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#666666]">
+              GSTR-1: <strong>{activeReturnPeriod.gstr1Status}</strong> &bull; 3B:{' '}
+              <strong>{activeReturnPeriod.gstr3bStatus}</strong>
+            </div>
+          </div>
+        </button>
       </div>
 
       {/* Main 2-Column Real gst.gov.in Dashboard Grid */}
@@ -485,11 +543,10 @@ export function GstLedgersView({
             key={t.key}
             type="button"
             onClick={() => setActiveTab(t.key)}
-            className={`border border-b-0 px-4 py-2 text-[12.5px] font-semibold ${
-              activeTab === t.key
-                ? 'border-[#14315d] bg-[#14315d] text-white'
-                : 'border-[#d6d6d6] bg-[#f2f4f8] text-[#333333] hover:bg-[#e8edf5]'
-            }`}
+            className={`border border-b-0 px-4 py-2 text-[12.5px] font-semibold ${activeTab === t.key
+              ? 'border-[#14315d] bg-[#14315d] text-white'
+              : 'border-[#d6d6d6] bg-[#f2f4f8] text-[#333333] hover:bg-[#e8edf5]'
+              }`}
           >
             {t.label}
           </button>
@@ -527,9 +584,8 @@ export function GstLedgersView({
                     </td>
                     <td className="border border-[#d6d6d6] px-3 py-1.5">{tx.description}</td>
                     <td
-                      className={`border border-[#d6d6d6] px-3 py-1.5 font-semibold ${
-                        tx.type === 'Credit' ? 'text-[#1b7a3d]' : 'text-[#cc0000]'
-                      }`}
+                      className={`border border-[#d6d6d6] px-3 py-1.5 font-semibold ${tx.type === 'Credit' ? 'text-[#1b7a3d]' : 'text-[#cc0000]'
+                        }`}
                     >
                       {tx.type}
                     </td>
@@ -581,9 +637,8 @@ export function GstLedgersView({
                     </td>
                     <td className="border border-[#d6d6d6] px-3 py-1.5">{tx.description}</td>
                     <td
-                      className={`border border-[#d6d6d6] px-3 py-1.5 font-semibold ${
-                        tx.type === 'Credit' ? 'text-[#1b7a3d]' : 'text-[#b45309]'
-                      }`}
+                      className={`border border-[#d6d6d6] px-3 py-1.5 font-semibold ${tx.type === 'Credit' ? 'text-[#1b7a3d]' : 'text-[#b45309]'
+                        }`}
                     >
                       {tx.type}
                     </td>

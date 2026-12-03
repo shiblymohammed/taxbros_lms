@@ -1,14 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, FileSpreadsheet, ShieldCheck, UserPlus } from 'lucide-react';
+import { CheckCircle2, FileSpreadsheet, Info, ShieldCheck } from 'lucide-react';
 import { validateEmail, validateFictionalDin } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
 import { formatMcaRupee, type McaMasterCompanyRecord } from './mca-types';
 
 // =============================================================================
-// 1. FULL-PAGE MCA21 V3 USER REGISTRATION (`mca-register`)
+// 1. EXACT 4-STEP MCA21 V3 USER REGISTRATION (`mca-register`) — Matches Screenshot
 // =============================================================================
+const REGISTER_STEPS = [
+  { id: 1, label: 'User Category' },
+  { id: 2, label: 'Personal Details' },
+  { id: 3, label: 'Contact Details' },
+  { id: 4, label: 'Login Details' },
+] as const;
+
 export function McaRegisterView({
   onRegisterSuccess,
   onGoToLogin,
@@ -17,87 +24,78 @@ export function McaRegisterView({
   onGoToLogin: () => void;
 }) {
   const { toast } = useToast();
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [userCategory, setUserCategory] = useState<'Business User' | 'Registered User'>(
     'Business User',
   );
-  const [userRole, setUserRole] = useState('Director / Designated Partner');
-  const [pan, setPan] = useState('');
-  const [din, setDin] = useState('');
-  const [firstName, setFirstName] = useState('');
+  const [userRole, setUserRole] = useState('Director/Designated Partner');
+  const [pan, setPan] = useState('DEMOS4248E');
+  const [din, setDin] = useState('TEST0001');
+  const [firstName, setFirstName] = useState('ARJUN');
   const [middleName, setMiddleName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [dob, setDob] = useState('');
-  const [address1, setAddress1] = useState('');
+  const [lastName, setLastName] = useState('NAIR');
+  const [dob, setDob] = useState('1994-05-14');
+  const [gender, setGender] = useState('Male');
+  const [address1, setAddress1] = useState('Door No. 14/320, Panampilly Nagar');
   const [city, setCity] = useState('Kochi');
   const [state, setState] = useState('Kerala');
-  const [pinCode, setPinCode] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pinCode, setPinCode] = useState('682036');
+  const [mobile, setMobile] = useState('9847012345');
+  const [email, setEmail] = useState('arjun.nair.demo@taxbros.test');
+  const [password, setPassword] = useState('Demo@1234');
+  const [confirmPassword, setConfirmPassword] = useState('Demo@1234');
   const [hintQuestion, setHintQuestion] = useState('What is your birth city?');
-  const [hintAnswer, setHintAnswer] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [hintAnswer, setHintAnswer] = useState('Kochi');
+  const [otp, setOtp] = useState('123456');
 
-  const handleFillDemo = () => {
-    setUserCategory('Business User');
-    setUserRole('Director / Designated Partner');
-    setPan('PRACT1234A');
-    setDin('TEST0001');
-    setFirstName('ARJUN');
-    setMiddleName('');
-    setLastName('NAIR');
-    setDob('1994-05-14');
-    setAddress1('Door No. 14/320, Panampilly Nagar');
-    setCity('Kochi');
-    setState('Kerala');
-    setPinCode('682036');
-    setMobile('9847012345');
-    setEmail('arjun.nair.demo@taxbros.test');
-    setPassword('Demo@1234');
-    setConfirmPassword('Demo@1234');
-    setHintAnswer('Kochi');
-    setOtpSent(true);
-    setOtp('123456');
-  };
-
-  const handleSendOtp = () => {
-    const emailErr = validateEmail(email);
-    if (emailErr) {
-      toast({ title: 'Invalid Email', description: emailErr, variant: 'destructive' });
+  const handleNext = () => {
+    if (step === 1) {
+      if (!pan.trim() || pan.trim().length < 10) {
+        toast({
+          title: 'Income Tax PAN Required',
+          description: 'Enter a 10-character demo PAN (e.g. DEMOS4248E).',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setStep(2);
       return;
     }
-    if (!/^[6-9]\d{9}$/.test(mobile.trim())) {
-      toast({
-        title: 'Invalid Mobile',
-        description: 'Enter a 10-digit demo mobile number (e.g. 9847012345).',
-        variant: 'destructive',
-      });
+    if (step === 2) {
+      if (!firstName.trim() || !lastName.trim()) {
+        toast({ title: 'Name Required', description: 'Enter First Name and Last Name.', variant: 'destructive' });
+        return;
+      }
+      if (userCategory === 'Business User' && din.trim()) {
+        const dinErr = validateFictionalDin(din);
+        if (dinErr) {
+          toast({ title: 'Invalid Fictional DIN', description: dinErr, variant: 'destructive' });
+          return;
+        }
+      }
+      setStep(3);
       return;
     }
-    setOtpSent(true);
-    toast({ title: 'Demo Registration OTP Sent', description: 'Enter OTP 123456 to verify.' });
+    if (step === 3) {
+      const emailErr = validateEmail(email);
+      if (emailErr) {
+        toast({ title: 'Invalid Email', description: emailErr, variant: 'destructive' });
+        return;
+      }
+      if (!/^[6-9]\d{9}$/.test(mobile.trim())) {
+        toast({
+          title: 'Invalid Mobile',
+          description: 'Enter a 10-digit demo mobile number.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setStep(4);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim()) {
-      toast({ title: 'Name Required', description: 'Enter First Name and Last Name.', variant: 'destructive' });
-      return;
-    }
-    if (userCategory === 'Business User' && din.trim()) {
-      const dinErr = validateFictionalDin(din);
-      if (dinErr) {
-        toast({ title: 'Invalid Fictional DIN', description: dinErr, variant: 'destructive' });
-        return;
-      }
-    }
-    const emailErr = validateEmail(email);
-    if (emailErr) {
-      toast({ title: 'Invalid Email', description: emailErr, variant: 'destructive' });
-      return;
-    }
     if (password.length < 6 || password !== confirmPassword) {
       toast({
         title: 'Password Mismatch',
@@ -106,10 +104,10 @@ export function McaRegisterView({
       });
       return;
     }
-    if (!otpSent || otp.trim() !== '123456') {
+    if (otp.trim() !== '123456') {
       toast({
-        title: 'OTP Verification Required',
-        description: 'Click SEND OTP and enter Demo OTP 123456.',
+        title: 'Invalid Demo OTP',
+        description: 'Enter Demo OTP 123456 to complete registration.',
         variant: 'destructive',
       });
       return;
@@ -118,7 +116,7 @@ export function McaRegisterView({
     const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ').toUpperCase();
     const userEmail = email.trim();
 
-    // Auto-clear all registration inputs
+    // Auto-clear all registration inputs after completion
     setPan('');
     setDin('');
     setFirstName('');
@@ -132,331 +130,411 @@ export function McaRegisterView({
     setPassword('');
     setConfirmPassword('');
     setHintAnswer('');
-    setOtpSent(false);
     setOtp('');
+    setStep(1);
 
     onRegisterSuccess(fullName, userEmail, userCategory);
   };
 
   return (
-    <div className="w-full border border-[#d8e0ea] bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d8e0ea] bg-[#003c71] px-6 py-3 text-white">
-        <div className="flex items-center gap-2">
-          <UserPlus className="h-4 w-4" />
-          <span className="text-[15px] font-semibold">
-            MCA21 V3 Portal &mdash; New User Registration (Registered User / Business User)
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleFillDemo}
-            className="h-[28px] rounded-[2px] border border-white/60 bg-white/10 px-3 text-[13px] font-semibold uppercase text-white hover:bg-white/20"
-          >
-            Fill Demo Kerala User
-          </button>
-          <button
-            type="button"
-            onClick={onGoToLogin}
-            className="h-[28px] rounded-[2px] bg-white px-3 text-[13px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fb]"
-          >
-            Already Registered? Sign In
-          </button>
+    <div className="w-full space-y-6 bg-white">
+      {/* Pale-Blue Title Strip (Exact Screenshot Match) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#eef4fb] px-5 py-3.5">
+        <h1 className="text-[16px] font-semibold text-[#0059b3]">User Registration</h1>
+        <button
+          type="button"
+          onClick={onGoToLogin}
+          className="text-[13px] font-medium text-[#0059b3] hover:underline"
+        >
+          Already Registered? Sign In
+        </button>
+      </div>
+
+      {/* Exact 4-Step Horizontal Dot Progress Stepper */}
+      <div className="relative px-2 py-2">
+        <div className="absolute left-6 right-6 top-[18px] h-[2px] bg-[#e2e8f0]" />
+        <div className="relative flex items-start justify-between">
+          {REGISTER_STEPS.map((s) => {
+            const isActive = step === s.id;
+            const isCompleted = step > s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  if (s.id <= step) setStep(s.id as 1 | 2 | 3 | 4);
+                }}
+                className="flex flex-col items-center gap-2 bg-white px-2 text-center"
+              >
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors ${
+                    isActive
+                      ? 'border-[#0059b3] bg-[#0059b3]'
+                      : isCompleted
+                        ? 'border-[#15803d] bg-[#15803d]'
+                        : 'border-[#cbd5e1] bg-[#cbd5e1]'
+                  }`}
+                >
+                  {isCompleted ? <CheckCircle2 className="h-3.5 w-3.5 text-white" /> : null}
+                </span>
+                <span
+                  className={`text-[13px] ${
+                    isActive
+                      ? 'font-semibold text-[#1e293b]'
+                      : isCompleted
+                        ? 'font-medium text-[#15803d]'
+                        : 'text-[#64748b]'
+                  }`}
+                >
+                  {s.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6 p-6 text-[14px]">
-        {/* Section 1: User Category & Role */}
-        <section className="space-y-3 border-b border-[#e2e8f0] pb-5">
-          <h3 className="border-l-[3px] border-[#003c71] pl-2.5 text-[13px] font-bold uppercase text-[#003c71]">
-            1. User Category &amp; Role
-          </h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div>
-              <label className="mb-1 block font-semibold">
-                User Category <span className="text-[#c62828]">*</span>
-              </label>
-              <div className="flex gap-2">
-                {(['Business User', 'Registered User'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setUserCategory(cat)}
-                    className={`h-[40px] flex-1 rounded-[2px] border font-semibold ${
-                      userCategory === cat
-                        ? 'border-[#003c71] bg-[#eef4fb] text-[#003c71]'
-                        : 'border-[#cbd5e1] bg-white text-[#475569]'
-                    }`}
+      {/* Soft Pale-Blue Form Panel (Exact Screenshot Match) */}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="bg-[#eef4fb] p-6 sm:p-8">
+          {/* Step Heading + Horizontal Rule */}
+          <div className="mb-4 flex items-center gap-4">
+            <span className="shrink-0 text-[15px] font-medium text-[#0059b3]">
+              {step === 1
+                ? 'User Details'
+                : step === 2
+                  ? 'Personal Details'
+                  : step === 3
+                    ? 'Contact Details'
+                    : 'Login Details'}
+            </span>
+            <div className="h-[1px] flex-1 bg-[#d3dfec]" />
+          </div>
+
+          <p className="mb-4 text-[13px] text-[#334155]">
+            Note: All fields marked in <span className="text-[#c62828]">*</span> are to be
+            mandatorily filled.
+          </p>
+
+          {/* Simulator Prefilled Info Banner (Exact Screenshot Match) */}
+          <div className="mb-6 rounded-[3px] border border-[#a9c7e8] bg-[#e6f0fb] px-4 py-3 text-[13px] text-[#0059b3]">
+            Simulator: all fields are prefilled with a demo identity. You can change any of them.
+          </div>
+
+          {/* STEP 1: User Category */}
+          {step === 1 ? (
+            <div className="space-y-6">
+              <div>
+                <div className="mb-2.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#1e293b]">
+                  <span>
+                    User Category <span className="text-[#c62828]">*</span>
+                  </span>
+                  <Info className="h-4 w-4 text-[#0059b3]" />
+                </div>
+                <div className="flex flex-wrap items-center gap-8">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[14px] text-[#1e293b]">
+                    <input
+                      type="radio"
+                      name="userCategory"
+                      checked={userCategory === 'Registered User'}
+                      onChange={() => setUserCategory('Registered User')}
+                      className="h-4 w-4 accent-[#0059b3]"
+                    />
+                    <span>Registered User</span>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[14px] text-[#1e293b]">
+                    <input
+                      type="radio"
+                      name="userCategory"
+                      checked={userCategory === 'Business User'}
+                      onChange={() => setUserCategory('Business User')}
+                      className="h-4 w-4 accent-[#0059b3]"
+                    />
+                    <span>Business User</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                    User Role <span className="text-[#c62828]">*</span>
+                  </label>
+                  <select
+                    value={userRole}
+                    onChange={(e) => setUserRole(e.target.value)}
+                    disabled={userCategory === 'Registered User'}
+                    className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px] text-[#1e293b] focus:border-[#0059b3] focus:outline-none disabled:bg-[#f1f5f9]"
                   >
-                    {cat}
-                  </button>
-                ))}
+                    <option value="Director/Designated Partner">Director/Designated Partner</option>
+                    <option value="Company/LLP">Company/LLP</option>
+                    <option value="Manager/Secretary/Authorized Representative">
+                      Manager/Secretary/Authorized Representative
+                    </option>
+                    <option value="Professional (CA/CS/CMA)">Professional (CA/CS/CMA)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                    Income Tax PAN <span className="text-[#c62828]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={pan}
+                    onChange={(e) => setPan(e.target.value.toUpperCase())}
+                    placeholder="DEMOS4248E"
+                    maxLength={10}
+                    className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 font-mono text-[14px] uppercase text-[#1e293b] focus:border-[#0059b3] focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
+          ) : null}
 
-            <div>
-              <label className="mb-1 block font-semibold">
-                User Role <span className="text-[#c62828]">*</span>
-              </label>
-              <select
-                value={userRole}
-                onChange={(e) => setUserRole(e.target.value)}
-                disabled={userCategory === 'Registered User'}
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 disabled:bg-[#f1f5f9]"
-              >
-                <option value="Director / Designated Partner">Director / Designated Partner</option>
-                <option value="Company / LLP">Company / LLP</option>
-                <option value="Manager / Secretary / Authorized Representative">
-                  Manager / Secretary / Authorized Representative
-                </option>
-                <option value="Professional (CA / CS / CMA)">Professional (CA / CS / CMA)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block font-semibold">
-                {userCategory === 'Business User'
-                  ? 'Fictional DIN / DPIN (e.g. TEST0001)'
-                  : 'Fictional PAN (e.g. PRACT1234A)'}
-              </label>
-              {userCategory === 'Business User' ? (
+          {/* STEP 2: Personal Details */}
+          {step === 2 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  First Name <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px] uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Middle Name
+                </label>
+                <input
+                  type="text"
+                  value={middleName}
+                  onChange={(e) => setMiddleName(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px] uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Last Name <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px] uppercase"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Date of Birth <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Gender <span className="text-[#c62828]">*</span>
+                </label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Fictional DIN / DPIN (e.g. TEST0001)
+                </label>
                 <input
                   type="text"
                   value={din}
                   onChange={(e) => setDin(e.target.value.toUpperCase())}
-                  placeholder="TEST0001"
                   maxLength={8}
-                  className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono uppercase"
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 font-mono text-[14px] uppercase"
                 />
-              ) : (
-                <input
-                  type="text"
-                  value={pan}
-                  onChange={(e) => setPan(e.target.value.toUpperCase())}
-                  placeholder="PRACT1234A"
-                  maxLength={10}
-                  className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono uppercase"
-                />
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: Personal Details */}
-        <section className="space-y-3 border-b border-[#e2e8f0] pb-5">
-          <h3 className="border-l-[3px] border-[#003c71] pl-2.5 text-[13px] font-bold uppercase text-[#003c71]">
-            2. Personal Details
-          </h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <div>
-              <label className="mb-1 block font-semibold">
-                First Name <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="text"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="ARJUN"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 uppercase"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Middle Name</label>
-              <input
-                type="text"
-                value={middleName}
-                onChange={(e) => setMiddleName(e.target.value)}
-                placeholder="(Optional)"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 uppercase"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">
-                Last Name <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="text"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                placeholder="NAIR"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 uppercase"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Date of Birth</label>
-              <input
-                type="date"
-                value={dob}
-                onChange={(e) => setDob(e.target.value)}
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Section 3: Contact Details */}
-        <section className="space-y-3 border-b border-[#e2e8f0] pb-5">
-          <h3 className="border-l-[3px] border-[#003c71] pl-2.5 text-[13px] font-bold uppercase text-[#003c71]">
-            3. Contact Details
-          </h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="md:col-span-2">
-              <label className="mb-1 block font-semibold">Address Line 1</label>
-              <input
-                type="text"
-                value={address1}
-                onChange={(e) => setAddress1(e.target.value)}
-                placeholder="Door No. 14/320, Panampilly Nagar"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">City</label>
-              <input
-                type="text"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">State</label>
-              <input
-                type="text"
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">PIN Code</label>
-              <input
-                type="text"
-                value={pinCode}
-                onChange={(e) => setPinCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                placeholder="682036"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">
-                Mobile Number <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="text"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
-                placeholder="9847012345"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="mb-1 block font-semibold">
-                Email ID (Used as MCA V3 User ID) <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="arjun.nair.demo@taxbros.test"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={handleSendOtp}
-                className="h-[40px] w-full rounded-[2px] border border-[#003c71] bg-[#eef4fb] font-semibold uppercase text-[#003c71] hover:bg-[#dce8f7]"
-              >
-                SEND DEMO OTP
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 4: Login Credentials & OTP */}
-        <section className="space-y-3">
-          <h3 className="border-l-[3px] border-[#003c71] pl-2.5 text-[13px] font-bold uppercase text-[#003c71]">
-            4. Login Credentials &amp; Verification
-          </h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <div>
-              <label className="mb-1 block font-semibold">
-                Password <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 6 characters"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">
-                Confirm Password <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Hint Question</label>
-              <select
-                value={hintQuestion}
-                onChange={(e) => setHintQuestion(e.target.value)}
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
-              >
-                <option value="What is your birth city?">What is your birth city?</option>
-                <option value="What is your first school name?">
-                  What is your first school name?
-                </option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Hint Answer</label>
-              <input
-                type="text"
-                value={hintAnswer}
-                onChange={(e) => setHintAnswer(e.target.value)}
-                placeholder="e.g. Kochi"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
-              />
-            </div>
-          </div>
-
-          {otpSent ? (
-            <div className="max-w-[320px] border border-[#c5d7f2] bg-[#f8fafc] p-3">
-              <label className="mb-1 block font-semibold">
-                Enter Verification OTP (Demo: 123456) <span className="text-[#c62828]">*</span>
-              </label>
-              <input
-                type="text"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                placeholder="123456"
-                className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono"
-              />
+              </div>
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] pt-4">
-            <span className="text-[13px] text-[#64748b]">
-              Note: Registering creates a training session account and clears all fields upon
-              completion.
-            </span>
+          {/* STEP 3: Contact Details */}
+          {step === 3 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <div className="md:col-span-2">
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Address Line 1 <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={address1}
+                  onChange={(e) => setAddress1(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  City <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  State <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  PIN Code <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={pinCode}
+                  onChange={(e) => setPinCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 font-mono text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Mobile Number <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={mobile}
+                  onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 font-mono text-[14px]"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Email ID (Used as MCA21 V3 User ID) <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {/* STEP 4: Login Details */}
+          {step === 4 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Password <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Confirm Password <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Hint Question <span className="text-[#c62828]">*</span>
+                </label>
+                <select
+                  value={hintQuestion}
+                  onChange={(e) => setHintQuestion(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                >
+                  <option value="What is your birth city?">What is your birth city?</option>
+                  <option value="What is your first school name?">
+                    What is your first school name?
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Hint Answer <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={hintAnswer}
+                  onChange={(e) => setHintAnswer(e.target.value)}
+                  className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px]"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-2 block text-[14px] font-semibold text-[#1e293b]">
+                  Verification OTP (Demo OTP: 123456) <span className="text-[#c62828]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                  className="h-[44px] w-full max-w-[320px] rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 font-mono text-[14px]"
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Bottom-Right Action Buttons on Pure White Canvas (Exact Screenshot Match) */}
+        <div className="flex items-center justify-end gap-3">
+          {step > 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3 | 4)}
+              className="h-[42px] rounded-[4px] border border-[#cbd5e1] bg-white px-7 text-[14px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
+            >
+              Previous
+            </button>
+          ) : null}
+
+          {step < 4 ? (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="h-[42px] rounded-[4px] bg-[#0059b3] px-8 text-[14px] font-semibold text-white hover:bg-[#00448a]"
+            >
+              Next
+            </button>
+          ) : (
             <button
               type="submit"
-              className="h-[42px] rounded-[2px] bg-[#003c71] px-7 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
+              className="h-[42px] rounded-[4px] bg-[#0059b3] px-8 text-[14px] font-semibold text-white hover:bg-[#00448a]"
             >
-              CREATE MY ACCOUNT
+              Create Account
             </button>
-          </div>
-        </section>
+          )}
+        </div>
       </form>
     </div>
   );

@@ -6,9 +6,7 @@ import {
   Clock,
   Landmark,
   Printer,
-  RefreshCw,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import { validateEmail, validateFictionalDin } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
@@ -20,10 +18,8 @@ import {
   type McaPortalView,
 } from './mca-types';
 
-const CAPTCHA_POOL = ['M3K8P2', 'V3N7C4', 'R9T2B6', 'K5M4W8'];
-
 // =============================================================================
-// 1. MCA21 V3 SIGN IN (`mca-login`) — Authentic Split Sign-In UI
+// 1. MCA21 V3 SIGN IN (`mca-login`) — Streamlined Practice Card (No CAPTCHA Friction)
 // =============================================================================
 export function McaLoginView({
   onLoginSuccess,
@@ -33,14 +29,8 @@ export function McaLoginView({
   onGoToRegister: () => void;
 }) {
   const { toast } = useToast();
-  const [userCategory, setUserCategory] = useState<'Business User' | 'Registered User'>(
-    'Business User',
-  );
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
-  const [captchaIdx, setCaptchaIdx] = useState(0);
-  const [captcha, setCaptcha] = useState('');
-  const captchaCode = CAPTCHA_POOL[captchaIdx] ?? 'M3K8P2';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,111 +42,47 @@ export function McaLoginView({
       toast({ title: 'Password required', description: 'Enter your password.', variant: 'destructive' });
       return;
     }
-    if (captcha.trim().toUpperCase() !== captchaCode) {
-      toast({
-        title: 'Invalid Captcha',
-        description: `Enter captcha ${captchaCode} to sign in to the MCA V3 training portal.`,
-        variant: 'destructive',
-      });
-      return;
-    }
-    const email = userId.includes('@') ? userId.trim() : `${userId.trim().toLowerCase()}@taxbros.test`;
+    const cleanId = userId.trim();
+    const email = cleanId.includes('@') ? cleanId : `${cleanId.toLowerCase()}@taxbros.test`;
+    const displayName = cleanId.split('@')[0].replace(/[._-]+/g, ' ').toUpperCase() || 'MCA USER';
     setUserId('');
     setPassword('');
-    setCaptcha('');
-    onLoginSuccess('ARJUN NAIR', email);
-  };
-
-  const handleQuickDemo = () => {
-    setUserId('');
-    setPassword('');
-    setCaptcha('');
-    onLoginSuccess('ARJUN NAIR', 'arjun.nair.demo@taxbros.test');
+    onLoginSuccess(displayName, email);
   };
 
   return (
-    <div className="w-full overflow-hidden border border-[#cfd8e3] bg-white">
-      <div className="grid min-h-[540px] grid-cols-1 md:grid-cols-12">
-        {/* Left Official MCA21 V3 Info Column */}
-        <div className="flex flex-col justify-between bg-[#003c71] p-6 text-white md:col-span-5">
-          <div>
-            <div className="mb-3 inline-block rounded-[2px] bg-[#1d4f91] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-              MCA21 V3 Portal Login
-            </div>
-            <h2 className="text-[19px] font-bold leading-snug">
-              Welcome to Ministry of Corporate Affairs
-            </h2>
-            <p className="mt-2 text-[14px] leading-relaxed text-[#dbe7f8]">
-              Sign in as a <strong>Business User</strong> (Director, Practicing CA/CS/CMA, Company
-              Manager) or <strong>Registered User</strong> to access SPICe+ (INC-32), Application
-              History, Mini Dashboard, and DIR-3 KYC Web.
-            </p>
-
-            <div className="mt-5 space-y-2 border-t border-white/20 pt-4 text-[14px]">
-              <div className="font-bold text-[#ffd699]">Training Demo Credentials</div>
-              <div>
-                <strong>Profile:</strong> ARJUN NAIR (Business User &mdash; Kochi)
-              </div>
-              <div>
-                <strong>User ID:</strong>{' '}
-                <span className="font-mono text-[#ffd699]">arjun.nair.demo@taxbros.test</span>
-              </div>
-              <div>
-                <strong>Password:</strong> <span className="font-mono text-[#ffd699]">Demo@123</span>
-              </div>
-              <div>
-                <strong>Captcha:</strong>{' '}
-                <span className="font-mono text-[#ffd699]">{captchaCode}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 border-t border-white/20 pt-3 text-[13px] text-[#a9c0e2]">
-            Educational Simulation Only &mdash; Do not enter real MCA credentials.
-          </div>
+    <div className="mx-auto max-w-[780px] pt-12 pb-8">
+      <div className="relative rounded-t-[36px] rounded-b-[6px] bg-[#eef4fc] px-8 pt-16 pb-10 sm:px-14">
+        {/* Floating Circular Crest Badge overlapping top edge */}
+        <div className="absolute -top-11 left-1/2 flex h-[88px] w-[88px] -translate-x-1/2 flex-col items-center justify-center rounded-full border-2 border-[#005a8d] bg-white shadow-sm">
+          <Landmark className="h-7 w-7 text-[#1b325f]" />
+          <span className="mt-0.5 text-[9px] font-bold tracking-wider text-[#005a8d]">MCA V3</span>
         </div>
 
-        {/* Right Official Login Form */}
-        <div className="p-6 text-[14px] md:col-span-7">
-          <div className="mb-4 flex items-center justify-between border-b border-[#e2e8f0] pb-2.5">
-            <h3 className="text-[16px] font-bold text-[#003c71]">Sign In to MCA21 V3</h3>
-            <ShieldCheck className="h-5 w-5 text-[#003c71]" />
-          </div>
+        <div className="mx-auto max-w-[560px]">
+          {/* Heading with thin amber underline bar */}
+          <h1 className="text-[22px] font-bold text-[#1b325f]">Sign In</h1>
+          <div className="mt-1.5 mb-6 h-[3px] w-16 bg-[#d97706]" />
 
-          {/* User Category Radio Tabs */}
-          <div className="mb-4 flex gap-2">
-            {(['Business User', 'Registered User'] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setUserCategory(cat)}
-                className={`flex-1 rounded-[2px] border py-1.5 text-[14px] font-semibold ${
-                  userCategory === cat
-                    ? 'border-[#003c71] bg-[#eef4fb] text-[#003c71]'
-                    : 'border-[#cfd8e3] bg-white text-[#64748b]'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} className="space-y-4 text-[14px]">
             <div>
               <label className="mb-1 block font-semibold text-[#1e293b]">
-                User ID / Registered Email ID <span className="text-[#c62828]">*</span>
+                User ID <span className="text-[#c62828]">*</span>
               </label>
+              <p className="mb-1.5 text-[12px] text-[#64748b]">
+                Registered Email ID / Business User ID
+              </p>
               <input
                 type="text"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
-                placeholder="arjun.nair.demo@taxbros.test"
-                className="h-[42px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[14px] focus:border-[#003c71] focus:outline-none"
+                placeholder="Enter your User ID or Email"
+                className="h-[42px] w-full rounded-[4px] border border-[#cbd5e1] bg-[#e9ecef] px-3.5 text-[14px] text-[#1e293b] focus:border-[#005a8d] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-[#1e293b]">
+              <label className="mb-1.5 block font-semibold text-[#1e293b]">
                 Password <span className="text-[#c62828]">*</span>
               </label>
               <input
@@ -164,59 +90,32 @@ export function McaLoginView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="h-[42px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[14px] focus:border-[#003c71] focus:outline-none"
+                className="h-[42px] w-full rounded-[4px] border border-[#cbd5e1] bg-[#e9ecef] px-3.5 text-[14px] text-[#1e293b] focus:border-[#005a8d] focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div>
-              <label className="mb-1 block font-semibold text-[#1e293b]">
-                Enter Captcha <span className="text-[#c62828]">*</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-[42px] select-none items-center border border-[#94a3b8] bg-[#eef2f7] px-3 font-mono text-[15px] font-bold tracking-[0.25em] text-[#003c71] line-through">
-                  {captchaCode}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCaptchaIdx((i) => (i + 1) % CAPTCHA_POOL.length)}
-                  title="Refresh Captcha"
-                  className="inline-flex h-[42px] w-[36px] items-center justify-center rounded-[2px] border border-[#c6d0de] bg-white text-[#003c71] hover:bg-[#f1f5f9]"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </button>
-                <input
-                  type="text"
-                  value={captcha}
-                  onChange={(e) => setCaptcha(e.target.value.toUpperCase())}
-                  placeholder={`Type ${captchaCode}`}
-                  className="h-[42px] flex-1 rounded-[2px] border border-[#c6d0de] px-3 font-mono text-[14px] uppercase focus:border-[#003c71] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+            {/* Centered Stacked Action Buttons */}
+            <div className="flex flex-col items-center gap-2.5 pt-4">
               <button
                 type="submit"
-                className="h-[42px] rounded-[2px] bg-[#003c71] px-6 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
+                className="h-[42px] w-[200px] rounded-[4px] bg-[#005a8d] text-[14px] font-semibold text-white hover:bg-[#00446b]"
               >
-                SIGN IN
-              </button>
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="h-[42px] rounded-[2px] bg-[#1d4f91] px-4 text-[14px] font-bold uppercase text-white hover:bg-[#153d73]"
-              >
-                QUICK DEMO SIGN IN (ARJUN NAIR)
+                Login
               </button>
               <button
                 type="button"
                 onClick={onGoToRegister}
-                className="h-[42px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fb]"
+                className="h-[42px] w-[200px] rounded-[4px] border border-[#005a8d] bg-white text-[14px] font-semibold text-[#005a8d] hover:bg-[#f4f8ff]"
               >
-                NEW USER? REGISTER HERE
+                Register
               </button>
             </div>
           </form>
+
+          <p className="mt-6 text-center text-[12px] text-[#64748b]">
+            Enter any practice User ID and password to sign in, or click Register to create a new
+            practice account.
+          </p>
         </div>
       </div>
     </div>
@@ -289,11 +188,10 @@ export function McaMyApplicationView({
                 key={t.id}
                 type="button"
                 onClick={() => setFilterTab(t.id)}
-                className={`rounded-[2px] border px-2.5 py-1 text-[13px] font-semibold ${
-                  filterTab === t.id
-                    ? 'border-[#003c71] bg-[#003c71] text-white'
-                    : 'border-[#cfd8e3] bg-white text-[#334155] hover:bg-[#eef4fb]'
-                }`}
+                className={`rounded-[2px] border px-2.5 py-1 text-[13px] font-semibold ${filterTab === t.id
+                  ? 'border-[#003c71] bg-[#003c71] text-white'
+                  : 'border-[#cfd8e3] bg-white text-[#334155] hover:bg-[#eef4fb]'
+                  }`}
               >
                 {t.label}
               </button>
@@ -335,9 +233,8 @@ export function McaMyApplicationView({
                     <tr
                       key={app.srn}
                       onClick={() => setSelectedSrn(app.srn)}
-                      className={`cursor-pointer ${
-                        isSelected ? 'bg-[#eef4fb]' : 'hover:bg-[#f8fafc]'
-                      }`}
+                      className={`cursor-pointer ${isSelected ? 'bg-[#eef4fb]' : 'hover:bg-[#f8fafc]'
+                        }`}
                     >
                       <td className="border border-[#cfd8e3] px-2 py-2 text-center">
                         <input
@@ -364,11 +261,10 @@ export function McaMyApplicationView({
                       </td>
                       <td className="border border-[#cfd8e3] px-2.5 py-2">
                         <span
-                          className={`inline-block rounded-[2px] border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            app.status === 'Incorporated' || app.status === 'Approved'
-                              ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]'
-                              : 'border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]'
-                          }`}
+                          className={`inline-block rounded-[2px] border px-2 py-0.5 text-[10px] font-bold uppercase ${app.status === 'Incorporated' || app.status === 'Approved'
+                            ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]'
+                            : 'border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]'
+                            }`}
                         >
                           {app.status}
                         </span>

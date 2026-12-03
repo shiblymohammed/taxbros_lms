@@ -612,7 +612,7 @@ export function ItrEfilingPortal() {
   ];
 
   return (
-    <div className="flex min-h-full flex-col bg-[#f8f9fb] text-[#111827]">
+    <div className="flex min-h-screen flex-col bg-[#f8f9fb] text-[#111827]">
       {/* =================================================================== */}
       {/* TOP LMS TRAINING & PRACTICE BAR                                     */}
       {/* =================================================================== */}

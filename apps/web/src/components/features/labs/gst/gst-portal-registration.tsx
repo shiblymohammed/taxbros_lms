@@ -1322,10 +1322,10 @@ export function GstPortalRegistration() {
   }, [activePartBTab, currentView, navigateToView]);
 
   return (
-    <div className="flex min-h-full flex-col bg-[#e4e7ec]">
+    <div className="flex min-h-screen flex-col bg-[#eceff1]">
       {/* Top LMS Practice Control Bar (Clear Demo / Practice / Testing Notice + Helpers) */}
       <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
@@ -1381,27 +1381,10 @@ export function GstPortalRegistration() {
         </div>
       </div>
 
-      {/* Simulated GST Portal Header */}
-      <header className="bg-[#0b1e59] text-white shadow-sm">
-        {/* Top utility bar */}
-        <div className="bg-[#071642] px-4 py-1 text-[11px] text-white/90">
-          <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3">
-            <span className="font-medium text-amber-300">
-              TaxBros LMS — Student GST Practice &amp; Testing Simulation (Not affiliated with gst.gov.in)
-            </span>
-            <div className="flex items-center gap-3">
-              <a href="#gst-portal-content" className="hover:underline">
-                Skip to Main Content
-              </a>
-              <span className="inline-block h-3 w-3 rounded-full border border-white bg-gradient-to-r from-white from-50% to-transparent to-50%" />
-              <span className="cursor-default font-semibold">A⁺</span>
-              <span className="cursor-default font-semibold">A⁻</span>
-            </div>
-          </div>
-        </div>
-
+      {/* Simulated GST Portal Header (Streamlined Student Practice Layout) */}
+      <header className="bg-[#0B1E59] text-white shadow-sm">
         {/* Main branding + Register / Login buttons */}
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-3">
           <button
             type="button"
             onClick={() => navigateToView('portal-home')}
@@ -1462,7 +1445,7 @@ export function GstPortalRegistration() {
                 <button
                   type="button"
                   onClick={() => navigateToView('new-registration')}
-                  className="rounded-[4px] bg-white px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#0b1e59] hover:bg-gray-100"
+                  className="inline-flex h-[34px] items-center rounded-[4px] border border-white bg-white px-[15px] text-[14px] font-bold uppercase text-[#2C4E86] hover:bg-gray-100"
                 >
                   REGISTER
                 </button>
@@ -1472,7 +1455,7 @@ export function GstPortalRegistration() {
                     refreshCaptcha();
                     navigateToView('gst-login');
                   }}
-                  className="rounded-[4px] bg-white px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#0b1e59] hover:bg-gray-100"
+                  className="inline-flex h-[34px] items-center rounded-[4px] border border-white bg-white px-[15px] text-[14px] font-bold uppercase text-[#2C4E86] hover:bg-gray-100"
                 >
                   LOGIN
                 </button>
@@ -1481,14 +1464,14 @@ export function GstPortalRegistration() {
           </div>
         </div>
 
-        {/* Primary Menu Bar with interactive Home/Dashboard, Services mega-menu & Search Taxpayer */}
-        <nav className="relative border-t border-white/10 bg-[#16366f]" ref={servicesMenuRef}>
-          <div className="mx-auto flex max-w-[1360px] items-stretch overflow-x-auto px-4 text-[13px] text-white">
+        {/* Primary Menu Bar (#2C4E86 with #475F82 dividers and #17C4BB hover) */}
+        <nav className="relative border-t border-white/10 bg-[#2C4E86]" ref={servicesMenuRef}>
+          <div className="mx-auto flex max-w-[1200px] items-stretch overflow-x-auto px-4 text-[14px] text-white">
             {isLoggedInTrnSession ? (
               <button
                 type="button"
                 onClick={() => navigateToView('saved-applications')}
-                className="flex items-center border-r border-white/15 bg-[#1cb38b] px-5 py-3 font-medium whitespace-nowrap text-[#07223b] transition-colors"
+                className="flex items-center border-r border-[#475F82] bg-[#17C4BB] px-5 py-3 font-medium whitespace-nowrap text-black transition-colors"
               >
                 Dashboard
               </button>
@@ -1497,10 +1480,10 @@ export function GstPortalRegistration() {
                 <button
                   type="button"
                   onClick={() => navigateToView('portal-home')}
-                  className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                  className={`flex items-center border-r border-[#475F82] px-4 py-3 whitespace-nowrap transition-colors ${
                     currentView === 'portal-home'
-                      ? 'bg-[#1cb38b] font-medium text-[#07223b]'
-                      : 'hover:bg-white/10'
+                      ? 'bg-[#17C4BB] font-medium text-black'
+                      : 'hover:bg-[#17C4BB] hover:text-black'
                   }`}
                 >
                   Home
@@ -1509,10 +1492,10 @@ export function GstPortalRegistration() {
                   <button
                     type="button"
                     onClick={() => navigateToView('taxpayer-dashboard')}
-                    className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                    className={`flex items-center border-r border-[#475F82] px-4 py-3 whitespace-nowrap transition-colors ${
                       currentView === 'taxpayer-dashboard'
-                        ? 'bg-[#1cb38b] font-medium text-[#07223b]'
-                        : 'hover:bg-white/10'
+                        ? 'bg-[#17C4BB] font-medium text-black'
+                        : 'hover:bg-[#17C4BB] hover:text-black'
                     }`}
                   >
                     Dashboard
@@ -1525,7 +1508,7 @@ export function GstPortalRegistration() {
               type="button"
               onClick={() => setServicesMenuOpen((prev) => !prev)}
               aria-expanded={servicesMenuOpen}
-              className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+              className={`flex items-center border-r border-[#475F82] px-4 py-3 whitespace-nowrap transition-colors ${
                 servicesMenuOpen ||
                 currentView === 'returns-dashboard' ||
                 currentView === 'gstr-1' ||
@@ -1534,8 +1517,8 @@ export function GstPortalRegistration() {
                 currentView === 'create-challan' ||
                 currentView === 'ledgers' ||
                 currentView === 'new-registration'
-                  ? 'bg-[#1cb38b] font-medium text-[#07223b]'
-                  : 'hover:bg-white/10'
+                  ? 'bg-[#17C4BB] font-medium text-black'
+                  : 'hover:bg-[#17C4BB] hover:text-black'
               }`}
             >
               Services <span className="ml-1 text-[10px]">▾</span>
@@ -1611,7 +1594,7 @@ export function GstPortalRegistration() {
           {/* Complete Official-Style Services Mega-Menu */}
           {servicesMenuOpen && (
             <div className="absolute left-0 right-0 z-30 border-b border-[#0d234a] bg-[#102a5c] text-white shadow-lg">
-              <div className="mx-auto grid max-w-[1360px] grid-cols-1 gap-6 px-6 py-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-6 py-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
                     Registration
@@ -1785,7 +1768,7 @@ export function GstPortalRegistration() {
       </header>
 
       {/* Interactive Breadcrumb + Language row */}
-      <div className="mx-auto flex max-w-[1360px] items-center justify-between px-4 py-2.5 text-[13px]">
+      <div className="mx-auto flex max-w-[1200px] items-center justify-between px-4 py-2.5 text-[13px]">
         <nav aria-label="GST Portal Breadcrumb" className="flex flex-wrap items-center gap-1 text-[#1a1a1a]">
           {breadcrumbs.map((crumb, index) => {
             const isLast = index === breadcrumbs.length - 1;
@@ -1819,8 +1802,8 @@ export function GstPortalRegistration() {
       {/* Main Content Container */}
       <div
         id="gst-portal-content"
-        className={`mx-auto w-full pb-10 px-3 sm:px-4 ${
-          isWideLayout ? 'max-w-[1360px]' : 'mt-2 max-w-[820px]'
+        className={`mx-auto w-full flex-1 pb-10 px-3 sm:px-4 ${
+          isWideLayout ? 'max-w-[1200px]' : 'mt-2 max-w-[820px]'
         }`}
       >
         {currentView === 'part-b' ? (
@@ -1944,8 +1927,21 @@ export function GstPortalRegistration() {
                         action: () => navigateToView('eway-bill'),
                       },
                       {
-                        title: 'e-Invoice (IRP) & Services',
-                        desc: 'Generate IRN, Amendment (REG-14), LUT (RFD-11) & Cancel',
+                        title: 'Electronic Ledgers (Cash / Credit / Liability)',
+                        desc: 'Inspect Electronic Cash, ITC Credit & Liability Registers',
+                        action: () => {
+                          setFullPortal((prev) => ({ ...prev, loggedIn: true }));
+                          navigateToView('ledgers');
+                        },
+                      },
+                      {
+                        title: 'e-Invoice System (IRP — IRN & QR)',
+                        desc: 'Generate 64-character IRN & Ack No. for B2B Invoices',
+                        action: () => navigateToView('e-invoice'),
+                      },
+                      {
+                        title: 'Registration Services (REG-14 / RFD-11 / REG-16)',
+                        desc: 'Core/Non-Core Amendment, Furnish LUT & Cancellation',
                         action: () => navigateToView('reg-services'),
                       },
                       {
@@ -1999,18 +1995,16 @@ export function GstPortalRegistration() {
                   </div>
 
                   <div className="border border-[#d6d6d6] bg-white">
-                    <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
-                      Help Desk (Demo Practice)
+                    <div className="bg-[#2C4E86] px-4 py-2 text-[13px] font-semibold text-white">
+                      Practice Help Desk
                     </div>
-                    <div className="space-y-1.5 p-3.5 text-[11.5px] text-[#444444]">
+                    <div className="space-y-1.5 p-3.5 text-[12px] text-[#444444]">
                       <div>
-                        Demo Kerala GSTIN:{' '}
-                        <strong className="font-mono text-[#14315d]">
-                          {fullPortal.profile.gstin}
-                        </strong>
+                        Practice EVC / OTP: <strong className="font-mono">123456</strong>
                       </div>
                       <div>
-                        Demo EVC / OTP: <strong className="font-mono">123456</strong>
+                        Register a new taxpayer via <strong>REGISTER NOW</strong> or sign in with
+                        any practice credentials.
                       </div>
                     </div>
                   </div>
@@ -3294,7 +3288,7 @@ export function GstPortalRegistration() {
 
       {/* Simulated GSTN Portal Footer */}
       <footer className="mt-auto bg-[#0c2352] px-4 py-3 text-xs text-white/85">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3">
           <span>© 2026-27 TaxBros LMS — Demo GST Portal for Student Practice &amp; Testing</span>
           <span>Form GST REG-01 (Part A &amp; Part B Training Simulation)</span>
           <span>Not connected to or affiliated with gst.gov.in</span>
