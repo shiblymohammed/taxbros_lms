@@ -270,6 +270,8 @@ export function GstEwayBillView({
                 onChange={(e) => setTaxRate(Number(e.target.value) as 5 | 12 | 18 | 28)}
                 className="h-9 w-full rounded border border-[#9ca3af] bg-white px-3"
               >
+                <option value={0}>0% (Nil / Exempt)</option>
+                <option value={3}>3% (Gold / Precious Metals)</option>
                 <option value={5}>5%</option>
                 <option value={12}>12%</option>
                 <option value={18}>18%</option>

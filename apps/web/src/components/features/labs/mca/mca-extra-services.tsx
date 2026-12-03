@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Calculator, CheckCircle2, Search, ShieldCheck } from 'lucide-react';
+import { INDIA_STATES_AND_DISTRICTS } from '@/lib/india-states-districts';
 import { validateEmail, validateFictionalDin } from '@/lib/lab-validation';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -655,11 +656,11 @@ export function McaFeeCalculatorView() {
               onChange={(e) => setState(e.target.value)}
               className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             >
-              <option value="Kerala">Kerala (RoC-Ernakulam)</option>
-              <option value="Karnataka">Karnataka (RoC-Bangalore)</option>
-              <option value="Tamil Nadu">Tamil Nadu (RoC-Chennai)</option>
-              <option value="Maharashtra">Maharashtra (RoC-Mumbai)</option>
-              <option value="Delhi">Delhi (RoC-Delhi)</option>
+              {INDIA_STATES_AND_DISTRICTS.map((st) => (
+                <option key={st.name} value={st.name}>
+                  {st.name} ({getRocForState(st.name)})
+                </option>
+              ))}
             </select>
           </div>
           <div>

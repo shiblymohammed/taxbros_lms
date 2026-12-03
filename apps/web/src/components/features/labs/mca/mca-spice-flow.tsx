@@ -123,6 +123,8 @@ export function McaSpicePartAView({
               <option value="Section 8 Company">Section 8 Company (Non-Profit)</option>
               <option value="Producer Company">Producer Company</option>
               <option value="IFSC Company">IFSC Company</option>
+              <option value="Nidhi Company">Nidhi Company</option>
+              <option value="Part I Company">Part I Company (Chapter XXI)</option>
             </select>
           </div>
 
@@ -174,6 +176,12 @@ export function McaSpicePartAView({
               <option value="Non-government company">Non-government company</option>
               <option value="Union Government company">Union Government company</option>
               <option value="State Government company">State Government company</option>
+              <option value="Subsidiary of company incorporated outside India">
+                Subsidiary of company incorporated outside India
+              </option>
+              <option value="Guarantee and Association company">
+                Guarantee and Association company
+              </option>
             </select>
           </div>
 
@@ -935,9 +943,16 @@ export function McaLinkedFormsView({
               >
                 <option value="Federal Bank (Kochi)">Federal Bank (Kochi)</option>
                 <option value="State Bank of India">State Bank of India</option>
+                <option value="Punjab National Bank">Punjab National Bank</option>
+                <option value="Bank of Baroda">Bank of Baroda</option>
+                <option value="Union Bank of India">Union Bank of India</option>
+                <option value="Canara Bank">Canara Bank</option>
                 <option value="South Indian Bank">South Indian Bank</option>
                 <option value="HDFC Bank">HDFC Bank</option>
                 <option value="ICICI Bank">ICICI Bank</option>
+                <option value="Axis Bank">Axis Bank</option>
+                <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+                <option value="IndusInd Bank">IndusInd Bank</option>
               </select>
             </div>
           </div>

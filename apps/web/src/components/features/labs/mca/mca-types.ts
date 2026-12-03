@@ -144,13 +144,25 @@ export interface McaPortalSessionState {
 }
 
 export const NIC_2008_DIVISIONS = [
-  { code: '62', label: '62 - Computer programming, consultancy and related activities' },
+  { code: '01', label: '01 - Crop and animal production, hunting and related service activities' },
+  { code: '10', label: '10 - Manufacture of food products & spices' },
+  { code: '13', label: '13 - Manufacture of textiles & apparel' },
+  { code: '20', label: '20 - Manufacture of chemicals and chemical products' },
+  { code: '28', label: '28 - Manufacture of machinery and equipment' },
+  { code: '41', label: '41 - Construction of buildings & infrastructure' },
   { code: '46', label: '46 - Wholesale trade, except of motor vehicles and motorcycles' },
   { code: '47', label: '47 - Retail trade, except of motor vehicles and motorcycles' },
-  { code: '10', label: '10 - Manufacture of food products & spices' },
-  { code: '74', label: '74 - Other professional, scientific and technical activities' },
+  { code: '49', label: '49 - Land transport and logistics services' },
   { code: '55', label: '55 - Accommodation & hospitality services' },
+  { code: '58', label: '58 - Publishing, media and digital content activities' },
+  { code: '62', label: '62 - Computer programming, consultancy and related activities' },
+  { code: '64', label: '64 - Financial service activities (except insurance & pension)' },
+  { code: '68', label: '68 - Real estate activities' },
+  { code: '69', label: '69 - Legal and accounting activities' },
+  { code: '70', label: '70 - Activities of head offices; management consultancy' },
+  { code: '74', label: '74 - Other professional, scientific and technical activities' },
   { code: '85', label: '85 - Education & training services' },
+  { code: '86', label: '86 - Human health and hospital activities' },
 ] as const;
 
 export const DEMO_MASTER_COMPANIES: McaMasterCompanyRecord[] = [

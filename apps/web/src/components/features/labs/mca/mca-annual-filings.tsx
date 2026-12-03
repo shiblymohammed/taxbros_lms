@@ -28,7 +28,7 @@ export function McaRegisterView({
   const [userCategory, setUserCategory] = useState<'Business User' | 'Registered User'>(
     'Business User',
   );
-  const [userRole, setUserRole] = useState('Director/Designated Partner');
+  const [userRole, setUserRole] = useState('');
   const [pan, setPan] = useState('DEMOS4248E');
   const [din, setDin] = useState('TEST0001');
   const [firstName, setFirstName] = useState('ARJUN');
@@ -50,6 +50,14 @@ export function McaRegisterView({
 
   const handleNext = () => {
     if (step === 1) {
+      if (userCategory === 'Business User' && !userRole) {
+        toast({
+          title: 'User Role Required',
+          description: 'Please select a User Role from the dropdown.',
+          variant: 'destructive',
+        });
+        return;
+      }
       if (!pan.trim() || pan.trim().length < 10) {
         toast({
           title: 'Income Tax PAN Required',
@@ -266,12 +274,17 @@ export function McaRegisterView({
                     disabled={userCategory === 'Registered User'}
                     className="h-[44px] w-full rounded-[3px] border border-[#e2e8f0] bg-white px-3.5 text-[14px] text-[#1e293b] focus:border-[#0059b3] focus:outline-none disabled:bg-[#f1f5f9]"
                   >
-                    <option value="Director/Designated Partner">Director/Designated Partner</option>
+                    <option value="">Select User Role</option>
                     <option value="Company/LLP">Company/LLP</option>
+                    <option value="Deputy Nodal Officer - IEPF">Deputy Nodal Officer - IEPF</option>
+                    <option value="Director/Designated Partner">Director/Designated Partner</option>
                     <option value="Manager/Secretary/Authorized Representative">
                       Manager/Secretary/Authorized Representative
                     </option>
-                    <option value="Professional (CA/CS/CMA)">Professional (CA/CS/CMA)</option>
+                    <option value="Nodal Officer - IEPF">Nodal Officer - IEPF</option>
+                    <option value="Officer in default">Officer in default</option>
+                    <option value="Professional Staff Member">Professional Staff Member</option>
+                    <option value="Professional">Professional</option>
                   </select>
                 </div>
 
@@ -477,6 +490,16 @@ export function McaRegisterView({
                   <option value="What is your birth city?">What is your birth city?</option>
                   <option value="What is your first school name?">
                     What is your first school name?
+                  </option>
+                  <option value="What is your mother's maiden name?">
+                    What is your mother&apos;s maiden name?
+                  </option>
+                  <option value="What is the name of your first pet?">
+                    What is the name of your first pet?
+                  </option>
+                  <option value="What is your favourite book?">What is your favourite book?</option>
+                  <option value="What is your childhood nickname?">
+                    What is your childhood nickname?
                   </option>
                 </select>
               </div>
