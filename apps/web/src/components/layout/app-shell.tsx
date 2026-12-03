@@ -90,6 +90,21 @@ export function AppShell({
     ['/student/dashboard', '/student/courses', '/student/quizzes'].includes(pathname) ||
     isLessonPlayer;
 
+  const isFullScreenLab =
+    pathname === '/student/labs/gst' ||
+    pathname === '/student/labs/itr' ||
+    pathname === '/student/labs/mca';
+
+  if (isFullScreenLab) {
+    return (
+      <div className="min-h-screen w-full bg-white">
+        <main id="main-content" className="min-h-screen w-full">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
   const isAdmin = user.role === 'ADMINISTRATOR' || user.role === 'SUPER_ADMIN';
   const isStaff = isStaffLike(user.role);
   const nav = isStaff
