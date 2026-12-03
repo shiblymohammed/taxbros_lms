@@ -475,8 +475,11 @@ export function ItrEfilingPortal() {
       setSubmittingReturn(false);
     }
 
+    setEvcOtp('');
+    setEvcError('');
     setPortalState((prev) => ({
       ...prev,
+      declarationAccepted: false,
       submittedAckNumber: ackNo,
       submittedDate: todayStr,
     }));

@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  FileText,
   Globe,
   Landmark,
   LogOut,
@@ -70,11 +69,50 @@ import {
   DEFAULT_VERIFICATION_STATE,
   type VerificationFormState,
 } from './gst-verification-tab';
+import {
+  DEFAULT_GST_FULL_PORTAL_STATE,
+  type GstFullPortalState,
+  type GstTaxHeads,
+} from './gst-portal-types';
+import {
+  GstLedgersView,
+  GstTaxpayerDashboardView,
+  GstTaxpayerLoginView,
+} from './gst-dashboard-ledgers';
+import {
+  GstGstr1EditorView,
+  GstGstr2bViewerView,
+  GstGstr3bEditorView,
+  GstReturnsDashboardView,
+} from './gst-returns-module';
+import {
+  GstCreateChallanView,
+  GstSearchTaxpayerView,
+  GstTrackApplicationView,
+} from './gst-payments-tools';
+import {
+  GstEinvoiceView,
+  GstEwayBillView,
+  GstRegServicesView,
+} from './gst-extended-modules';
 
 type RegistrationMode = 'NEW_REGISTRATION' | 'TRN';
 
 export type PortalView =
   | 'portal-home'
+  | 'gst-login'
+  | 'taxpayer-dashboard'
+  | 'returns-dashboard'
+  | 'gstr-1'
+  | 'gstr-2b'
+  | 'gstr-3b'
+  | 'create-challan'
+  | 'ledgers'
+  | 'eway-bill'
+  | 'e-invoice'
+  | 'reg-services'
+  | 'track-status'
+  | 'search-taxpayer'
   | 'new-registration'
   | 'verify-otp'
   | 'trn-generated'
@@ -86,6 +124,19 @@ export type PortalView =
 
 const VALID_PORTAL_VIEWS: PortalView[] = [
   'portal-home',
+  'gst-login',
+  'taxpayer-dashboard',
+  'returns-dashboard',
+  'gstr-1',
+  'gstr-2b',
+  'gstr-3b',
+  'create-challan',
+  'ledgers',
+  'eway-bill',
+  'e-invoice',
+  'reg-services',
+  'track-status',
+  'search-taxpayer',
   'new-registration',
   'verify-otp',
   'trn-generated',
@@ -219,6 +270,7 @@ interface PersistedSessionState {
   stateSpecific?: StateSpecificInfoState;
   aadhaarAuth?: AadhaarAuthState;
   verification?: VerificationFormState;
+  fullPortal?: GstFullPortalState;
 }
 
 const SESSION_STORAGE_KEY = 'taxbros_gst_lab_portal_v1';
@@ -273,7 +325,7 @@ function parsePortalView(raw: string | null): PortalView {
   if (raw && (VALID_PORTAL_VIEWS as string[]).includes(raw)) {
     return raw as PortalView;
   }
-  return 'new-registration';
+  return 'portal-home';
 }
 
 function parsePartBTab(raw: string | null): PartBTabKey {
@@ -429,10 +481,31 @@ export function GstPortalRegistration() {
   const isStep2 = currentView === 'verify-otp' || currentView === 'trn-otp';
   const isWideLayout =
     currentView === 'portal-home' ||
+    currentView === 'gst-login' ||
+    currentView === 'taxpayer-dashboard' ||
+    currentView === 'returns-dashboard' ||
+    currentView === 'gstr-1' ||
+    currentView === 'gstr-2b' ||
+    currentView === 'gstr-3b' ||
+    currentView === 'create-challan' ||
+    currentView === 'ledgers' ||
+    currentView === 'eway-bill' ||
+    currentView === 'e-invoice' ||
+    currentView === 'reg-services' ||
+    currentView === 'track-status' ||
+    currentView === 'search-taxpayer' ||
     currentView === 'trn-generated' ||
     currentView === 'saved-applications' ||
     currentView === 'part-b' ||
     currentView === 'acknowledgement';
+  const isTaxpayerModuleView =
+    currentView === 'taxpayer-dashboard' ||
+    currentView === 'returns-dashboard' ||
+    currentView === 'gstr-1' ||
+    currentView === 'gstr-2b' ||
+    currentView === 'gstr-3b' ||
+    currentView === 'create-challan' ||
+    currentView === 'ledgers';
   const isLoggedInTrnSession =
     currentView === 'saved-applications' ||
     currentView === 'part-b' ||
@@ -478,6 +551,10 @@ export function GstPortalRegistration() {
   const [verification, setVerification] = useState<VerificationFormState>(
     DEFAULT_VERIFICATION_STATE,
   );
+  const [fullPortal, setFullPortal] = useState<GstFullPortalState>(
+    DEFAULT_GST_FULL_PORTAL_STATE,
+  );
+  const [challanPrefill, setChallanPrefill] = useState<GstTaxHeads | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -485,13 +562,21 @@ export function GstPortalRegistration() {
   const [servicesMenuOpen, setServicesMenuOpen] = useState(false);
   const servicesMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Hydrate persisted portal state on mount
+  // Hydrate persisted portal state on mount asynchronously via microtask
   useEffect(() => {
-    setCaptchaCode(generateSixDigitCode());
+    let parsed: Partial<PersistedSessionState> | null = null;
     try {
       const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedSessionState>;
+        parsed = JSON.parse(raw) as Partial<PersistedSessionState>;
+      }
+    } catch {
+      // Ignore invalid session storage
+    }
+
+    queueMicrotask(() => {
+      setCaptchaCode(generateSixDigitCode());
+      if (parsed) {
         if (parsed.newReg) setNewReg({ ...DEFAULT_NEW_REG, ...parsed.newReg });
         if (typeof parsed.trnInput === 'string') setTrnInput(parsed.trnInput);
         if (Array.isArray(parsed.savedTrns)) setSavedTrns(parsed.savedTrns);
@@ -553,12 +638,28 @@ export function GstPortalRegistration() {
             ...parsed.verification,
           });
         }
+        if (parsed.fullPortal) {
+          setFullPortal({
+            ...DEFAULT_GST_FULL_PORTAL_STATE,
+            ...parsed.fullPortal,
+            ewayBills: Array.isArray(parsed.fullPortal.ewayBills)
+              ? parsed.fullPortal.ewayBills
+              : [],
+            einvoices: Array.isArray(parsed.fullPortal.einvoices)
+              ? parsed.fullPortal.einvoices
+              : [],
+            serviceApplications: Array.isArray(parsed.fullPortal.serviceApplications)
+              ? parsed.fullPortal.serviceApplications
+              : [],
+            activeReturnPeriod: {
+              ...DEFAULT_GST_FULL_PORTAL_STATE.activeReturnPeriod,
+              ...parsed.fullPortal.activeReturnPeriod,
+            },
+          });
+        }
       }
-    } catch {
-      // Ignore invalid session storage
-    } finally {
       setHydrated(true);
-    }
+    });
   }, []);
 
   // Persist changes to sessionStorage
@@ -580,6 +681,7 @@ export function GstPortalRegistration() {
         stateSpecific,
         aadhaarAuth,
         verification,
+        fullPortal,
       };
       window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -601,6 +703,7 @@ export function GstPortalRegistration() {
     stateSpecific,
     aadhaarAuth,
     verification,
+    fullPortal,
   ]);
 
   // Close Services dropdown on outside click
@@ -616,8 +719,10 @@ export function GstPortalRegistration() {
 
   // Clear validation errors & close dropdown whenever URL view changes (including Browser Back/Forward)
   useEffect(() => {
-    setErrors({});
-    setServicesMenuOpen(false);
+    queueMicrotask(() => {
+      setErrors({});
+      setServicesMenuOpen(false);
+    });
   }, [currentView]);
 
   const navigateToView = useCallback(
@@ -632,7 +737,7 @@ export function GstPortalRegistration() {
       }
       if (nextView === currentView) return;
       const targetUrl =
-        nextView === 'new-registration' ? pathname : `${pathname}?view=${nextView}`;
+        nextView === 'portal-home' ? pathname : `${pathname}?view=${nextView}`;
       router.push(targetUrl, { scroll: false });
     },
     [activePartBTab, currentView, pathname, router],
@@ -885,7 +990,11 @@ export function GstPortalRegistration() {
 
       setSavedTrns((prev) => [record, ...prev]);
       setActiveTrnRecord(record);
-      // Reset Part B draft states so each new TRN starts fresh
+      // Clear Part A & Part B form fields after Part A completion so new forms start empty
+      setNewReg(DEFAULT_NEW_REG);
+      setMobileOtp('');
+      setEmailOtp('');
+      setCaptchaInput('');
       setBusinessDetails(DEFAULT_BUSINESS_DETAILS);
       setPromoterPartners(DEFAULT_PROMOTER_PARTNERS_STATE);
       setAuthorizedSignatory(DEFAULT_AUTHORIZED_SIGNATORY_STATE);
@@ -950,11 +1059,13 @@ export function GstPortalRegistration() {
     setStateSpecific(DEFAULT_STATE_SPECIFIC_STATE);
     setAadhaarAuth(DEFAULT_AADHAAR_AUTH_STATE);
     setVerification(DEFAULT_VERIFICATION_STATE);
+    setFullPortal(DEFAULT_GST_FULL_PORTAL_STATE);
+    setChallanPrefill(null);
     refreshCaptcha();
-    navigateToView('new-registration');
+    navigateToView('portal-home');
     toast({
       title: 'Practice Session Reset',
-      description: 'Cleared saved demo draft. Ready for a fresh GST Registration practice run.',
+      description: 'Restored default Kerala demo taxpayer, ledgers, returns, and registration state.',
     });
   };
 
@@ -1054,6 +1165,22 @@ export function GstPortalRegistration() {
         // Non-blocking in case student tests offline
       });
 
+    // Clear all registration form fields after final submission while preserving ARN record for Acknowledgement
+    setNewReg(DEFAULT_NEW_REG);
+    setTrnInput('');
+    setTrnOtp('');
+    setCaptchaInput('');
+    setBusinessDetails(DEFAULT_BUSINESS_DETAILS);
+    setPromoterPartners(DEFAULT_PROMOTER_PARTNERS_STATE);
+    setAuthorizedSignatory(DEFAULT_AUTHORIZED_SIGNATORY_STATE);
+    setAuthorizedRepresentative(DEFAULT_AUTHORIZED_REPRESENTATIVE_STATE);
+    setPrincipalPlace(DEFAULT_PRINCIPAL_PLACE_STATE);
+    setAdditionalPlaces(DEFAULT_ADDITIONAL_PLACES_STATE);
+    setGoodsServices(DEFAULT_GOODS_SERVICES_STATE);
+    setStateSpecific(DEFAULT_STATE_SPECIFIC_STATE);
+    setAadhaarAuth(DEFAULT_AADHAAR_AUTH_STATE);
+    setVerification(DEFAULT_VERIFICATION_STATE);
+
     navigateToView('acknowledgement');
   };
 
@@ -1061,6 +1188,82 @@ export function GstPortalRegistration() {
   const breadcrumbs = useMemo(() => {
     if (currentView === 'portal-home') {
       return [{ label: 'Home' }];
+    }
+    if (currentView === 'gst-login') {
+      return [
+        { label: 'Home', onClick: () => navigateToView('portal-home') },
+        { label: 'Login' },
+      ];
+    }
+    if (currentView === 'taxpayer-dashboard') {
+      return [
+        { label: 'Home', onClick: () => navigateToView('portal-home') },
+        { label: 'Dashboard' },
+      ];
+    }
+    if (currentView === 'returns-dashboard') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'Returns' },
+      ];
+    }
+    if (currentView === 'gstr-1' || currentView === 'gstr-2b' || currentView === 'gstr-3b') {
+      const labelMap = {
+        'gstr-1': 'GSTR-1',
+        'gstr-2b': 'GSTR-2B',
+        'gstr-3b': 'GSTR-3B',
+      } as const;
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'Returns', onClick: () => navigateToView('returns-dashboard') },
+        { label: labelMap[currentView] },
+      ];
+    }
+    if (currentView === 'create-challan') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'Payments' },
+        { label: 'Create Challan (PMT-06)' },
+      ];
+    }
+    if (currentView === 'ledgers') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'Services', onClick: () => setServicesMenuOpen(true) },
+        { label: 'Ledgers' },
+      ];
+    }
+    if (currentView === 'eway-bill') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'e-Way Bill (EWB-01)' },
+      ];
+    }
+    if (currentView === 'e-invoice') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'e-Invoice (IRP)' },
+      ];
+    }
+    if (currentView === 'reg-services') {
+      return [
+        { label: 'Dashboard', onClick: () => navigateToView('taxpayer-dashboard') },
+        { label: 'Services', onClick: () => setServicesMenuOpen(true) },
+        { label: 'Amendment / LUT / Cancellation' },
+      ];
+    }
+    if (currentView === 'track-status') {
+      return [
+        { label: 'Home', onClick: () => navigateToView('portal-home') },
+        { label: 'Services', onClick: () => setServicesMenuOpen(true) },
+        { label: 'Track Application Status' },
+      ];
+    }
+    if (currentView === 'search-taxpayer') {
+      return [
+        { label: 'Home', onClick: () => navigateToView('portal-home') },
+        { label: 'Search Taxpayer (GSTIN)' },
+      ];
     }
     if (currentView === 'acknowledgement') {
       return [
@@ -1227,18 +1430,33 @@ export function GstPortalRegistration() {
           </button>
 
           <div className="flex items-center gap-2.5">
-            {isLoggedInTrnSession ? (
-              <button
-                type="button"
-                onClick={() => {
-                  refreshCaptcha();
-                  navigateToView('trn-login');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white hover:underline"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Logout
-              </button>
+            {isLoggedInTrnSession || fullPortal.loggedIn || isTaxpayerModuleView ? (
+              <div className="flex items-center gap-3">
+                {!isLoggedInTrnSession && (
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('taxpayer-dashboard')}
+                    className="hidden rounded bg-white/10 px-3 py-1.5 text-left text-[11px] leading-tight hover:bg-white/20 sm:block"
+                  >
+                    <div className="font-bold text-white">{fullPortal.profile.legalName}</div>
+                    <div className="font-mono text-[10px] text-amber-200">
+                      {fullPortal.profile.gstin}
+                    </div>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFullPortal((prev) => ({ ...prev, loggedIn: false }));
+                    refreshCaptcha();
+                    navigateToView(isLoggedInTrnSession ? 'trn-login' : 'portal-home');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded border border-white/30 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Logout
+                </button>
+              </div>
             ) : (
               <>
                 <button
@@ -1252,7 +1470,7 @@ export function GstPortalRegistration() {
                   type="button"
                   onClick={() => {
                     refreshCaptcha();
-                    navigateToView('trn-login');
+                    navigateToView('gst-login');
                   }}
                   className="rounded-[4px] bg-white px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#0b1e59] hover:bg-gray-100"
                 >
@@ -1263,7 +1481,7 @@ export function GstPortalRegistration() {
           </div>
         </div>
 
-        {/* Primary Menu Bar with interactive Home/Dashboard & Services dropdown */}
+        {/* Primary Menu Bar with interactive Home/Dashboard, Services mega-menu & Search Taxpayer */}
         <nav className="relative border-t border-white/10 bg-[#16366f]" ref={servicesMenuRef}>
           <div className="mx-auto flex max-w-5xl items-stretch overflow-x-auto px-4 text-[13px] text-white">
             {isLoggedInTrnSession ? (
@@ -1275,17 +1493,32 @@ export function GstPortalRegistration() {
                 Dashboard
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => navigateToView('portal-home')}
-                className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
-                  currentView === 'portal-home'
-                    ? 'bg-[#1cb38b] font-medium text-[#07223b]'
-                    : 'hover:bg-white/10'
-                }`}
-              >
-                Home
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigateToView('portal-home')}
+                  className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                    currentView === 'portal-home'
+                      ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                      : 'hover:bg-white/10'
+                  }`}
+                >
+                  Home
+                </button>
+                {(fullPortal.loggedIn || isTaxpayerModuleView) && (
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('taxpayer-dashboard')}
+                    className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                      currentView === 'taxpayer-dashboard'
+                        ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                        : 'hover:bg-white/10'
+                    }`}
+                  >
+                    Dashboard
+                  </button>
+                )}
+              </>
             )}
 
             <button
@@ -1293,10 +1526,14 @@ export function GstPortalRegistration() {
               onClick={() => setServicesMenuOpen((prev) => !prev)}
               aria-expanded={servicesMenuOpen}
               className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
-                (currentView !== 'portal-home' &&
-                  currentView !== 'saved-applications' &&
-                  currentView !== 'part-b') ||
-                servicesMenuOpen
+                servicesMenuOpen ||
+                currentView === 'returns-dashboard' ||
+                currentView === 'gstr-1' ||
+                currentView === 'gstr-2b' ||
+                currentView === 'gstr-3b' ||
+                currentView === 'create-challan' ||
+                currentView === 'ledgers' ||
+                currentView === 'new-registration'
                   ? 'bg-[#1cb38b] font-medium text-[#07223b]'
                   : 'hover:bg-white/10'
               }`}
@@ -1304,30 +1541,77 @@ export function GstPortalRegistration() {
               Services <span className="ml-1 text-[10px]">▾</span>
             </button>
 
-            <span className="flex cursor-default items-center border-r border-white/15 px-4 py-3 whitespace-nowrap opacity-90">
-              GST Law
-            </span>
-            <span className="flex cursor-default items-center border-r border-white/15 px-4 py-3 whitespace-nowrap opacity-90">
-              Downloads <span className="ml-1 text-[10px]">▾</span>
-            </span>
-            <span className="flex cursor-default items-center border-r border-white/15 px-4 py-3 whitespace-nowrap opacity-90">
-              Search Taxpayer <span className="ml-1 text-[10px]">▾</span>
-            </span>
-            <span className="flex cursor-default items-center border-r border-white/15 px-4 py-3 whitespace-nowrap opacity-90">
-              Help and Taxpayer Facilities
-            </span>
-            <span className="flex cursor-default items-center border-r border-white/15 px-4 py-3 whitespace-nowrap opacity-90">
+            <button
+              type="button"
+              onClick={() => navigateToView('returns-dashboard')}
+              className="flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap hover:bg-white/10"
+            >
+              Returns
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('create-challan')}
+              className="flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap hover:bg-white/10"
+            >
+              Payments
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('ledgers')}
+              className="flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap hover:bg-white/10"
+            >
+              Ledgers
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('eway-bill')}
+              className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                currentView === 'eway-bill'
+                  ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
+              e-Way Bill
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('e-invoice')}
+              className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                currentView === 'e-invoice'
+                  ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
               e-Invoice
-            </span>
-            <span className="flex cursor-default items-center px-4 py-3 whitespace-nowrap opacity-90">
-              News and Updates
-            </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('search-taxpayer')}
+              className={`flex items-center border-r border-white/15 px-4 py-3 whitespace-nowrap transition-colors ${
+                currentView === 'search-taxpayer'
+                  ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
+              Search Taxpayer
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('track-status')}
+              className={`flex items-center px-4 py-3 whitespace-nowrap transition-colors ${
+                currentView === 'track-status'
+                  ? 'bg-[#1cb38b] font-medium text-[#07223b]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
+              Track Status
+            </button>
           </div>
 
-          {/* Services > Registration dropdown */}
+          {/* Complete Official-Style Services Mega-Menu */}
           {servicesMenuOpen && (
             <div className="absolute left-0 right-0 z-30 border-b border-[#0d234a] bg-[#102a5c] text-white shadow-lg">
-              <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-6 py-4 text-xs sm:grid-cols-3">
+              <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-6 py-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
                     Registration
@@ -1340,7 +1624,7 @@ export function GstPortalRegistration() {
                         className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
-                        New Registration
+                        New Registration (REG-01)
                       </button>
                     </li>
                     <li>
@@ -1354,6 +1638,130 @@ export function GstPortalRegistration() {
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
                         Access via TRN (Part B)
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('reg-services')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Amendment (REG-14) / LUT / Cancel
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('track-status')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Track Application Status (ARN)
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
+                    Returns
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('returns-dashboard')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Returns Dashboard
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('gstr-1')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        GSTR-1 (Outward Supplies)
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('gstr-2b')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        GSTR-2B (Auto-drafted ITC)
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('gstr-3b')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        GSTR-3B (Monthly Summary &amp; Offset)
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
+                    Payments &amp; Ledgers
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('create-challan')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Create Challan (PMT-06)
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('ledgers')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Electronic Cash / Credit / Liability
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
+                    User Services
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('taxpayer-dashboard')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Taxpayer Dashboard
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('search-taxpayer')}
+                        className="flex items-center gap-1 text-white/95 hover:text-[#5eead4] hover:underline"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                        Search Taxpayer (GSTIN)
                       </button>
                     </li>
                     {savedTrns.length > 0 && (
@@ -1458,69 +1866,159 @@ export function GstPortalRegistration() {
               : 'rounded-[2px] border border-[#dddddd] px-5 py-7 shadow-xs sm:px-14 sm:py-8'
           }`}
         >
-          {/* PORTAL HOME VIEW (when clicking Home in breadcrumb or navbar) */}
+          {/* REAL GST.GOV.IN PORTAL HOME VIEW */}
           {currentView === 'portal-home' && (
-            <div className="space-y-6">
-              <div className="border-b border-[#eeeeee] pb-3">
-                <h1 className="text-[20px] font-normal text-[#222222]">
-                  GST Portal Services — Registration Practice
-                </h1>
-                <p className="mt-1 text-xs text-[#666666]">
-                  Select a service below or use <strong>Services &gt; Registration</strong> in the menu bar above.
-                </p>
+            <div className="space-y-5 text-[13px] text-[#222222]">
+              {/* Official Hero Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border border-[#c5d0de] bg-[#edf4fc] px-5 py-4">
+                <div>
+                  <h1 className="text-[19px] font-semibold text-[#14315d]">
+                    Goods and Services Tax — Common Portal (Training Simulation)
+                  </h1>
+                  <p className="mt-0.5 text-[12px] text-[#444444]">
+                    Login as a registered Kerala taxpayer or select any service from the menu bar
+                    above.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('new-registration')}
+                    className="h-[36px] rounded-[2px] bg-[#14315d] px-4 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
+                  >
+                    REGISTER NOW
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      refreshCaptcha();
+                      navigateToView('gst-login');
+                    }}
+                    className="h-[36px] rounded-[2px] border border-[#14315d] bg-white px-4 text-[12px] font-semibold uppercase text-[#14315d] hover:bg-[#f2f6fb]"
+                  >
+                    LOGIN
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="flex flex-col justify-between rounded-[2px] border border-[#d6dce5] bg-[#f8fafd] p-5">
-                  <div>
-                    <div className="flex items-center gap-2 text-[16px] font-medium text-[#0b1e59]">
-                      <FileText className="h-5 w-5 text-[#233e6b]" />
-                      New Registration (Part A)
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[#555555]">
-                      Apply for a new GST registration as a Taxpayer, Tax Deductor, Tax Collector,
-                      or GST Practitioner and generate a Temporary Reference Number (TRN).
-                    </p>
+              {/* 2-Column Real gst.gov.in Home Layout: Popular Services + Upcoming Due Dates */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <div className="border border-[#d6d6d6] bg-white lg:col-span-8">
+                  <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
+                    Popular Services
                   </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      onClick={() => navigateToView('new-registration')}
-                      className="h-[36px] bg-[#233e6b] px-5 text-xs uppercase tracking-wide text-white hover:bg-[#1a3054]"
-                    >
-                      REGISTER NOW
-                    </button>
+                  <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+                    {[
+                      {
+                        title: 'Taxpayer Dashboard',
+                        desc: 'View Electronic Cash, Credit & Liability Ledgers',
+                        action: () => {
+                          setFullPortal((prev) => ({ ...prev, loggedIn: true }));
+                          navigateToView('taxpayer-dashboard');
+                        },
+                      },
+                      {
+                        title: 'Returns Dashboard (GSTR-1 / 2B / 3B)',
+                        desc: 'Prepare & File Monthly Returns and Offset Tax',
+                        action: () => {
+                          setFullPortal((prev) => ({ ...prev, loggedIn: true }));
+                          navigateToView('returns-dashboard');
+                        },
+                      },
+                      {
+                        title: 'Create Challan (PMT-06)',
+                        desc: 'Generate CPIN and pay GST via E-Payment / OTC',
+                        action: () => {
+                          setFullPortal((prev) => ({ ...prev, loggedIn: true }));
+                          navigateToView('create-challan');
+                        },
+                      },
+                      {
+                        title: 'New Registration (GST REG-01)',
+                        desc: 'Part A (TRN) and all 10 Part B Registration Tabs',
+                        action: () => navigateToView('new-registration'),
+                      },
+                      {
+                        title: 'E-Way Bill System (EWB-01)',
+                        desc: 'Generate 12-digit E-Way Bill for consignment > ₹50,000',
+                        action: () => navigateToView('eway-bill'),
+                      },
+                      {
+                        title: 'e-Invoice (IRP) & Services',
+                        desc: 'Generate IRN, Amendment (REG-14), LUT (RFD-11) & Cancel',
+                        action: () => navigateToView('reg-services'),
+                      },
+                      {
+                        title: 'Search Taxpayer (GSTIN / UIN)',
+                        desc: 'Verify GSTIN status, jurisdiction & HSN details',
+                        action: () => navigateToView('search-taxpayer'),
+                      },
+                      {
+                        title: 'Track Application Status (ARN)',
+                        desc: 'Check status of Registration, Return & Service ARNs',
+                        action: () => navigateToView('track-status'),
+                      },
+                    ].map((svc) => (
+                      <button
+                        key={svc.title}
+                        type="button"
+                        onClick={svc.action}
+                        className="border border-[#d6dce5] bg-[#f8fafd] p-3.5 text-left hover:border-[#14315d] hover:bg-[#edf4fc]"
+                      >
+                        <div className="text-[13px] font-semibold text-[#1f5d9c]">
+                          &rsaquo; {svc.title}
+                        </div>
+                        <div className="mt-1 text-[11.5px] text-[#555555]">{svc.desc}</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                <div className="flex flex-col justify-between rounded-[2px] border border-[#d6dce5] bg-[#f8fafd] p-5">
-                  <div>
-                    <div className="flex items-center gap-2 text-[16px] font-medium text-[#0b1e59]">
-                      <FileText className="h-5 w-5 text-[#233e6b]" />
-                      Temporary Reference Number (TRN)
+                {/* Right Column: Upcoming Due Dates (Exact gst.gov.in Home sidebar) */}
+                <div className="space-y-4 lg:col-span-4">
+                  <div className="border border-[#d6d6d6] bg-white">
+                    <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
+                      Upcoming Due Dates
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[#555555]">
-                      Already completed Part A? Sign in using your 15-character Temporary Reference
-                      Number (TRN) to access My Saved Applications and complete Part B.
-                    </p>
+                    <table className="w-full border-collapse text-[12px]">
+                      <tbody>
+                        {[
+                          { form: 'GSTR-1 (Monthly)', due: '11th of next month' },
+                          { form: 'IFF (QRMP)', due: '13th of next month' },
+                          { form: 'GSTR-2B Generated', due: '14th of next month' },
+                          { form: 'GSTR-3B (Monthly)', due: '20th of next month' },
+                          { form: 'PMT-06 (QRMP)', due: '25th of next month' },
+                        ].map((row) => (
+                          <tr key={row.form} className="border-b border-[#e5e5e5]">
+                            <td className="px-3.5 py-2 font-semibold text-[#14315d]">{row.form}</td>
+                            <td className="px-3.5 py-2 text-right text-[#444444]">{row.due}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        refreshCaptcha();
-                        navigateToView('trn-login');
-                      }}
-                      className="h-[36px] border border-[#233e6b] bg-white px-5 text-xs font-medium uppercase tracking-wide text-[#233e6b] hover:bg-blue-50"
-                    >
-                      PROCEED WITH TRN
-                    </button>
+
+                  <div className="border border-[#d6d6d6] bg-white">
+                    <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
+                      Help Desk (Demo Practice)
+                    </div>
+                    <div className="space-y-1.5 p-3.5 text-[11.5px] text-[#444444]">
+                      <div>
+                        Demo Kerala GSTIN:{' '}
+                        <strong className="font-mono text-[#14315d]">
+                          {fullPortal.profile.gstin}
+                        </strong>
+                      </div>
+                      <div>
+                        Demo EVC / OTP: <strong className="font-mono">123456</strong>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {savedTrns.length > 0 && (
-                <div className="rounded-[2px] border border-[#d6e9c6] bg-[#f4fbf1] p-4 text-xs text-[#2b542c]">
+                <div className="border border-[#d6e9c6] bg-[#f4fbf1] p-3.5 text-[12px] text-[#2b542c]">
                   <div className="font-semibold">TRNs generated in this session:</div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {savedTrns.map((item) => (
@@ -1528,7 +2026,7 @@ export function GstPortalRegistration() {
                         key={item.trn}
                         type="button"
                         onClick={() => proceedToTrnLogin(item.trn)}
-                        className="rounded border border-[#b2dba1] bg-white px-3 py-1 font-mono font-semibold text-[#1c367e] hover:bg-blue-50"
+                        className="border border-[#b2dba1] bg-white px-3 py-1 font-mono font-semibold text-[#1c367e] hover:bg-blue-50"
                       >
                         {item.trn} ({item.form.legalName})
                       </button>
@@ -1538,6 +2036,132 @@ export function GstPortalRegistration() {
               )}
             </div>
           )}
+
+          {/* REGISTERED TAXPAYER LOGIN */}
+          {currentView === 'gst-login' && (
+            <GstTaxpayerLoginView
+              portal={fullPortal}
+              captchaCode={captchaCode}
+              onRefreshCaptcha={refreshCaptcha}
+              onLoginSuccess={() => {
+                setFullPortal((prev) => ({ ...prev, loggedIn: true }));
+                navigateToView('taxpayer-dashboard');
+                toast({
+                  title: 'Logged in to GST Portal (Demo)',
+                  description: `Welcome ${fullPortal.profile.tradeName} (${fullPortal.profile.gstin}).`,
+                });
+              }}
+              onGoToRegister={() => navigateToView('new-registration')}
+            />
+          )}
+
+          {/* TAXPAYER DASHBOARD */}
+          {currentView === 'taxpayer-dashboard' && (
+            <GstTaxpayerDashboardView
+              portal={fullPortal}
+              onNavigate={(target) => navigateToView(target)}
+            />
+          )}
+
+          {/* RETURNS DASHBOARD */}
+          {currentView === 'returns-dashboard' && (
+            <GstReturnsDashboardView
+              portal={fullPortal}
+              onChangePortal={setFullPortal}
+              onNavigate={(target) => navigateToView(target)}
+            />
+          )}
+
+          {/* GSTR-1 */}
+          {currentView === 'gstr-1' && (
+            <GstGstr1EditorView
+              portal={fullPortal}
+              onChangePortal={setFullPortal}
+              onBackToReturns={() => navigateToView('returns-dashboard')}
+            />
+          )}
+
+          {/* GSTR-2B */}
+          {currentView === 'gstr-2b' && (
+            <GstGstr2bViewerView
+              portal={fullPortal}
+              onBackToReturns={() => navigateToView('returns-dashboard')}
+              onGoToGstr3b={() => navigateToView('gstr-3b')}
+            />
+          )}
+
+          {/* GSTR-3B */}
+          {currentView === 'gstr-3b' && (
+            <GstGstr3bEditorView
+              portal={fullPortal}
+              onChangePortal={setFullPortal}
+              onBackToReturns={() => navigateToView('returns-dashboard')}
+              onCreateChallanForShortfall={(shortfall) => {
+                setChallanPrefill(shortfall);
+                navigateToView('create-challan');
+              }}
+            />
+          )}
+
+          {/* CREATE CHALLAN (PMT-06) */}
+          {currentView === 'create-challan' && (
+            <GstCreateChallanView
+              portal={fullPortal}
+              prefillTax={challanPrefill}
+              onClearPrefill={() => setChallanPrefill(null)}
+              onChangePortal={setFullPortal}
+              onNavigate={(target) => navigateToView(target)}
+            />
+          )}
+
+          {/* ELECTRONIC LEDGERS */}
+          {currentView === 'ledgers' && (
+            <GstLedgersView
+              portal={fullPortal}
+              onNavigate={(target) => navigateToView(target)}
+            />
+          )}
+
+          {/* E-WAY BILL (EWB-01) */}
+          {currentView === 'eway-bill' && (
+            <GstEwayBillView portal={fullPortal} onChangePortal={setFullPortal} />
+          )}
+
+          {/* E-INVOICE (IRP) */}
+          {currentView === 'e-invoice' && (
+            <GstEinvoiceView portal={fullPortal} onChangePortal={setFullPortal} />
+          )}
+
+          {/* REGISTRATION SERVICES: AMENDMENT (REG-14), LUT (RFD-11) & CANCELLATION (REG-16) */}
+          {currentView === 'reg-services' && (
+            <GstRegServicesView portal={fullPortal} onChangePortal={setFullPortal} />
+          )}
+
+          {/* TRACK APPLICATION STATUS (ARN) */}
+          {currentView === 'track-status' && (
+            <GstTrackApplicationView
+              portal={fullPortal}
+              registrationArns={[
+                ...savedTrns
+                  .filter((r) => Boolean(r.submittedArn))
+                  .map((r) => ({
+                    arn: r.submittedArn!,
+                    formType: 'GST REG-01 (New Registration)',
+                    date: r.submittedAt ?? r.createdAt,
+                    status: 'Pending for Officer Processing',
+                  })),
+                ...(fullPortal.serviceApplications ?? []).map((app) => ({
+                  arn: app.arn,
+                  formType: app.formType,
+                  date: app.submittedDate,
+                  status: app.status,
+                })),
+              ]}
+            />
+          )}
+
+          {/* SEARCH TAXPAYER (GSTIN) */}
+          {currentView === 'search-taxpayer' && <GstSearchTaxpayerView portal={fullPortal} />}
 
           {/* Stepper (shown on Step 1 & Step 2) */}
           {(isStep1 || isStep2) && (

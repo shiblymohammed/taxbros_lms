@@ -40,11 +40,14 @@ export default function LabsPage() {
         setLoading(true);
         const labsData = await labsApi.getAllLabs();
         setLabs(labsData);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Error loading labs:', err);
+        const message =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load labs';
         toast({
           title: 'Error',
-          description: err.response?.data?.message || 'Failed to load labs',
+          description: message,
           variant: 'destructive',
         });
       } finally {

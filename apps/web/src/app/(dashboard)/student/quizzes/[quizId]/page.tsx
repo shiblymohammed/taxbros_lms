@@ -413,13 +413,13 @@ export default function QuizTakingPage() {
           <DialogHeader>
             <DialogTitle>Submit Quiz?</DialogTitle>
             <DialogDescription className="space-y-2">
-              <p>Are you sure you want to submit your answers?</p>
-              <p className="font-medium text-gray-900">
+              <span className="block">Are you sure you want to submit your answers?</span>
+              <span className="block font-medium text-gray-900">
                 You have answered {answeredCount} out of {totalQuestions} questions.
-              </p>
-              <p className="text-sm text-gray-600">
+              </span>
+              <span className="block text-sm text-gray-600">
                 Once submitted, you cannot change your answers.
-              </p>
+              </span>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
