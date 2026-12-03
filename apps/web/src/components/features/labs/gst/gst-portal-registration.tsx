@@ -1325,7 +1325,7 @@ export function GstPortalRegistration() {
     <div className="flex min-h-full flex-col bg-[#e4e7ec]">
       {/* Top LMS Practice Control Bar (Clear Demo / Practice / Testing Notice + Helpers) */}
       <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
@@ -1385,7 +1385,7 @@ export function GstPortalRegistration() {
       <header className="bg-[#0b1e59] text-white shadow-sm">
         {/* Top utility bar */}
         <div className="bg-[#071642] px-4 py-1 text-[11px] text-white/90">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+          <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3">
             <span className="font-medium text-amber-300">
               TaxBros LMS — Student GST Practice &amp; Testing Simulation (Not affiliated with gst.gov.in)
             </span>
@@ -1401,7 +1401,7 @@ export function GstPortalRegistration() {
         </div>
 
         {/* Main branding + Register / Login buttons */}
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-4 py-4">
           <button
             type="button"
             onClick={() => navigateToView('portal-home')}
@@ -1483,7 +1483,7 @@ export function GstPortalRegistration() {
 
         {/* Primary Menu Bar with interactive Home/Dashboard, Services mega-menu & Search Taxpayer */}
         <nav className="relative border-t border-white/10 bg-[#16366f]" ref={servicesMenuRef}>
-          <div className="mx-auto flex max-w-5xl items-stretch overflow-x-auto px-4 text-[13px] text-white">
+          <div className="mx-auto flex max-w-[1360px] items-stretch overflow-x-auto px-4 text-[13px] text-white">
             {isLoggedInTrnSession ? (
               <button
                 type="button"
@@ -1611,7 +1611,7 @@ export function GstPortalRegistration() {
           {/* Complete Official-Style Services Mega-Menu */}
           {servicesMenuOpen && (
             <div className="absolute left-0 right-0 z-30 border-b border-[#0d234a] bg-[#102a5c] text-white shadow-lg">
-              <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-6 py-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mx-auto grid max-w-[1360px] grid-cols-1 gap-6 px-6 py-5 text-xs sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div className="mb-2 border-b border-white/20 pb-1.5 text-[13px] font-semibold text-[#5eead4]">
                     Registration
@@ -1785,7 +1785,7 @@ export function GstPortalRegistration() {
       </header>
 
       {/* Interactive Breadcrumb + Language row */}
-      <div className="mx-auto flex max-w-[1100px] items-center justify-between px-4 py-2.5 text-[13px]">
+      <div className="mx-auto flex max-w-[1360px] items-center justify-between px-4 py-2.5 text-[13px]">
         <nav aria-label="GST Portal Breadcrumb" className="flex flex-wrap items-center gap-1 text-[#1a1a1a]">
           {breadcrumbs.map((crumb, index) => {
             const isLast = index === breadcrumbs.length - 1;
@@ -1820,7 +1820,7 @@ export function GstPortalRegistration() {
       <div
         id="gst-portal-content"
         className={`mx-auto w-full pb-10 px-3 sm:px-4 ${
-          isWideLayout ? 'max-w-[1100px]' : 'mt-2 max-w-[680px]'
+          isWideLayout ? 'max-w-[1360px]' : 'mt-2 max-w-[820px]'
         }`}
       >
         {currentView === 'part-b' ? (
@@ -3294,7 +3294,7 @@ export function GstPortalRegistration() {
 
       {/* Simulated GSTN Portal Footer */}
       <footer className="mt-auto bg-[#0c2352] px-4 py-3 text-xs text-white/85">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3">
           <span>© 2026-27 TaxBros LMS — Demo GST Portal for Student Practice &amp; Testing</span>
           <span>Form GST REG-01 (Part A &amp; Part B Training Simulation)</span>
           <span>Not connected to or affiliated with gst.gov.in</span>

@@ -39,7 +39,7 @@ export function McaCheckCompanyNameView({
       <div className="border-b border-[#d8e0ea] bg-[#003c71] px-4 py-2.5 text-[14px] font-semibold text-white">
         MCA Services &mdash; Check Company Name Availability
       </div>
-      <div className="space-y-4 p-4 text-[12px]">
+      <div className="space-y-4 p-4 text-[14px]">
         <p className="text-[#475569]">
           Verify whether a proposed company name conflicts with existing entities in the MCA V3
           registry or violates Companies (Incorporation) Rules, 2014 before filing SPICe+ Part A.
@@ -51,7 +51,7 @@ export function McaCheckCompanyNameView({
             <select
               value={companyClass}
               onChange={(e) => setCompanyClass(e.target.value as McaCompanyClass)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 text-[12px]"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 text-[14px]"
             >
               <option value="Private">Private</option>
               <option value="Public">Public</option>
@@ -67,13 +67,13 @@ export function McaCheckCompanyNameView({
               value={proposedName}
               onChange={(e) => setProposedName(e.target.value.toUpperCase())}
               placeholder="e.g. COCHIN CLOUD LABS PRIVATE LIMITED"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
             />
           </div>
           <div className="flex items-end md:col-span-3">
             <button
               type="submit"
-              className="inline-flex h-[34px] w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#003c71] px-4 text-[12px] font-semibold uppercase text-white hover:bg-[#002b52]"
+              className="inline-flex h-[40px] w-full items-center justify-center gap-1.5 rounded-[2px] bg-[#003c71] px-4 text-[14px] font-semibold uppercase text-white hover:bg-[#002b52]"
             >
               <Search className="h-3.5 w-3.5" />
               SEARCH NAME
@@ -97,7 +97,7 @@ export function McaCheckCompanyNameView({
               <button
                 type="button"
                 onClick={() => onUseNameInSpice(proposedName.trim().toUpperCase(), companyClass)}
-                className="h-[30px] rounded-[2px] bg-[#003c71] px-3 text-[11px] font-semibold uppercase text-white hover:bg-[#002b52]"
+                className="h-[30px] rounded-[2px] bg-[#003c71] px-3 text-[13px] font-semibold uppercase text-white hover:bg-[#002b52]"
               >
                 USE IN SPICe+ PART A &rarr;
               </button>
@@ -215,7 +215,7 @@ export function McaInc20AView({
       <div className="border-b border-[#d8e0ea] bg-[#003c71] px-4 py-2.5 text-[14px] font-semibold text-white">
         Company e-Filing &mdash; Form INC-20A (Declaration for Commencement of Business)
       </div>
-      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[12px]">
+      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[14px]">
         <div className="border border-[#c5d7f2] bg-[#f4f8fd] p-3 text-[#1e3a5f]">
           <strong>Section 10A Compliance:</strong> Every company incorporated with share capital must
           file <strong>Form INC-20A</strong> within <strong>180 days</strong> of incorporation
@@ -238,7 +238,7 @@ export function McaInc20AView({
             <select
               value={cin}
               onChange={(e) => setCin(e.target.value)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono text-[12px]"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono text-[14px]"
             >
               {companies.map((c) => (
                 <option key={c.cin} value={c.cin}>
@@ -253,7 +253,7 @@ export function McaInc20AView({
               type="text"
               readOnly
               value={matched?.companyName || ''}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 font-semibold"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 font-semibold"
             />
           </div>
           <div>
@@ -265,7 +265,7 @@ export function McaInc20AView({
               value={bankName}
               onChange={(e) => setBankName(e.target.value)}
               placeholder="e.g. Federal Bank Ltd"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
             />
           </div>
           <div>
@@ -275,7 +275,7 @@ export function McaInc20AView({
               value={branchName}
               onChange={(e) => setBranchName(e.target.value)}
               placeholder="e.g. Panampilly Nagar, Kochi"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
             />
           </div>
           <div>
@@ -287,7 +287,7 @@ export function McaInc20AView({
               value={accountNo}
               onChange={(e) => setAccountNo(e.target.value)}
               placeholder="e.g. 10290200048192"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
             />
           </div>
           <div>
@@ -299,7 +299,7 @@ export function McaInc20AView({
               value={paidUpAmount}
               onChange={(e) => setPaidUpAmount(e.target.value.replace(/[^0-9]/g, ''))}
               placeholder="100000"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
             />
           </div>
         </div>
@@ -327,7 +327,7 @@ export function McaInc20AView({
               value={dscPin}
               onChange={(e) => setDscPin(e.target.value)}
               placeholder="123456"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
             />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -341,13 +341,13 @@ export function McaInc20AView({
                 setBankProofAttached(true);
                 setDscPin('123456');
               }}
-              className="h-[34px] rounded-[2px] border border-[#94a3b8] bg-white px-4 font-semibold uppercase text-[#334155]"
+              className="h-[40px] rounded-[2px] border border-[#94a3b8] bg-white px-4 font-semibold uppercase text-[#334155]"
             >
               FILL DEMO INC-20A
             </button>
             <button
               type="submit"
-              className="h-[34px] rounded-[2px] bg-[#003c71] px-5 font-semibold uppercase text-white hover:bg-[#002b52]"
+              className="h-[40px] rounded-[2px] bg-[#003c71] px-5 font-semibold uppercase text-white hover:bg-[#002b52]"
             >
               SUBMIT FORM INC-20A (₹500)
             </button>
@@ -451,7 +451,7 @@ export function McaFillipLlpView({
       <div className="border-b border-[#d8e0ea] bg-[#003c71] px-4 py-2.5 text-[14px] font-semibold text-white">
         LLP e-Filing &mdash; Form FiLLiP (Form for Incorporation of Limited Liability Partnership)
       </div>
-      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[12px]">
+      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[14px]">
         {created ? (
           <div className="border border-[#bbf7d0] bg-[#f0fdf4] p-3 text-[#15803d]">
             <strong>LLP Incorporated (Form 16 Issued)!</strong> Allotted LLPIN:{' '}
@@ -472,7 +472,7 @@ export function McaFillipLlpView({
               value={llpName}
               onChange={(e) => setLlpName(e.target.value.toUpperCase())}
               placeholder="e.g. KERALA TAX ADVISORY LLP"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 uppercase"
             />
           </div>
           <div>
@@ -480,7 +480,7 @@ export function McaFillipLlpView({
             <select
               value={nicCode}
               onChange={(e) => setNicCode(e.target.value)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             >
               {NIC_2008_DIVISIONS.map((n) => (
                 <option key={n.code} value={n.code}>
@@ -495,7 +495,7 @@ export function McaFillipLlpView({
               type="text"
               value={`${state} (${getRocForState(state)})`}
               onChange={(e) => setState(e.target.value.split(' (')[0] || 'Kerala')}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-2.5"
             />
           </div>
           <div>
@@ -504,7 +504,7 @@ export function McaFillipLlpView({
               type="text"
               value={contribution}
               onChange={(e) => setContribution(e.target.value.replace(/[^0-9]/g, ''))}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
             />
           </div>
           <div className="md:col-span-2">
@@ -514,7 +514,7 @@ export function McaFillipLlpView({
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="e.g. 2nd Floor, MG Road, Ernakulam, Kochi, Kerala - 682016"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5"
             />
           </div>
         </div>
@@ -527,7 +527,7 @@ export function McaFillipLlpView({
               value={p1Name}
               onChange={(e) => setP1Name(e.target.value)}
               placeholder="Full Name (e.g. ARJUN NAIR)"
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
             />
             <input
               type="text"
@@ -535,14 +535,14 @@ export function McaFillipLlpView({
               onChange={(e) => setP1Dpin(e.target.value.toUpperCase())}
               placeholder="Fictional DPIN (e.g. TEST0001)"
               maxLength={8}
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono uppercase"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono uppercase"
             />
             <input
               type="email"
               value={p1Email}
               onChange={(e) => setP1Email(e.target.value)}
               placeholder="Email (e.g. arjun.nair.demo@taxbros.test)"
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             />
           </div>
           <div className="space-y-2">
@@ -552,7 +552,7 @@ export function McaFillipLlpView({
               value={p2Name}
               onChange={(e) => setP2Name(e.target.value)}
               placeholder="Full Name (e.g. MEERA MENON)"
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 uppercase"
             />
             <input
               type="text"
@@ -560,14 +560,14 @@ export function McaFillipLlpView({
               onChange={(e) => setP2Dpin(e.target.value.toUpperCase())}
               placeholder="Fictional DPIN (e.g. TEST0002)"
               maxLength={8}
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono uppercase"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono uppercase"
             />
             <input
               type="email"
               value={p2Email}
               onChange={(e) => setP2Email(e.target.value)}
               placeholder="Email (e.g. meera.menon.demo@taxbros.test)"
-              className="h-[32px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
+              className="h-[38px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             />
           </div>
         </div>
@@ -582,7 +582,7 @@ export function McaFillipLlpView({
               value={dscPin}
               onChange={(e) => setDscPin(e.target.value)}
               placeholder="123456"
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] px-2.5 font-mono"
             />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -600,13 +600,13 @@ export function McaFillipLlpView({
                 setP2Email('meera.menon.demo@taxbros.test');
                 setDscPin('123456');
               }}
-              className="h-[34px] rounded-[2px] border border-[#94a3b8] bg-white px-4 font-semibold uppercase text-[#334155]"
+              className="h-[40px] rounded-[2px] border border-[#94a3b8] bg-white px-4 font-semibold uppercase text-[#334155]"
             >
               FILL DEMO LLP DATA
             </button>
             <button
               type="submit"
-              className="h-[34px] rounded-[2px] bg-[#003c71] px-5 font-semibold uppercase text-white hover:bg-[#002b52]"
+              className="h-[40px] rounded-[2px] bg-[#003c71] px-5 font-semibold uppercase text-white hover:bg-[#002b52]"
             >
               SUBMIT FORM FiLLiP (₹500)
             </button>
@@ -633,14 +633,14 @@ export function McaFeeCalculatorView() {
         <Calculator className="h-4 w-4" />
         Fee and Payment Services &mdash; Enquire Fees (MCA V3 Calculator)
       </div>
-      <div className="space-y-4 p-4 text-[12px]">
+      <div className="space-y-4 p-4 text-[14px]">
         <div className="grid grid-cols-1 gap-4 border border-[#e2e8f0] bg-[#f8fafc] p-4 md:grid-cols-3">
           <div>
             <label className="mb-1 block font-semibold">Select Form / Service</label>
             <select
               value={formType}
               onChange={(e) => setFormType(e.target.value as typeof formType)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             >
               <option value="SPICE">SPICe+ (INC-32) — New Company Incorporation</option>
               <option value="FILLIP">FiLLiP — New LLP Incorporation</option>
@@ -653,7 +653,7 @@ export function McaFeeCalculatorView() {
             <select
               value={state}
               onChange={(e) => setState(e.target.value)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5"
             >
               <option value="Kerala">Kerala (RoC-Ernakulam)</option>
               <option value="Karnataka">Karnataka (RoC-Bangalore)</option>
@@ -670,7 +670,7 @@ export function McaFeeCalculatorView() {
               step={100000}
               value={capital}
               onChange={(e) => setCapital(Number(e.target.value) || 0)}
-              className="h-[34px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#cbd5e1] bg-white px-2.5 font-mono"
             />
           </div>
         </div>
@@ -769,7 +769,7 @@ export function McaStaticReferenceView({ mode }: { mode: 'about-mca' | 'acts-rul
           ? 'About Ministry of Corporate Affairs (MCA21 V3)'
           : 'Acts, Rules & E-Book Reference (Companies Act, 2013 & LLP Act, 2008)'}
       </div>
-      <div className="space-y-3 p-5 text-[12px] leading-relaxed text-[#334155]">
+      <div className="space-y-3 p-5 text-[14px] leading-relaxed text-[#334155]">
         {mode === 'about-mca' ? (
           <>
             <p>

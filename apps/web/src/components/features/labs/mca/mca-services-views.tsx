@@ -27,8 +27,10 @@ const CAPTCHA_POOL = ['M3K8P2', 'V3N7C4', 'R9T2B6', 'K5M4W8'];
 // =============================================================================
 export function McaLoginView({
   onLoginSuccess,
+  onGoToRegister,
 }: {
   onLoginSuccess: (fullName: string, email: string) => void;
+  onGoToRegister: () => void;
 }) {
   const { toast } = useToast();
   const [userCategory, setUserCategory] = useState<'Business User' | 'Registered User'>(
@@ -73,8 +75,8 @@ export function McaLoginView({
   };
 
   return (
-    <div className="mx-auto max-w-[920px] overflow-hidden border border-[#cfd8e3] bg-white shadow-sm">
-      <div className="grid grid-cols-1 md:grid-cols-12">
+    <div className="w-full overflow-hidden border border-[#cfd8e3] bg-white">
+      <div className="grid min-h-[540px] grid-cols-1 md:grid-cols-12">
         {/* Left Official MCA21 V3 Info Column */}
         <div className="flex flex-col justify-between bg-[#003c71] p-6 text-white md:col-span-5">
           <div>
@@ -84,13 +86,13 @@ export function McaLoginView({
             <h2 className="text-[19px] font-bold leading-snug">
               Welcome to Ministry of Corporate Affairs
             </h2>
-            <p className="mt-2 text-[12px] leading-relaxed text-[#dbe7f8]">
+            <p className="mt-2 text-[14px] leading-relaxed text-[#dbe7f8]">
               Sign in as a <strong>Business User</strong> (Director, Practicing CA/CS/CMA, Company
               Manager) or <strong>Registered User</strong> to access SPICe+ (INC-32), Application
               History, Mini Dashboard, and DIR-3 KYC Web.
             </p>
 
-            <div className="mt-5 space-y-2 border-t border-white/20 pt-4 text-[12px]">
+            <div className="mt-5 space-y-2 border-t border-white/20 pt-4 text-[14px]">
               <div className="font-bold text-[#ffd699]">Training Demo Credentials</div>
               <div>
                 <strong>Profile:</strong> ARJUN NAIR (Business User &mdash; Kochi)
@@ -109,13 +111,13 @@ export function McaLoginView({
             </div>
           </div>
 
-          <div className="mt-6 border-t border-white/20 pt-3 text-[11px] text-[#a9c0e2]">
+          <div className="mt-6 border-t border-white/20 pt-3 text-[13px] text-[#a9c0e2]">
             Educational Simulation Only &mdash; Do not enter real MCA credentials.
           </div>
         </div>
 
         {/* Right Official Login Form */}
-        <div className="p-6 text-[12px] md:col-span-7">
+        <div className="p-6 text-[14px] md:col-span-7">
           <div className="mb-4 flex items-center justify-between border-b border-[#e2e8f0] pb-2.5">
             <h3 className="text-[16px] font-bold text-[#003c71]">Sign In to MCA21 V3</h3>
             <ShieldCheck className="h-5 w-5 text-[#003c71]" />
@@ -128,7 +130,7 @@ export function McaLoginView({
                 key={cat}
                 type="button"
                 onClick={() => setUserCategory(cat)}
-                className={`flex-1 rounded-[2px] border py-1.5 text-[12px] font-semibold ${
+                className={`flex-1 rounded-[2px] border py-1.5 text-[14px] font-semibold ${
                   userCategory === cat
                     ? 'border-[#003c71] bg-[#eef4fb] text-[#003c71]'
                     : 'border-[#cfd8e3] bg-white text-[#64748b]'
@@ -149,7 +151,7 @@ export function McaLoginView({
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 placeholder="arjun.nair.demo@taxbros.test"
-                className="h-[36px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[12px] focus:border-[#003c71] focus:outline-none"
+                className="h-[42px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[14px] focus:border-[#003c71] focus:outline-none"
               />
             </div>
 
@@ -162,7 +164,7 @@ export function McaLoginView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="h-[36px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[12px] focus:border-[#003c71] focus:outline-none"
+                className="h-[42px] w-full rounded-[2px] border border-[#c6d0de] px-3 text-[14px] focus:border-[#003c71] focus:outline-none"
               />
             </div>
 
@@ -171,14 +173,14 @@ export function McaLoginView({
                 Enter Captcha <span className="text-[#c62828]">*</span>
               </label>
               <div className="flex items-center gap-2">
-                <span className="inline-flex h-[36px] select-none items-center border border-[#94a3b8] bg-[#eef2f7] px-3 font-mono text-[15px] font-bold tracking-[0.25em] text-[#003c71] line-through">
+                <span className="inline-flex h-[42px] select-none items-center border border-[#94a3b8] bg-[#eef2f7] px-3 font-mono text-[15px] font-bold tracking-[0.25em] text-[#003c71] line-through">
                   {captchaCode}
                 </span>
                 <button
                   type="button"
                   onClick={() => setCaptchaIdx((i) => (i + 1) % CAPTCHA_POOL.length)}
                   title="Refresh Captcha"
-                  className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-[2px] border border-[#c6d0de] bg-white text-[#003c71] hover:bg-[#f1f5f9]"
+                  className="inline-flex h-[42px] w-[36px] items-center justify-center rounded-[2px] border border-[#c6d0de] bg-white text-[#003c71] hover:bg-[#f1f5f9]"
                 >
                   <RefreshCw className="h-4 w-4" />
                 </button>
@@ -187,7 +189,7 @@ export function McaLoginView({
                   value={captcha}
                   onChange={(e) => setCaptcha(e.target.value.toUpperCase())}
                   placeholder={`Type ${captchaCode}`}
-                  className="h-[36px] flex-1 rounded-[2px] border border-[#c6d0de] px-3 font-mono text-[12px] uppercase focus:border-[#003c71] focus:outline-none"
+                  className="h-[42px] flex-1 rounded-[2px] border border-[#c6d0de] px-3 font-mono text-[14px] uppercase focus:border-[#003c71] focus:outline-none"
                 />
               </div>
             </div>
@@ -195,16 +197,23 @@ export function McaLoginView({
             <div className="flex flex-wrap items-center gap-2.5 pt-2">
               <button
                 type="submit"
-                className="h-[36px] rounded-[2px] bg-[#003c71] px-6 text-[12px] font-bold uppercase text-white hover:bg-[#002b52]"
+                className="h-[42px] rounded-[2px] bg-[#003c71] px-6 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
               >
                 SIGN IN
               </button>
               <button
                 type="button"
                 onClick={handleQuickDemo}
-                className="h-[36px] rounded-[2px] bg-[#1d4f91] px-4 text-[12px] font-bold uppercase text-white hover:bg-[#153d73]"
+                className="h-[42px] rounded-[2px] bg-[#1d4f91] px-4 text-[14px] font-bold uppercase text-white hover:bg-[#153d73]"
               >
                 QUICK DEMO SIGN IN (ARJUN NAIR)
+              </button>
+              <button
+                type="button"
+                onClick={onGoToRegister}
+                className="h-[42px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fb]"
+              >
+                NEW USER? REGISTER HERE
               </button>
             </div>
           </form>
@@ -262,14 +271,14 @@ export function McaMyApplicationView({
           <button
             type="button"
             onClick={() => onNavigate('spice-part-a')}
-            className="h-[28px] rounded-[2px] bg-[#1d4f91] px-3 text-[11px] font-bold uppercase text-white hover:bg-[#153d73]"
+            className="h-[28px] rounded-[2px] bg-[#1d4f91] px-3 text-[13px] font-bold uppercase text-white hover:bg-[#153d73]"
           >
             + NEW SPICe+ APPLICATION
           </button>
         </div>
 
         {/* Filter Tabs + Search Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[12px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[14px]">
           <div className="flex flex-wrap gap-1.5">
             {[
               { id: 'ALL' as const, label: `All (${state.applications.length})` },
@@ -280,7 +289,7 @@ export function McaMyApplicationView({
                 key={t.id}
                 type="button"
                 onClick={() => setFilterTab(t.id)}
-                className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold ${
+                className={`rounded-[2px] border px-2.5 py-1 text-[13px] font-semibold ${
                   filterTab === t.id
                     ? 'border-[#003c71] bg-[#003c71] text-white'
                     : 'border-[#cfd8e3] bg-white text-[#334155] hover:bg-[#eef4fb]'
@@ -296,11 +305,11 @@ export function McaMyApplicationView({
             value={searchSrn}
             onChange={(e) => setSearchSrn(e.target.value)}
             placeholder="Filter by SRN / Company..."
-            className="h-[30px] w-[200px] rounded-[2px] border border-[#c6d0de] bg-white px-2.5 text-[11px]"
+            className="h-[30px] w-[200px] rounded-[2px] border border-[#c6d0de] bg-white px-2.5 text-[13px]"
           />
         </div>
 
-        <div className="overflow-x-auto p-3 text-[12px]">
+        <div className="overflow-x-auto p-3 text-[14px]">
           <table className="w-full border-collapse border border-[#cfd8e3]">
             <thead>
               <tr className="bg-[#f1f5f9] text-[#1e293b]">
@@ -383,22 +392,22 @@ export function McaMyApplicationView({
         </div>
 
         {activeApp ? (
-          <div className="space-y-3 p-4 text-[12px]">
+          <div className="space-y-3 p-4 text-[14px]">
             <div className="border border-[#dce3ec] bg-[#f8fafc] p-3">
-              <div className="text-[11px] font-semibold uppercase text-[#64748b]">Selected SRN</div>
+              <div className="text-[13px] font-semibold uppercase text-[#64748b]">Selected SRN</div>
               <div className="font-mono text-[15px] font-bold text-[#003c71]">{activeApp.srn}</div>
               <div className="mt-1 font-semibold text-[#1e293b]">{activeApp.entityName}</div>
-              <div className="mt-0.5 text-[11px] text-[#475569]">
+              <div className="mt-0.5 text-[13px] text-[#475569]">
                 {activeApp.formName} &bull; {activeApp.submittedDate}
               </div>
             </div>
 
             {/* Linked Webforms Pipeline (Signature MCA V3 Mini Dashboard Checklist) */}
             <div>
-              <div className="mb-1.5 text-[11px] font-bold uppercase text-[#003c71]">
+              <div className="mb-1.5 text-[13px] font-bold uppercase text-[#003c71]">
                 SPICe+ Linked Forms Status
               </div>
-              <ul className="divide-y divide-[#edf2f7] border border-[#dce3ec] text-[11px]">
+              <ul className="divide-y divide-[#edf2f7] border border-[#dce3ec] text-[13px]">
                 {[
                   {
                     label: 'SPICe+ Part A (Name Reservation)',
@@ -445,7 +454,7 @@ export function McaMyApplicationView({
                 <button
                   type="button"
                   onClick={() => onOpenCoi(activeApp)}
-                  className="h-[34px] w-full rounded-[2px] bg-[#003c71] font-bold uppercase text-white hover:bg-[#002b52]"
+                  className="h-[40px] w-full rounded-[2px] bg-[#003c71] font-bold uppercase text-white hover:bg-[#002b52]"
                 >
                   DOWNLOAD / VIEW COI (FORM INC-11)
                 </button>
@@ -454,7 +463,7 @@ export function McaMyApplicationView({
                   <button
                     type="button"
                     onClick={() => onNavigate('spice-part-b')}
-                    className="h-[34px] w-full rounded-[2px] bg-[#1d4f91] font-bold uppercase text-white hover:bg-[#153d73]"
+                    className="h-[40px] w-full rounded-[2px] bg-[#1d4f91] font-bold uppercase text-white hover:bg-[#153d73]"
                   >
                     PROCEED TO FILL SPICe+ PART B
                   </button>
@@ -467,14 +476,14 @@ export function McaMyApplicationView({
                   </button>
                 </>
               ) : (
-                <div className="border border-[#bbf7d0] bg-[#f0fdf4] p-2.5 text-center text-[11px] font-semibold text-[#15803d]">
+                <div className="border border-[#bbf7d0] bg-[#f0fdf4] p-2.5 text-center text-[13px] font-semibold text-[#15803d]">
                   Filing Completed &amp; Approved on MCA21 V3
                 </div>
               )}
             </div>
           </div>
         ) : (
-          <div className="p-4 text-[12px] text-[#64748b]">
+          <div className="p-4 text-[14px] text-[#64748b]">
             Select any SRN on the left to view its SPICe+ Mini Dashboard.
           </div>
         )}
@@ -499,14 +508,14 @@ export function McaCoiReceiptView({
 }) {
   if (!record || !record.cin) {
     return (
-      <div className="border border-[#cfd8e3] bg-white p-6 text-center text-[12px]">
+      <div className="border border-[#cfd8e3] bg-white p-6 text-center text-[14px]">
         <p className="mb-3 font-semibold text-[#1e293b]">
           No Certificate of Incorporation selected.
         </p>
         <button
           type="button"
           onClick={onBackToApplications}
-          className="h-[34px] rounded-[2px] bg-[#003c71] px-5 font-bold uppercase text-white"
+          className="h-[40px] rounded-[2px] bg-[#003c71] px-5 font-bold uppercase text-white"
         >
           GO TO APPLICATION HISTORY
         </button>
@@ -516,26 +525,26 @@ export function McaCoiReceiptView({
 
   return (
     <div className="space-y-4">
-      <div className="border-2 border-[#003c71] bg-white p-6 text-[12px] text-[#1f2937]">
+      <div className="border-2 border-[#003c71] bg-white p-6 text-[14px] text-[#1f2937]">
         <div className="mb-4 border-b-2 border-[#003c71] pb-4 text-center">
           <div className="mx-auto mb-1.5 flex h-11 w-11 items-center justify-center rounded-full border border-[#003c71] bg-[#f8fafc] text-[#003c71]">
             <Landmark className="h-6 w-6" />
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#003c71]">
+          <p className="text-[13px] font-bold uppercase tracking-widest text-[#003c71]">
             GOVERNMENT OF INDIA &mdash; MINISTRY OF CORPORATE AFFAIRS
           </p>
-          <p className="mt-0.5 text-[12px] font-semibold text-[#334155]">
+          <p className="mt-0.5 text-[14px] font-semibold text-[#334155]">
             Central Registration Centre
           </p>
           <h2 className="mt-2 text-[19px] font-bold uppercase tracking-wide text-[#003c71]">
             Certificate of Incorporation
           </h2>
-          <p className="mt-1 text-[11px] text-[#475569]">
+          <p className="mt-1 text-[13px] text-[#475569]">
             [Pursuant to sub-section (2) of section 7 and sub-section (1) of section 8 of the
             Companies Act, 2013 and rule 18 of the Companies (Incorporation) Rules, 2014] &mdash;
             Form INC-11
           </p>
-          <div className="mt-2 inline-block border border-[#d97706] bg-[#fffbeb] px-3 py-1 text-[11px] font-bold text-[#92400e]">
+          <div className="mt-2 inline-block border border-[#d97706] bg-[#fffbeb] px-3 py-1 text-[13px] font-bold text-[#92400e]">
             DEMO / PRACTICE CERTIFICATE &mdash; NOT AN OFFICIAL GOVERNMENT RECORD
           </div>
         </div>
@@ -632,7 +641,7 @@ export function McaCoiReceiptView({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#cbd5e1] pt-3 text-[11px] text-[#475569]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#cbd5e1] pt-3 text-[13px] text-[#475569]">
           <span>
             Note: SPICe+ form fields have been cleared automatically so you can practice a fresh
             incorporation filing.
@@ -648,7 +657,7 @@ export function McaCoiReceiptView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-[2px] border border-[#003c71] bg-white px-4 text-[12px] font-bold uppercase text-[#003c71] hover:bg-[#eef4fb]"
+            className="inline-flex h-[40px] items-center gap-1.5 rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-bold uppercase text-[#003c71] hover:bg-[#eef4fb]"
           >
             <Printer className="h-3.5 w-3.5" />
             PRINT CERTIFICATE (INC-11)
@@ -656,7 +665,7 @@ export function McaCoiReceiptView({
           <button
             type="button"
             onClick={() => onViewMasterData(record.cin || '')}
-            className="h-[34px] rounded-[2px] border border-[#94a3b8] bg-white px-4 text-[12px] font-semibold uppercase text-[#334155] hover:bg-[#f8fafc]"
+            className="h-[40px] rounded-[2px] border border-[#94a3b8] bg-white px-4 text-[14px] font-semibold uppercase text-[#334155] hover:bg-[#f8fafc]"
           >
             VIEW IN MASTER DATA
           </button>
@@ -665,7 +674,7 @@ export function McaCoiReceiptView({
         <button
           type="button"
           onClick={onStartNew}
-          className="h-[34px] rounded-[2px] bg-[#003c71] px-5 text-[12px] font-bold uppercase text-white hover:bg-[#002b52]"
+          className="h-[40px] rounded-[2px] bg-[#003c71] px-5 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
         >
           FILE ANOTHER SPICe+ APPLICATION
         </button>
@@ -725,7 +734,7 @@ export function McaMasterDataView({
         MCA Services &mdash; View Company / LLP Master Data (V3)
       </div>
 
-      <div className="space-y-4 p-4 text-[12px]">
+      <div className="space-y-4 p-4 text-[14px]">
         <form
           onSubmit={handleSearch}
           className="flex flex-wrap items-end gap-3 border border-[#dce3ec] bg-[#f8fafc] p-3"
@@ -739,19 +748,19 @@ export function McaMasterDataView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="e.g. U62099KL2023PTC081420 or INFOPARK"
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono text-[12px]"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono text-[14px]"
             />
           </div>
           <button
             type="submit"
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-[2px] bg-[#003c71] px-5 text-[12px] font-bold uppercase text-white hover:bg-[#002b52]"
+            className="inline-flex h-[40px] items-center gap-1.5 rounded-[2px] bg-[#003c71] px-5 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
           >
             <Search className="h-3.5 w-3.5" />
             SUBMIT
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="font-semibold text-[#475569]">Demo Registry Companies:</span>
           {companies.map((c) => (
             <button
@@ -933,7 +942,7 @@ export function McaTrackSrnView({
       <div className="border-b border-[#cfd8e3] bg-[#003c71] px-4 py-2.5 text-[14px] font-bold text-white">
         MCA Services &mdash; Track SRN / Transaction Status
       </div>
-      <div className="space-y-4 p-4 text-[12px]">
+      <div className="space-y-4 p-4 text-[14px]">
         <form
           onSubmit={handleTrack}
           className="flex flex-wrap items-end gap-3 border border-[#dce3ec] bg-[#f8fafc] p-3"
@@ -947,18 +956,18 @@ export function McaTrackSrnView({
               value={srnInput}
               onChange={(e) => setSrnInput(e.target.value.toUpperCase())}
               placeholder="e.g. AA9482103"
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono uppercase"
             />
           </div>
           <button
             type="submit"
-            className="h-[34px] rounded-[2px] bg-[#003c71] px-5 text-[12px] font-bold uppercase text-white hover:bg-[#002b52]"
+            className="h-[40px] rounded-[2px] bg-[#003c71] px-5 text-[14px] font-bold uppercase text-white hover:bg-[#002b52]"
           >
             TRACK STATUS
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="font-semibold text-[#475569]">Session SRNs:</span>
           {applications.map((a) => (
             <button
@@ -1012,12 +1021,12 @@ export function McaTrackSrnView({
                     <button
                       type="button"
                       onClick={() => onOpenCoi(result)}
-                      className="rounded-[2px] bg-[#003c71] px-2.5 py-1 text-[11px] font-bold uppercase text-white"
+                      className="rounded-[2px] bg-[#003c71] px-2.5 py-1 text-[13px] font-bold uppercase text-white"
                     >
                       VIEW INC-11
                     </button>
                   ) : (
-                    <span className="text-[11px] text-[#64748b]">N/A</span>
+                    <span className="text-[13px] text-[#64748b]">N/A</span>
                   )}
                 </td>
               </tr>
@@ -1116,7 +1125,7 @@ export function McaDir3KycView({
         DIN Services &mdash; Form DIR-3 KYC Web (Annual Director KYC Verification)
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[12px]">
+      <form onSubmit={handleSubmit} className="space-y-4 p-4 text-[14px]">
         <div className="border border-[#c5d7f2] bg-[#f4f8fd] p-3 text-[#1e3a5f]">
           <strong>DIR-3 KYC Web Practice:</strong> Use a fictional 8-character alphanumeric DIN
           (e.g. <span className="font-mono font-semibold">TEST0001</span>). Fee is{' '}
@@ -1144,7 +1153,7 @@ export function McaDir3KycView({
               onChange={(e) => setDin(e.target.value.toUpperCase())}
               placeholder="e.g. TEST0001"
               maxLength={8}
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 font-mono uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 font-mono uppercase"
             />
           </div>
           <div>
@@ -1156,7 +1165,7 @@ export function McaDir3KycView({
               value={directorName}
               onChange={(e) => setDirectorName(e.target.value)}
               placeholder="e.g. ARJUN NAIR"
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 uppercase"
             />
           </div>
           <div>
@@ -1168,7 +1177,7 @@ export function McaDir3KycView({
               value={mobile}
               onChange={(e) => setMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
               placeholder="e.g. 9847012345"
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 font-mono"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] px-2.5 font-mono"
             />
           </div>
           <div>
@@ -1180,7 +1189,7 @@ export function McaDir3KycView({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. arjun.nair.demo@taxbros.test"
-              className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] px-2.5"
             />
           </div>
         </div>
@@ -1189,7 +1198,7 @@ export function McaDir3KycView({
           <button
             type="button"
             onClick={handleSendOtp}
-            className="h-[34px] rounded-[2px] bg-[#1d4f91] px-4 text-[12px] font-bold uppercase text-white hover:bg-[#153d73]"
+            className="h-[40px] rounded-[2px] bg-[#1d4f91] px-4 text-[14px] font-bold uppercase text-white hover:bg-[#153d73]"
           >
             SEND OTP
           </button>
@@ -1201,7 +1210,7 @@ export function McaDir3KycView({
               setMobile('9847012345');
               setEmail('arjun.nair.demo@taxbros.test');
             }}
-            className="h-[34px] rounded-[2px] border border-[#94a3b8] bg-white px-4 text-[12px] font-semibold uppercase text-[#334155]"
+            className="h-[40px] rounded-[2px] border border-[#94a3b8] bg-white px-4 text-[14px] font-semibold uppercase text-[#334155]"
           >
             FILL DEMO DIRECTOR
           </button>
@@ -1218,7 +1227,7 @@ export function McaDir3KycView({
                 value={mobileOtp}
                 onChange={(e) => setMobileOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 placeholder="123456"
-                className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono"
+                className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono"
               />
             </div>
             <div>
@@ -1230,7 +1239,7 @@ export function McaDir3KycView({
                 value={emailOtp}
                 onChange={(e) => setEmailOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                 placeholder="654321"
-                className="h-[34px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono"
+                className="h-[40px] w-full rounded-[2px] border border-[#c6d0de] bg-white px-2.5 font-mono"
               />
             </div>
           </div>
@@ -1240,7 +1249,7 @@ export function McaDir3KycView({
           <button
             type="submit"
             disabled={!otpSent}
-            className="h-[34px] rounded-[2px] bg-[#003c71] px-6 text-[12px] font-bold uppercase text-white hover:bg-[#002b52] disabled:opacity-50"
+            className="h-[40px] rounded-[2px] bg-[#003c71] px-6 text-[14px] font-bold uppercase text-white hover:bg-[#002b52] disabled:opacity-50"
           >
             VERIFY OTP &amp; SUBMIT DIR-3 KYC
           </button>

@@ -1,6 +1,7 @@
 export type McaPortalView =
   | 'mca-home'
   | 'mca-login'
+  | 'mca-register'
   | 'my-application'
   | 'spice-part-a'
   | 'spice-part-b'
@@ -12,6 +13,9 @@ export type McaPortalView =
   | 'check-name'
   | 'inc-20a'
   | 'fillip-llp'
+  | 'aoc-4'
+  | 'mgt-7a'
+  | 'adt-1'
   | 'fee-calculator'
   | 'about-mca'
   | 'acts-rules';
@@ -19,6 +23,7 @@ export type McaPortalView =
 export const VALID_MCA_VIEWS: McaPortalView[] = [
   'mca-home',
   'mca-login',
+  'mca-register',
   'my-application',
   'spice-part-a',
   'spice-part-b',
@@ -30,6 +35,9 @@ export const VALID_MCA_VIEWS: McaPortalView[] = [
   'check-name',
   'inc-20a',
   'fillip-llp',
+  'aoc-4',
+  'mgt-7a',
+  'adt-1',
   'fee-calculator',
   'about-mca',
   'acts-rules',

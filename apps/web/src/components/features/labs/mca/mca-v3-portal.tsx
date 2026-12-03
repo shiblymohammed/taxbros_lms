@@ -54,6 +54,12 @@ import {
   McaInc20AView,
   McaStaticReferenceView,
 } from './mca-extra-services';
+import {
+  McaAdt1View,
+  McaAoc4View,
+  McaMgt7AView,
+  McaRegisterView,
+} from './mca-annual-filings';
 
 const STORAGE_KEY = 'taxbros_mca_v3_lab_portal_v1';
 
@@ -96,7 +102,8 @@ function generateDemoPanTan(): { pan: string; tan: string } {
 
 const VIEW_LABELS: Record<McaPortalView, string> = {
   'mca-home': 'Home',
-  'mca-login': 'Sign In / Sign Up',
+  'mca-login': 'Sign In',
+  'mca-register': 'New User Registration',
   'my-application': 'My Workspace — Application History & Mini Dashboard',
   'spice-part-a': 'SPICe+ Part A (Name Reservation)',
   'spice-part-b': 'SPICe+ Part B (Company Incorporation)',
@@ -108,6 +115,9 @@ const VIEW_LABELS: Record<McaPortalView, string> = {
   'check-name': 'Check Company Name',
   'inc-20a': 'Form INC-20A (Commencement of Business)',
   'fillip-llp': 'Form FiLLiP (LLP Incorporation)',
+  'aoc-4': 'Form AOC-4 (Financial Statements)',
+  'mgt-7a': 'Form MGT-7A (Annual Return)',
+  'adt-1': 'Form ADT-1 (Auditor Appointment)',
   'fee-calculator': 'Enquire Fees (MCA Fee Calculator)',
   'about-mca': 'About MCA',
   'acts-rules': 'Acts & Rules',
@@ -186,6 +196,14 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
     if (!q) return;
     if (q.includes('spice') || q.includes('incorporat')) {
       navigate('spice-part-a');
+    } else if (q.includes('aoc')) {
+      navigate('aoc-4');
+    } else if (q.includes('mgt')) {
+      navigate('mgt-7a');
+    } else if (q.includes('adt') || q.includes('auditor')) {
+      navigate('adt-1');
+    } else if (q.includes('register') || q.includes('sign up')) {
+      navigate('mca-register');
     } else if (q.includes('inc-20a') || q.includes('20a') || q.includes('commencement')) {
       navigate('inc-20a');
     } else if (q.includes('llp') || q.includes('fillip')) {
@@ -512,6 +530,68 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
     return { srn, llpin };
   };
 
+  const handleSubmitAoc4 = (payload: {
+    cin: string;
+    companyName: string;
+    fy: string;
+    revenue: number;
+    netProfit: number;
+  }): string => {
+    const srn = generateSrn('AO');
+    const record: McaApplicationRecord = {
+      srn,
+      formName: `Form AOC-4 (FY ${payload.fy})`,
+      entityName: `${payload.companyName} (${payload.cin})`,
+      submittedDate: todayIndianDate(),
+      status: 'Approved',
+      feePaid: 400,
+    };
+    setState((prev) => ({ ...prev, applications: [record, ...prev.applications] }));
+    toast({ title: 'Form AOC-4 Approved (STP)', description: `SRN ${srn} generated for ${payload.cin}.` });
+    return srn;
+  };
+
+  const handleSubmitMgt7A = (payload: {
+    cin: string;
+    companyName: string;
+    fy: string;
+    turnover: number;
+    boardMeetings: number;
+  }): string => {
+    const srn = generateSrn('MG');
+    const record: McaApplicationRecord = {
+      srn,
+      formName: `Form MGT-7A (FY ${payload.fy})`,
+      entityName: `${payload.companyName} (${payload.cin})`,
+      submittedDate: todayIndianDate(),
+      status: 'Approved',
+      feePaid: 400,
+    };
+    setState((prev) => ({ ...prev, applications: [record, ...prev.applications] }));
+    toast({ title: 'Form MGT-7A Approved (STP)', description: `SRN ${srn} generated for ${payload.cin}.` });
+    return srn;
+  };
+
+  const handleSubmitAdt1 = (payload: {
+    cin: string;
+    companyName: string;
+    auditorFirm: string;
+    frn: string;
+  }): string => {
+    const srn = generateSrn('AD');
+    const record: McaApplicationRecord = {
+      srn,
+      formName: 'Form ADT-1 (Auditor Appointment)',
+      entityName: `${payload.companyName} — ${payload.auditorFirm}`,
+      submittedDate: todayIndianDate(),
+      status: 'Approved',
+      feePaid: 400,
+    };
+    setState((prev) => ({ ...prev, applications: [record, ...prev.applications] }));
+    toast({ title: 'Form ADT-1 Approved (STP)', description: `SRN ${srn} generated for ${payload.cin}.` });
+    return srn;
+  };
+
   const isSpiceActive =
     view === 'spice-part-a' || view === 'spice-part-b' || view === 'linked-forms';
   const isServicesActive =
@@ -519,17 +599,20 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
     view === 'check-name' ||
     view === 'inc-20a' ||
     view === 'fillip-llp' ||
+    view === 'aoc-4' ||
+    view === 'mgt-7a' ||
+    view === 'adt-1' ||
     view === 'dir3-kyc' ||
     view === 'track-srn' ||
     view === 'fee-calculator';
 
   const rootTextClass =
-    fontScale === 'sm' ? 'text-[12px]' : fontScale === 'lg' ? 'text-[14px]' : 'text-[13px]';
+    fontScale === 'sm' ? 'text-[14px]' : fontScale === 'lg' ? 'text-[14px]' : 'text-[13px]';
 
   return (
     <div className={`min-h-screen bg-[#f5f7fa] font-sans text-[#212529] ${rootTextClass}`}>
       {/* 0. LMS DEMO / PRACTICE BAR */}
-      <div className="border-b border-[#d97706] bg-[#fffbeb] px-4 py-1.5 text-[11px] text-[#78350f] print:hidden">
+      <div className="border-b border-[#d97706] bg-[#fffbeb] px-4 py-1.5 text-[13px] text-[#78350f] print:hidden">
         <div className="mx-auto flex max-w-[1260px] flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
@@ -550,7 +633,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
             <button
               type="button"
               onClick={handleFillSampleKerala}
-              className="inline-flex h-[26px] items-center gap-1 rounded-[2px] bg-[#003c71] px-2.5 text-[11px] font-semibold text-white hover:bg-[#002b52]"
+              className="inline-flex h-[26px] items-center gap-1 rounded-[2px] bg-[#003c71] px-2.5 text-[13px] font-semibold text-white hover:bg-[#002b52]"
             >
               <Sparkles className="h-3 w-3" />
               Fill Sample Demo Data (Kerala)
@@ -558,7 +641,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
             <button
               type="button"
               onClick={handleResetPractice}
-              className="inline-flex h-[26px] items-center gap-1 rounded-[2px] border border-[#b45309] bg-white px-2.5 text-[11px] font-semibold text-[#92400e] hover:bg-[#fef3c7]"
+              className="inline-flex h-[26px] items-center gap-1 rounded-[2px] border border-[#b45309] bg-white px-2.5 text-[13px] font-semibold text-[#92400e] hover:bg-[#fef3c7]"
             >
               <RotateCcw className="h-3 w-3" />
               Reset Practice
@@ -568,7 +651,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
       </div>
 
       {/* 1. OFFICIAL MCA.GOV.IN TOP UTILITY BAR (Light Gray / Clean GoI Style) */}
-      <div className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] text-[#475569] print:hidden">
+      <div className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[13px] text-[#475569] print:hidden">
         <div className="mx-auto flex max-w-[1260px] flex-wrap items-center justify-between gap-2 px-4 py-1">
           <div className="flex items-center gap-3">
             <span className="font-semibold text-[#1e293b]">Government of India</span>
@@ -624,13 +707,23 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                 {state.userFullName} (Business User)
               </span>
             ) : (
-              <button
-                type="button"
-                onClick={() => navigate('mca-login')}
-                className="font-semibold text-[#003c71] hover:underline"
-              >
-                Sign In / Sign Up
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('mca-login')}
+                  className="font-semibold text-[#003c71] hover:underline"
+                >
+                  Sign In
+                </button>
+                <span className="text-[#cbd5e1]">/</span>
+                <button
+                  type="button"
+                  onClick={() => navigate('mca-register')}
+                  className="font-semibold text-[#003c71] hover:underline"
+                >
+                  Register
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -649,10 +742,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
               <span className="text-[7px] font-bold uppercase text-[#6b4f1d]">GoI</span>
             </div>
             <div className="border-l border-[#dce3ec] pl-3.5">
-              <div className="text-[19px] font-bold leading-tight text-[#003c71]">
+              <div className="text-[22px] font-bold leading-tight text-[#003c71]">
                 Ministry of Corporate Affairs
               </div>
-              <div className="text-[11px] text-[#475569]">
+              <div className="text-[13px] text-[#475569]">
                 Government of India &bull; Empowering Business, Protecting Investors (MCA21 V3)
               </div>
             </div>
@@ -665,12 +758,12 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search MCA Services, CIN, SRN, Form..."
-                className="h-[34px] w-[220px] rounded-l-[2px] border border-r-0 border-[#cbd5e1] bg-white px-3 text-[12px] focus:border-[#003c71] focus:outline-none sm:w-[260px]"
+                className="h-[40px] w-[220px] rounded-l-[2px] border border-r-0 border-[#cbd5e1] bg-white px-3 text-[14px] focus:border-[#003c71] focus:outline-none sm:w-[260px]"
               />
               <button
                 type="submit"
                 aria-label="Search MCA Portal"
-                className="flex h-[34px] w-[36px] items-center justify-center rounded-r-[2px] bg-[#003c71] text-white hover:bg-[#002b52]"
+                className="flex h-[40px] w-[36px] items-center justify-center rounded-r-[2px] bg-[#003c71] text-white hover:bg-[#002b52]"
               >
                 <Search className="h-4 w-4" />
               </button>
@@ -683,7 +776,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                   onClick={() => navigate('my-application')}
                   className="rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1 text-left hover:bg-[#eef4fb]"
                 >
-                  <div className="text-[11px] font-bold text-[#003c71]">{state.userFullName}</div>
+                  <div className="text-[13px] font-bold text-[#003c71]">{state.userFullName}</div>
                   <div className="text-[10px] text-[#64748b]">My Workspace &bull; Kochi</div>
                 </button>
                 <button
@@ -692,26 +785,35 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                     setState((prev) => ({ ...prev, loggedIn: false }));
                     navigate('mca-home');
                   }}
-                  className="inline-flex h-[34px] items-center gap-1 rounded-[2px] border border-[#cbd5e1] bg-white px-3 text-[11px] font-semibold text-[#334155] hover:bg-[#f1f5f9]"
+                  className="inline-flex h-[40px] items-center gap-1 rounded-[2px] border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#334155] hover:bg-[#f1f5f9]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Sign Out
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => navigate('mca-login')}
-                className="h-[34px] rounded-[2px] border border-[#003c71] bg-[#003c71] px-4 text-[12px] font-semibold text-white hover:bg-[#002b52]"
-              >
-                Sign In / Sign Up
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('mca-login')}
+                  className="h-[40px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('mca-register')}
+                  className="h-[40px] rounded-[2px] border border-[#003c71] bg-[#003c71] px-4 text-[14px] font-semibold text-white hover:bg-[#002b52]"
+                >
+                  Register
+                </button>
+              </div>
             )}
           </div>
         </div>
 
         {/* 3. EXACT OFFICIAL MCA.GOV.IN 7-ITEM PRIMARY NAVIGATION BAR */}
-        <nav className="bg-[#003c71] text-[12px] text-white">
+        <nav className="bg-[#003c71] text-[14px] text-white">
           <div className="mx-auto flex max-w-[1260px] flex-wrap items-center px-4">
             <button
               type="button"
@@ -773,10 +875,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
               {servicesOpen ? (
                 <div className="absolute left-0 top-full z-40 grid w-[820px] max-w-[94vw] grid-cols-1 border border-[#003c71] bg-white text-[#1e293b] shadow-lg sm:grid-cols-2 md:grid-cols-4">
                   <div className="border-b border-[#e2e8f0] p-3 md:border-b-0 md:border-r">
-                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[11px] font-bold uppercase text-[#003c71]">
+                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[13px] font-bold uppercase text-[#003c71]">
                       Company e-Filing
                     </div>
-                    <ul className="space-y-1 text-[12px]">
+                    <ul className="space-y-1 text-[14px]">
                       <li>
                         <button
                           type="button"
@@ -798,6 +900,33 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                       <li>
                         <button
                           type="button"
+                          onClick={() => navigate('aoc-4')}
+                          className="w-full rounded-[2px] px-2 py-1.5 text-left hover:bg-[#eef4fb] hover:text-[#003c71]"
+                        >
+                          Form AOC-4 (Financial Statements)
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => navigate('mgt-7a')}
+                          className="w-full rounded-[2px] px-2 py-1.5 text-left hover:bg-[#eef4fb] hover:text-[#003c71]"
+                        >
+                          Form MGT-7A (Annual Return)
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => navigate('adt-1')}
+                          className="w-full rounded-[2px] px-2 py-1.5 text-left hover:bg-[#eef4fb] hover:text-[#003c71]"
+                        >
+                          Form ADT-1 (Auditor Appointment)
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
                           onClick={() => navigate('check-name')}
                           className="w-full rounded-[2px] px-2 py-1.5 text-left hover:bg-[#eef4fb] hover:text-[#003c71]"
                         >
@@ -808,10 +937,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                   </div>
 
                   <div className="border-b border-[#e2e8f0] p-3 md:border-b-0 md:border-r">
-                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[11px] font-bold uppercase text-[#003c71]">
+                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[13px] font-bold uppercase text-[#003c71]">
                       LLP e-Filing
                     </div>
-                    <ul className="space-y-1 text-[12px]">
+                    <ul className="space-y-1 text-[14px]">
                       <li>
                         <button
                           type="button"
@@ -825,10 +954,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                   </div>
 
                   <div className="border-b border-[#e2e8f0] p-3 md:border-b-0 md:border-r">
-                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[11px] font-bold uppercase text-[#003c71]">
+                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[13px] font-bold uppercase text-[#003c71]">
                       Master Data &amp; DIN
                     </div>
-                    <ul className="space-y-1 text-[12px]">
+                    <ul className="space-y-1 text-[14px]">
                       <li>
                         <button
                           type="button"
@@ -851,10 +980,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                   </div>
 
                   <div className="p-3">
-                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[11px] font-bold uppercase text-[#003c71]">
+                    <div className="mb-2 border-b border-[#003c71] pb-1 text-[13px] font-bold uppercase text-[#003c71]">
                       Fee &amp; Track Services
                     </div>
-                    <ul className="space-y-1 text-[12px]">
+                    <ul className="space-y-1 text-[14px]">
                       <li>
                         <button
                           type="button"
@@ -917,7 +1046,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
 
       {/* 4. BREADCRUMB BAR */}
       {view !== 'mca-home' ? (
-        <div className="border-b border-[#e2e8f0] bg-white px-4 py-1.5 text-[11px] text-[#64748b] print:hidden">
+        <div className="border-b border-[#e2e8f0] bg-white px-4 py-1.5 text-[13px] text-[#64748b] print:hidden">
           <div className="mx-auto flex max-w-[1260px] items-center gap-1.5">
             <button
               type="button"
@@ -933,14 +1062,14 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
       ) : null}
 
       {/* 5. MAIN PORTAL CONTENT */}
-      <main id="mca-main" className="mx-auto max-w-[1260px] px-4 py-5">
+      <main id="mca-main" className="w-full px-4 py-5">
         {view === 'mca-home' ? (
           <div className="space-y-5">
             {/* Clean Official MCA21 V3 Institutional Banner (No flashy gradients) */}
             <section className="border border-[#d8e0ea] bg-white">
               <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-12">
                 <div className="space-y-2.5 md:col-span-8">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#1d4f91]">
+                  <div className="text-[13px] font-bold uppercase tracking-wider text-[#1d4f91]">
                     MCA21 Version 3.0 &bull; Integrated Web-Based Filing System
                   </div>
                   <h1 className="text-[22px] font-bold leading-snug text-[#003c71]">
@@ -957,21 +1086,21 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                     <button
                       type="button"
                       onClick={() => navigate('spice-part-a')}
-                      className="h-[34px] rounded-[2px] bg-[#003c71] px-4 text-[12px] font-semibold text-white hover:bg-[#002b52]"
+                      className="h-[40px] rounded-[2px] bg-[#003c71] px-4 text-[14px] font-semibold text-white hover:bg-[#002b52]"
                     >
                       SPICe+ (INC-32) Incorporation
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('fillip-llp')}
-                      className="h-[34px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[12px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
+                      className="h-[40px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
                     >
                       FiLLiP (LLP Incorporation)
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('master-data')}
-                      className="h-[34px] rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-4 text-[12px] font-semibold text-[#334155] hover:bg-[#eef4fb]"
+                      className="h-[40px] rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-4 text-[14px] font-semibold text-[#334155] hover:bg-[#eef4fb]"
                     >
                       Master Data Services V3
                     </button>
@@ -980,10 +1109,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
 
                 {/* Right My Workspace Summary Box */}
                 <div className="border border-[#dce3ec] bg-[#f8fafc] p-4 md:col-span-4">
-                  <div className="mb-2 border-b border-[#d8e0ea] pb-1.5 text-[12px] font-bold text-[#003c71]">
+                  <div className="mb-2 border-b border-[#d8e0ea] pb-1.5 text-[14px] font-bold text-[#003c71]">
                     My Workspace &amp; Quick Login
                   </div>
-                  <div className="space-y-1.5 text-[12px] text-[#334155]">
+                  <div className="space-y-1.5 text-[14px] text-[#334155]">
                     <div className="flex justify-between">
                       <span>User Status:</span>
                       <strong className="text-[#003c71]">
@@ -1003,7 +1132,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                     <button
                       type="button"
                       onClick={() => navigate('my-application')}
-                      className="h-[32px] flex-1 rounded-[2px] bg-[#003c71] text-[11px] font-semibold text-white hover:bg-[#002b52]"
+                      className="h-[38px] flex-1 rounded-[2px] bg-[#003c71] text-[13px] font-semibold text-white hover:bg-[#002b52]"
                     >
                       My Application
                     </button>
@@ -1011,7 +1140,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                       <button
                         type="button"
                         onClick={() => navigate('mca-login')}
-                        className="h-[32px] flex-1 rounded-[2px] border border-[#003c71] bg-white text-[11px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
+                        className="h-[38px] flex-1 rounded-[2px] border border-[#003c71] bg-white text-[13px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
                       >
                         Sign In
                       </button>
@@ -1022,7 +1151,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
             </section>
 
             {/* Official Announcement Bar */}
-            <div className="flex flex-wrap items-center gap-3 border border-[#d8e0ea] bg-white px-4 py-2 text-[12px]">
+            <div className="flex flex-wrap items-center gap-3 border border-[#d8e0ea] bg-white px-4 py-2 text-[14px]">
               <span className="rounded-[2px] bg-[#003c71] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                 What&apos;s New
               </span>
@@ -1053,6 +1182,24 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                     desc: 'Declaration for Commencement of Business within 180 days (Section 10A)',
                     icon: FileCheck2,
                     view: 'inc-20a' as McaPortalView,
+                  },
+                  {
+                    title: 'Form AOC-4',
+                    desc: 'Annual Filing of Financial Statements — Balance Sheet & P&L (Section 137)',
+                    icon: FileText,
+                    view: 'aoc-4' as McaPortalView,
+                  },
+                  {
+                    title: 'Form MGT-7A',
+                    desc: 'Annual Return for Small Companies & OPC (Section 92)',
+                    icon: ClipboardList,
+                    view: 'mgt-7a' as McaPortalView,
+                  },
+                  {
+                    title: 'Form ADT-1',
+                    desc: 'Notice to Registrar for Appointment of Statutory Auditor (Section 139)',
+                    icon: FileCheck2,
+                    view: 'adt-1' as McaPortalView,
                   },
                   {
                     title: 'Form FiLLiP (LLP)',
@@ -1104,9 +1251,9 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                           <Icon className="h-4 w-4 text-[#003c71]" />
                           <span className="text-[13px] font-bold text-[#003c71]">{svc.title}</span>
                         </div>
-                        <p className="text-[11px] leading-relaxed text-[#475569]">{svc.desc}</p>
+                        <p className="text-[13px] leading-relaxed text-[#475569]">{svc.desc}</p>
                       </div>
-                      <div className="mt-2.5 text-[11px] font-semibold text-[#1d4f91]">
+                      <div className="mt-2.5 text-[13px] font-semibold text-[#1d4f91]">
                         Open Service &rarr;
                       </div>
                     </button>
@@ -1122,13 +1269,13 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                   <FileText className="h-4 w-4" />
                   News &amp; Important Updates
                 </span>
-                <span className="text-[11px] font-normal text-[#64748b]">MCA21 V3 Notices</span>
+                <span className="text-[13px] font-normal text-[#64748b]">MCA21 V3 Notices</span>
               </div>
-              <table className="w-full border-collapse text-[12px]">
+              <table className="w-full border-collapse text-[14px]">
                 <tbody>
                   {MCA_UPDATES.map((u) => (
                     <tr key={u.title} className="border-b border-[#edf2f7] last:border-b-0">
-                      <td className="w-[100px] px-4 py-2 font-mono text-[11px] text-[#64748b]">
+                      <td className="w-[100px] px-4 py-2 font-mono text-[13px] text-[#64748b]">
                         {u.date}
                       </td>
                       <td className="px-4 py-2 font-medium text-[#1e293b]">{u.title}</td>
@@ -1157,6 +1304,26 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
               toast({ title: 'Signed in to MCA21 V3 Portal', description: `Welcome, ${fullName}.` });
               setView('my-application');
             }}
+            onGoToRegister={() => navigate('mca-register')}
+          />
+        ) : null}
+
+        {view === 'mca-register' ? (
+          <McaRegisterView
+            onRegisterSuccess={(fullName, email, userCategory) => {
+              setState((prev) => ({
+                ...prev,
+                loggedIn: true,
+                userFullName: fullName,
+                userEmail: email,
+              }));
+              toast({
+                title: `MCA21 V3 ${userCategory} Account Created`,
+                description: `Welcome, ${fullName}. You are now signed in.`,
+              });
+              setView('my-application');
+            }}
+            onGoToLogin={() => navigate('mca-login')}
           />
         ) : null}
 
@@ -1174,20 +1341,20 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
         {/* Authentic SPICe+ V3 Entry Bar (New Application / Existing Application) + Left Stepper */}
         {isSpiceActive ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border border-[#d8e0ea] bg-white px-4 py-2 text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border border-[#d8e0ea] bg-white px-4 py-2 text-[14px]">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-[#003c71]">SPICe+ (INC-32) Workspace:</span>
                 <button
                   type="button"
                   onClick={() => navigate('spice-part-a')}
-                  className="rounded-[2px] bg-[#003c71] px-3 py-1 text-[11px] font-semibold text-white"
+                  className="rounded-[2px] bg-[#003c71] px-3 py-1 text-[13px] font-semibold text-white"
                 >
                   New Application
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('my-application')}
-                  className="rounded-[2px] border border-[#003c71] bg-white px-3 py-1 text-[11px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
+                  className="rounded-[2px] border border-[#003c71] bg-white px-3 py-1 text-[13px] font-semibold text-[#003c71] hover:bg-[#eef4fb]"
                 >
                   Existing Application / Mini Dashboard ({state.applications.length})
                 </button>
@@ -1200,7 +1367,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                     description: 'Your SPICe+ draft is saved automatically in this session.',
                   })
                 }
-                className="rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#eef4fb]"
+                className="rounded-[2px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1 text-[13px] font-semibold text-[#334155] hover:bg-[#eef4fb]"
               >
                 Save Draft
               </button>
@@ -1208,10 +1375,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <aside className="border border-[#d8e0ea] bg-white lg:col-span-3">
-                <div className="border-b border-[#d8e0ea] bg-[#003c71] px-3.5 py-2.5 text-[12px] font-semibold uppercase text-white">
+                <div className="border-b border-[#d8e0ea] bg-[#003c71] px-3.5 py-2.5 text-[14px] font-semibold uppercase text-white">
                   SPICe+ Webform Stages
                 </div>
-                <div className="divide-y divide-[#edf2f7] text-[12px]">
+                <div className="divide-y divide-[#edf2f7] text-[14px]">
                   {[
                     {
                       id: 'spice-part-a' as McaPortalView,
@@ -1253,14 +1420,14 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
                         </span>
                         <div>
                           <div className="font-bold text-[#003c71]">{item.title}</div>
-                          <div className="text-[11px] text-[#64748b]">{item.sub}</div>
+                          <div className="text-[13px] text-[#64748b]">{item.sub}</div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="border-t border-[#e2e8f0] bg-[#f8fafc] p-3 text-[11px] text-[#475569]">
+                <div className="border-t border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#475569]">
                   <div className="mb-1 font-bold text-[#003c71]">Active Draft Summary</div>
                   <div>
                     <strong>Name:</strong>{' '}
@@ -1356,6 +1523,18 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
 
         {view === 'fillip-llp' ? <McaFillipLlpView onSubmitLlp={handleSubmitLlp} /> : null}
 
+        {view === 'aoc-4' ? (
+          <McaAoc4View companies={state.masterCompanies} onSubmitAoc4={handleSubmitAoc4} />
+        ) : null}
+
+        {view === 'mgt-7a' ? (
+          <McaMgt7AView companies={state.masterCompanies} onSubmitMgt7A={handleSubmitMgt7A} />
+        ) : null}
+
+        {view === 'adt-1' ? (
+          <McaAdt1View companies={state.masterCompanies} onSubmitAdt1={handleSubmitAdt1} />
+        ) : null}
+
         {view === 'fee-calculator' ? <McaFeeCalculatorView /> : null}
 
         {view === 'about-mca' || view === 'acts-rules' ? (
@@ -1365,10 +1544,10 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
 
       {/* 6. OFFICIAL MCA21 V3 FOOTER */}
       <footer className="mt-10 border-t border-[#cbd5e1] bg-[#003c71] text-[#dbe7f8] print:hidden">
-        <div className="mx-auto grid max-w-[1260px] grid-cols-1 gap-6 px-4 py-6 text-[12px] md:grid-cols-4">
+        <div className="mx-auto grid max-w-[1260px] grid-cols-1 gap-6 px-4 py-6 text-[14px] md:grid-cols-4">
           <div>
             <div className="mb-2 font-bold text-white">Quick Links</div>
-            <ul className="space-y-1 text-[11px]">
+            <ul className="space-y-1 text-[13px]">
               <li>
                 <button type="button" onClick={() => navigate('spice-part-a')} className="hover:underline">
                   SPICe+ (INC-32)
@@ -1393,7 +1572,7 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
           </div>
           <div>
             <div className="mb-2 font-bold text-white">DIN &amp; Fee Services</div>
-            <ul className="space-y-1 text-[11px]">
+            <ul className="space-y-1 text-[13px]">
               <li>
                 <button type="button" onClick={() => navigate('dir3-kyc')} className="hover:underline">
                   DIR-3 KYC Web
@@ -1418,20 +1597,20 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
           </div>
           <div>
             <div className="mb-2 font-bold text-white">RoC Jurisdiction (Demo)</div>
-            <p className="text-[11px] leading-relaxed">
+            <p className="text-[13px] leading-relaxed">
               Registrar of Companies, Ernakulam — Company Law Bhawan, BMC Road, Kakkanad, Kochi,
               Kerala - 682021
             </p>
           </div>
           <div>
             <div className="mb-2 font-bold text-white">Practice Portal Disclaimer</div>
-            <p className="text-[11px] leading-relaxed">
+            <p className="text-[13px] leading-relaxed">
               This is an educational MCA21 V3 simulation inside TaxBros LMS. No real government
               filings, CIN/LLPIN allotments, or payments occur here.
             </p>
           </div>
         </div>
-        <div className="border-t border-[#18508e] bg-[#002b52] px-4 py-2.5 text-[11px] text-[#b7cde8]">
+        <div className="border-t border-[#18508e] bg-[#002b52] px-4 py-2.5 text-[13px] text-[#b7cde8]">
           <div className="mx-auto flex max-w-[1260px] flex-wrap items-center justify-between gap-2">
             <span>Ministry of Corporate Affairs, Government of India &mdash; Training Simulation</span>
             <span>TaxBros LMS &bull; MCA21 V3 Practice Mode</span>

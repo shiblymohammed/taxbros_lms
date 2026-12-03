@@ -105,11 +105,11 @@ export function McaSpicePartAView({
         <h1 className="text-[14px] font-semibold">
           SPICe+ (INC-32) — Part A : Application for Reservation of Name
         </h1>
-        <span className="text-[11px] text-white/90">* Indicates mandatory fields</span>
+        <span className="text-[13px] text-white/90">* Indicates mandatory fields</span>
       </div>
 
       <div className="space-y-4 p-5">
-        <div className="grid grid-cols-1 gap-4 text-[12px] sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 text-[14px] sm:grid-cols-2">
           <div>
             <label className="mb-1 block font-semibold">
               1. Type of Company <span className="text-[#cc0000]">*</span>
@@ -117,7 +117,7 @@ export function McaSpicePartAView({
             <select
               value={a.companyType}
               onChange={(e) => updateA({ companyType: e.target.value })}
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
             >
               <option value="New Company (Others)">New Company (Others)</option>
               <option value="Section 8 Company">Section 8 Company (Non-Profit)</option>
@@ -139,7 +139,7 @@ export function McaSpicePartAView({
                   autoCheckMessage: '',
                 })
               }
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
             >
               <option value="Private">Private</option>
               <option value="Public">Public</option>
@@ -154,7 +154,7 @@ export function McaSpicePartAView({
             <select
               value={a.companyCategory}
               onChange={(e) => updateA({ companyCategory: e.target.value })}
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
             >
               <option value="Company limited by shares">Company limited by shares</option>
               <option value="Company limited by guarantee">Company limited by guarantee</option>
@@ -169,7 +169,7 @@ export function McaSpicePartAView({
             <select
               value={a.companySubCategory}
               onChange={(e) => updateA({ companySubCategory: e.target.value })}
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
             >
               <option value="Non-government company">Non-government company</option>
               <option value="Union Government company">Union Government company</option>
@@ -185,7 +185,7 @@ export function McaSpicePartAView({
             <select
               value={a.nicCode}
               onChange={(e) => updateA({ nicCode: e.target.value })}
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
             >
               {NIC_2008_DIVISIONS.map((n) => (
                 <option key={n.code} value={n.code}>
@@ -210,7 +210,7 @@ export function McaSpicePartAView({
                 })
               }
               placeholder="e.g. MALABAR CLOUD VENTURES PRIVATE LIMITED"
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 uppercase"
             />
           </div>
 
@@ -223,14 +223,14 @@ export function McaSpicePartAView({
               value={a.proposedName2}
               onChange={(e) => updateA({ proposedName2: e.target.value.toUpperCase() })}
               placeholder="Optional alternative name"
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 uppercase"
+              className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 uppercase"
             />
           </div>
         </div>
 
         {a.autoCheckMessage && (
           <div
-            className={`border px-3.5 py-2.5 text-[12px] ${
+            className={`border px-3.5 py-2.5 text-[14px] ${
               a.autoCheckStatus === 'AVAILABLE'
                 ? 'border-[#d6e9c6] bg-[#dff0d8] text-[#3c763d]'
                 : 'border-[#ebccd1] bg-[#f2dede] text-[#a94442]'
@@ -244,7 +244,7 @@ export function McaSpicePartAView({
           <button
             type="button"
             onClick={handleAutoCheck}
-            className="h-[34px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[12px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
+            className="h-[40px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
           >
             AUTO-CHECK
           </button>
@@ -253,14 +253,14 @@ export function McaSpicePartAView({
             <button
               type="button"
               onClick={() => handleProceed('RESERVE')}
-              className="h-[34px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[12px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
+              className="h-[40px] rounded-[2px] border border-[#003c71] bg-white px-4 text-[14px] font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
             >
               SUBMIT FOR NAME RESERVATION (₹1,000)
             </button>
             <button
               type="button"
               onClick={() => handleProceed('PART_B')}
-              className="h-[34px] rounded-[2px] bg-[#003c71] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#002b52]"
+              className="h-[40px] rounded-[2px] bg-[#003c71] px-5 text-[14px] font-semibold uppercase text-white hover:bg-[#002b52]"
             >
               PROCEED FOR INCORPORATION (PART B)
             </button>
@@ -413,7 +413,7 @@ export function McaSpicePartBView({
             key={t.key}
             type="button"
             onClick={() => setStepTab(t.key)}
-            className={`border-r border-[#d0d7e2] px-4 py-2.5 text-[12px] font-semibold ${
+            className={`border-r border-[#d0d7e2] px-4 py-2.5 text-[14px] font-semibold ${
               stepTab === t.key
                 ? 'bg-[#003c71] text-white'
                 : 'text-[#333333] hover:bg-[#e5ecf5]'
@@ -424,7 +424,7 @@ export function McaSpicePartBView({
         ))}
       </div>
 
-      <div className="space-y-4 p-5 text-[12px]">
+      <div className="space-y-4 p-5 text-[14px]">
         {stepTab === 'capital' && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
@@ -436,9 +436,9 @@ export function McaSpicePartBView({
                 inputMode="numeric"
                 value={b.authorizedCapital || ''}
                 onChange={(e) => updateB({ authorizedCapital: parseNum(e.target.value) })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
               />
-              <p className="mt-1 text-[11px] text-[#555555]">
+              <p className="mt-1 text-[13px] text-[#555555]">
                 ₹0 MCA filing fee for Authorised Capital up to ₹15,00,000.
               </p>
             </div>
@@ -451,7 +451,7 @@ export function McaSpicePartBView({
                 onChange={(e) =>
                   updateB({ faceValuePerShare: Math.max(1, parseNum(e.target.value)) })
                 }
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
               />
             </div>
             <div>
@@ -463,7 +463,7 @@ export function McaSpicePartBView({
                 inputMode="numeric"
                 value={b.paidUpCapital || ''}
                 onChange={(e) => updateB({ paidUpCapital: parseNum(e.target.value) })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 text-right"
               />
             </div>
           </div>
@@ -480,7 +480,7 @@ export function McaSpicePartBView({
                 value={b.addressLine1}
                 onChange={(e) => updateB({ addressLine1: e.target.value })}
                 placeholder="Door No. 14/320, Skyline Lotus"
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3"
               />
             </div>
             <div>
@@ -490,7 +490,7 @@ export function McaSpicePartBView({
                 value={b.addressLine2}
                 onChange={(e) => updateB({ addressLine2: e.target.value })}
                 placeholder="Panampilly Nagar"
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3"
               />
             </div>
             <div>
@@ -501,7 +501,7 @@ export function McaSpicePartBView({
                 type="text"
                 value={b.city}
                 onChange={(e) => updateB({ city: e.target.value })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3"
               />
             </div>
             <div>
@@ -511,7 +511,7 @@ export function McaSpicePartBView({
               <select
                 value={b.state}
                 onChange={(e) => updateB({ state: e.target.value })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
               >
                 {INDIA_STATES_AND_DISTRICTS.map((s) => (
                   <option key={s.name} value={s.name}>
@@ -530,7 +530,7 @@ export function McaSpicePartBView({
                 value={b.pinCode}
                 onChange={(e) => updateB({ pinCode: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                 placeholder="682036"
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3 font-mono"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3 font-mono"
               />
             </div>
             <div>
@@ -541,7 +541,7 @@ export function McaSpicePartBView({
                 type="text"
                 readOnly
                 value={rocName}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-[#eeeeee] px-3 font-semibold text-[#003c71]"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-[#eeeeee] px-3 font-semibold text-[#003c71]"
               />
             </div>
             <div>
@@ -551,7 +551,7 @@ export function McaSpicePartBView({
                 value={b.companyEmail}
                 onChange={(e) => updateB({ companyEmail: e.target.value })}
                 placeholder="roc.demo@company.test"
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3"
               />
             </div>
             <div>
@@ -560,7 +560,7 @@ export function McaSpicePartBView({
                 type="text"
                 value={b.policeStation}
                 onChange={(e) => updateB({ policeStation: e.target.value })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] px-3"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] px-3"
               />
             </div>
           </div>
@@ -591,7 +591,7 @@ export function McaSpicePartBView({
                     ],
                   })
                 }
-                className="h-[32px] rounded-[2px] border border-[#003c71] bg-white px-3 font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
+                className="h-[38px] rounded-[2px] border border-[#003c71] bg-white px-3 font-semibold uppercase text-[#003c71] hover:bg-[#eef4fa]"
               >
                 + ADD DIRECTOR
               </button>
@@ -628,7 +628,7 @@ export function McaSpicePartBView({
                       value={d.fullName}
                       onChange={(e) => updateDir(idx, { fullName: e.target.value.toUpperCase() })}
                       placeholder="ARJUN NAIR"
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
                     />
                   </div>
                   <div>
@@ -643,7 +643,7 @@ export function McaSpicePartBView({
                         })
                       }
                       placeholder="TEST0001"
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 font-mono"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 font-mono"
                     />
                   </div>
                   <div>
@@ -653,7 +653,7 @@ export function McaSpicePartBView({
                       value={d.email}
                       onChange={(e) => updateDir(idx, { email: e.target.value })}
                       placeholder="director@taxbros.test"
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
                     />
                   </div>
                   <div>
@@ -665,7 +665,7 @@ export function McaSpicePartBView({
                           designation: e.target.value as McaDirectorSubscriber['designation'],
                         })
                       }
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2"
                     >
                       <option value="Managing Director">Managing Director</option>
                       <option value="Director">Director</option>
@@ -681,7 +681,7 @@ export function McaSpicePartBView({
                       onChange={(e) =>
                         updateDir(idx, { sharesSubscribed: parseNum(e.target.value) })
                       }
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 text-right"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 text-right"
                     />
                   </div>
                   <div>
@@ -691,7 +691,7 @@ export function McaSpicePartBView({
                       value={d.address}
                       onChange={(e) => updateDir(idx, { address: e.target.value })}
                       placeholder="Kochi, Kerala"
-                      className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
+                      className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
                     />
                   </div>
                 </div>
@@ -709,7 +709,7 @@ export function McaSpicePartBView({
                   type="text"
                   value={b.aoAreaCode}
                   onChange={(e) => updateB({ aoAreaCode: e.target.value.toUpperCase() })}
-                  className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
+                  className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
                 />
               </div>
               <div>
@@ -718,7 +718,7 @@ export function McaSpicePartBView({
                   type="text"
                   value={b.aoType}
                   onChange={(e) => updateB({ aoType: e.target.value.toUpperCase() })}
-                  className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
+                  className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
                 />
               </div>
               <div>
@@ -727,7 +727,7 @@ export function McaSpicePartBView({
                   type="text"
                   value={b.aoRangeCode}
                   onChange={(e) => updateB({ aoRangeCode: e.target.value })}
-                  className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
+                  className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
                 />
               </div>
               <div>
@@ -736,7 +736,7 @@ export function McaSpicePartBView({
                   type="text"
                   value={b.aoNumber}
                   onChange={(e) => updateB({ aoNumber: e.target.value })}
-                  className="h-[32px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
+                  className="h-[38px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2 font-mono"
                 />
               </div>
             </div>
@@ -798,7 +798,7 @@ export function McaSpicePartBView({
           <button
             type="button"
             onClick={onBackToPartA}
-            className="h-[34px] rounded-[2px] border border-[#999999] bg-white px-5 font-semibold uppercase text-[#333333]"
+            className="h-[40px] rounded-[2px] border border-[#999999] bg-white px-5 font-semibold uppercase text-[#333333]"
           >
             BACK TO PART A
           </button>
@@ -806,7 +806,7 @@ export function McaSpicePartBView({
           <button
             type="button"
             onClick={handleValidateAndContinue}
-            className="h-[34px] rounded-[2px] bg-[#003c71] px-6 font-semibold uppercase text-white hover:bg-[#002b52]"
+            className="h-[40px] rounded-[2px] bg-[#003c71] px-6 font-semibold uppercase text-white hover:bg-[#002b52]"
           >
             SAVE &amp; PROCEED TO LINKED FORMS
           </button>
@@ -884,7 +884,7 @@ export function McaLinkedFormsView({
               rows={3}
               value={lf.mainObjectsClause3a}
               onChange={(e) => updateLf({ mainObjectsClause3a: e.target.value })}
-              className="w-full rounded-[2px] border border-[#cccccc] p-2.5 text-[12px]"
+              className="w-full rounded-[2px] border border-[#cccccc] p-2.5 text-[14px]"
             />
           </div>
 
@@ -931,7 +931,7 @@ export function McaLinkedFormsView({
               <select
                 value={lf.preferredBankAgile}
                 onChange={(e) => updateLf({ preferredBankAgile: e.target.value })}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 text-[12px]"
+                className="h-[40px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5 text-[14px]"
               >
                 <option value="Federal Bank (Kochi)">Federal Bank (Kochi)</option>
                 <option value="State Bank of India">State Bank of India</option>
@@ -944,7 +944,7 @@ export function McaLinkedFormsView({
 
           {/* INC-9 Declaration + DSC PIN */}
           <div className="border border-[#d6e9c6] bg-[#f4fbf1] p-4 space-y-3">
-            <label className="flex cursor-pointer items-start gap-2.5 text-[12px] text-[#2b542c]">
+            <label className="flex cursor-pointer items-start gap-2.5 text-[14px] text-[#2b542c]">
               <input
                 type="checkbox"
                 checked={lf.inc9DeclarationAccepted}
@@ -971,7 +971,7 @@ export function McaLinkedFormsView({
                 value={dscPin}
                 onChange={(e) => setDscPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="123456"
-                className="h-[34px] w-36 rounded-[2px] border border-[#88b988] bg-white px-3 font-mono text-[13px]"
+                className="h-[40px] w-36 rounded-[2px] border border-[#88b988] bg-white px-3 font-mono text-[13px]"
               />
             </div>
           </div>
@@ -980,14 +980,14 @@ export function McaLinkedFormsView({
             <button
               type="button"
               onClick={onBackToPartB}
-              className="h-[36px] rounded-[2px] border border-[#999999] bg-white px-5 text-[12px] font-semibold uppercase text-[#333333]"
+              className="h-[36px] rounded-[2px] border border-[#999999] bg-white px-5 text-[14px] font-semibold uppercase text-[#333333]"
             >
               BACK TO PART B
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="h-[36px] rounded-[2px] bg-[#003c71] px-6 text-[12px] font-semibold uppercase text-white hover:bg-[#002b52] disabled:opacity-60"
+              className="h-[36px] rounded-[2px] bg-[#003c71] px-6 text-[14px] font-semibold uppercase text-white hover:bg-[#002b52] disabled:opacity-60"
             >
               {submitting
                 ? 'SUBMITTING SPICe+...'

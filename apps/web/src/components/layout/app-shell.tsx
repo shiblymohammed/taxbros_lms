@@ -70,6 +70,21 @@ export function AppShell({ roleLabel: areaLabel, nav: areaNav, adminNav, roles, 
     );
   }
 
+  const isFullScreenLab =
+    pathname === '/student/labs/gst' ||
+    pathname === '/student/labs/itr' ||
+    pathname === '/student/labs/mca';
+
+  if (isFullScreenLab) {
+    return (
+      <div className="min-h-screen w-full bg-white">
+        <main id="main-content" className="min-h-screen w-full">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
   const isAdmin = user.role === 'ADMINISTRATOR' || user.role === 'SUPER_ADMIN';
   const isStaff = user.role === 'STAFF';
   const nav = isStaff ? staffNav(user.permissions) : isAdmin && adminNav ? adminNav : areaNav;
