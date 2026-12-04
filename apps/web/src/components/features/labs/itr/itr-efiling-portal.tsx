@@ -477,8 +477,11 @@ export function ItrEfilingPortal() {
       setSubmittingReturn(false);
     }
 
+    setEvcOtp('');
+    setEvcError('');
     setPortalState((prev) => ({
       ...prev,
+      declarationAccepted: false,
       submittedAckNumber: ackNo,
       submittedDate: todayStr,
     }));
@@ -611,12 +614,12 @@ export function ItrEfilingPortal() {
   ];
 
   return (
-    <div className="flex min-h-full flex-col bg-[#f8f9fb] text-[#111827]">
+    <div className="flex min-h-screen flex-col bg-[#f8f9fb] text-[#111827]">
       {/* =================================================================== */}
       {/* TOP LMS TRAINING & PRACTICE BAR                                     */}
       {/* =================================================================== */}
       <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-950">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
@@ -659,7 +662,7 @@ export function ItrEfilingPortal() {
       {/* OFFICIAL INCOME TAX e-FILING 2.0 TOP UTILITY HEADER                 */}
       {/* =================================================================== */}
       <header className="border-b border-[#e5e7eb] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
           {/* Left: e-Filing Logo */}
           <button
             type="button"
@@ -735,7 +738,7 @@ export function ItrEfilingPortal() {
 
         {/* Royal Blue Primary Navigation Bar */}
         <nav className="relative bg-[#1f3a8a] text-white" ref={efileMenuRef}>
-          <div className="mx-auto flex max-w-6xl items-center justify-between overflow-x-auto px-4 text-[13px]">
+          <div className="mx-auto flex max-w-[1360px] items-center justify-between overflow-x-auto px-4 text-[13px]">
             <div className="flex items-stretch">
               <button
                 type="button"
@@ -796,7 +799,7 @@ export function ItrEfilingPortal() {
           {/* e-File Dropdown Menu */}
           {efileMenuOpen && (
             <div className="absolute left-0 z-30 w-full border-b border-[#cbd5e1] bg-white text-[#111827] shadow-lg">
-              <div className="mx-auto max-w-6xl px-6 py-4">
+              <div className="mx-auto max-w-[1360px] px-6 py-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#6b7280]">
                   Income Tax Returns
                 </div>
@@ -834,7 +837,7 @@ export function ItrEfilingPortal() {
       {/* =================================================================== */}
       {/* INTERACTIVE BREADCRUMB ROW                                          */}
       {/* =================================================================== */}
-      <div className="mx-auto w-full max-w-5xl px-4 pt-5 pb-2">
+      <div className="mx-auto w-full max-w-[1360px] px-4 pt-5 pb-2">
         <nav aria-label="e-Filing Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs">
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
@@ -863,7 +866,7 @@ export function ItrEfilingPortal() {
       {/* =================================================================== */}
       {/* MAIN CONTENT AREA                                                   */}
       {/* =================================================================== */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-12">
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pt-4 pb-12">
         {/* ----------------------------------------------------------------- */}
         {/* VIEW 0: SELECT ASSESSMENT YEAR & STATUS (reachable via Breadcrumb)*/}
         {/* ----------------------------------------------------------------- */}
@@ -1548,7 +1551,7 @@ export function ItrEfilingPortal() {
       {/* OFFICIAL-STYLE PORTAL FOOTER (Matches Image 1)                      */}
       {/* =================================================================== */}
       <footer className="mt-auto border-t border-[#e5e7eb] bg-[#eff2f6] px-4 py-4 text-[11.5px] text-[#374151]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <Landmark className="h-6 w-6 text-[#1f2937]" />
             <div className="leading-tight">

@@ -83,6 +83,21 @@ export function AppShell({
     );
   }
 
+  const isFullScreenLab =
+    pathname === '/student/labs/gst' ||
+    pathname === '/student/labs/itr' ||
+    pathname === '/student/labs/mca';
+
+  if (isFullScreenLab) {
+    return (
+      <div className="min-h-screen w-full bg-white">
+        <main id="main-content" className="min-h-screen w-full">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
   // Student phone screens from the mobile design that bring their own header:
   // Home (greeting + avatar), My Courses and Tests (title + action), and the lesson player (video edge to edge, no tab bar)
   const isLessonPlayer = /^\/student\/courses\/[^/]+\/lessons\/[^/]+$/.test(pathname);
