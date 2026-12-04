@@ -2,8 +2,15 @@ import path from 'node:path';
 import type { NextConfig } from 'next';
 import { buildSecurityHeaders } from './security-headers';
 
+// Dev over https (pnpm dev:https): the browser calls the API through this server at /api, set
+// NEXT_PUBLIC_API_URL=/api and API_PROXY_TARGET=http://localhost:4000 in .env.local. An https page
+// may not call a plain-http API, and phones then only need to accept one certificate.
+const apiProxyTarget = process.env.API_PROXY_TARGET;
+
 // Origin of the NestJS API (e.g. http://localhost:4000), derived from the public API URL
-const apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').origin;
+const apiOrigin = apiProxyTarget
+  ? new URL(apiProxyTarget).origin
+  : new URL(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').origin;
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -22,7 +29,12 @@ const nextConfig: NextConfig = {
   // Uploaded files (course covers) are stored as `/uploads/...` paths and served
   // by the API. Proxy them so they load from the web origin and work with next/image.
   async rewrites() {
-    return [{ source: '/uploads/:path*', destination: `${apiOrigin}/uploads/:path*` }];
+    return [
+      { source: '/uploads/:path*', destination: `${apiOrigin}/uploads/:path*` },
+      ...(apiProxyTarget
+        ? [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }]
+        : []),
+    ];
   },
   // The service worker must always be revalidated so updates reach installed apps (Task 63)
   async headers() {

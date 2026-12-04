@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local https certificates for the dev server (scripts/dev-https-cert.mjs)
+certificates/
