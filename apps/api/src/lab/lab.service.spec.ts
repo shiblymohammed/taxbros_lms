@@ -302,6 +302,24 @@ describe('LabService', () => {
       expect(result).toEqual(mockCreatedAttempt);
     });
 
+    it('returns an unsaved result for a staff/admin preview, even on a hidden lab', async () => {
+      const formData = { businessName: 'Preview Co' };
+      const gst = { formData, result: { gstin: '00TEST12345TZ00', status: 'Approved (Simulated)' } };
+      mockPrismaService.lab.findUnique.mockResolvedValue({ ...mockLab, isActive: false });
+      mockGstLabService.processGstSubmission.mockReturnValue(gst);
+      mockPrismaService.labAttempt.create.mockClear();
+
+      const result = await service.submitLabAttempt(LabType.GST_REGISTRATION, formData, null);
+
+      expect(prisma.labAttempt.create).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: null,
+        preview: true,
+        result: gst.result,
+        lab: { type: LabType.GST_REGISTRATION, title: 'GST Registration' },
+      });
+    });
+
     it('should submit ITR lab attempt successfully', async () => {
       const itrLab = {
         id: 'lab-2',

@@ -159,10 +159,11 @@ export class LabController {
       throw new BadRequestException('Invalid lab type');
     }
 
+    // Staff and administrators previewing a lab get the result without a saved attempt
     return this.labService.submitLabAttempt(
       type as LabType,
       body,
-      requireStudentId(user),
+      user?.role === UserRole.STUDENT ? requireStudentId(user) : null,
     );
   }
 

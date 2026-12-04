@@ -739,6 +739,14 @@ describe('LabController', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('lets staff and admins preview a lab: no student id, nothing saved', async () => {
+      mockLabService.submitLabAttempt.mockResolvedValue({ id: null, preview: true });
+
+      await controller.submitLabAttempt(LabType.MCA_INCORPORATION, {} as any, mockAdminUser);
+
+      expect(service.submitLabAttempt).toHaveBeenCalledWith(LabType.MCA_INCORPORATION, {}, null);
+    });
+
     it('filters student attempt history by Student profile id', async () => {
       mockLabService.getLabAttempts.mockResolvedValue([]);
 

@@ -92,11 +92,15 @@ export class LabService {
    * Submit lab attempt
    * 
    * Validates form data, generates result, and stores attempt.
-   * 
+   *
+   * Staff and administrators previewing a lab pass no studentId: the form is
+   * checked and the simulated result returned in the same shape, but nothing is
+   * saved, and a hidden lab can still be previewed.
+   *
    * @param type - The lab type
    * @param formData - The form data to submit
-   * @param studentId - The ID of the student submitting
-   * @returns Created lab attempt
+   * @param studentId - The ID of the student submitting, or null for a staff preview
+   * @returns Created lab attempt, or an unsaved preview (id null, preview true)
    * @throws NotFoundException if lab not found
    * @throws ForbiddenException if lab is inactive
    * @throws BadRequestException if validation fails
@@ -106,7 +110,7 @@ export class LabService {
   async submitLabAttempt(
     type: LabType,
     formData: any,
-    studentId: string,
+    studentId: string | null,
   ) {
     // Find the lab
     const lab = await this.prisma.lab.findUnique({
@@ -117,7 +121,7 @@ export class LabService {
       throw new NotFoundException(`Lab with type ${type} not found`);
     }
 
-    if (!lab.isActive) {
+    if (!lab.isActive && studentId) {
       throw new ForbiddenException('This lab is not currently active');
     }
 
@@ -151,6 +155,23 @@ export class LabService {
 
       default:
         throw new BadRequestException('Invalid lab type');
+    }
+
+    // Staff/admin preview: show the result, keep it out of attempt history
+    if (!studentId) {
+      const now = new Date();
+      return {
+        id: null,
+        preview: true,
+        labId: lab.id,
+        studentId: null,
+        formData: storedFormData,
+        result: storedResult,
+        completedAt: now,
+        createdAt: now,
+        updatedAt: now,
+        lab: { type: lab.type, title: lab.title },
+      };
     }
 
     // Store the attempt

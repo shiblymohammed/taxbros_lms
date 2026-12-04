@@ -366,12 +366,14 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
     };
 
     let cin = '';
+    let preview = false;
     let regNo = '';
     let dateStr = todayIndianDate();
 
     try {
       const response = await labsApi.submitMcaLab(payload);
       cin = response.result?.cin || '';
+      preview = response.preview === true;
       regNo = response.result?.registrationNumber || '';
       if (response.result?.certificateDate) {
         const dt = new Date(response.result.certificateDate);
@@ -453,7 +455,9 @@ export function McaV3Portal({ labTitle }: { labTitle?: string }) {
     setView('coi-receipt');
     toast({
       title: 'Company Incorporated (Form INC-11 Issued)',
-      description: `CIN ${cin} generated under SRN ${srn}. All SPICe+ inputs have been cleared.`,
+      description: preview
+        ? `Preview only: CIN ${cin} generated under SRN ${srn} and nothing was saved.`
+        : `CIN ${cin} generated under SRN ${srn}. All SPICe+ inputs have been cleared.`,
     });
   };
 

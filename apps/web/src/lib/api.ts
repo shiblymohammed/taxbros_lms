@@ -780,9 +780,12 @@ export interface McaResult {
 }
 
 export interface LabAttemptResponse<TForm, TResult> {
-  id: string;
+  /** null for a staff/admin preview, which is not saved */
+  id: string | null;
   labId: string;
-  studentId: string;
+  studentId: string | null;
+  /** true when a staff/admin previewed the lab: the result is shown but not saved */
+  preview?: boolean;
   formData: TForm;
   result: TResult;
   completedAt: string;
