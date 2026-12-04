@@ -27,7 +27,6 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { StaffPermissionType } from '@prisma/client';
 import { StaffAccessService } from '../auth/staff-access.service';
-import { ForbiddenException } from '@nestjs/common';
 
 /**
  * Courses Controller
@@ -236,14 +235,17 @@ export class CoursesController {
    */
   @Get('/students/:studentId/enrollments')
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.STUDENT)
-  getStudentEnrollments(
+  async getStudentEnrollments(
     @Param('studentId') studentId: string,
     @Req() req: any,
   ) {
-    // Students may only list their own enrolments (R2.5)
-    if (req.user.role === UserRole.STUDENT && req.user.studentId !== studentId) {
-      throw new ForbiddenException('Students can only view their own enrollments');
-    }
+    // Students list only their own (R2.5); staff need a course, student or reports permission, or
+    // teach/supervise the student
+    await this.access.assertCanViewStudent(req.user, studentId, [
+      StaffPermissionType.MANAGE_COURSES,
+      StaffPermissionType.MANAGE_STUDENTS,
+      StaffPermissionType.VIEW_REPORTS,
+    ]);
     return this.coursesService.getStudentEnrollments(studentId);
   }
 

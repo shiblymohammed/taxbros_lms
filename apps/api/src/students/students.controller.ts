@@ -340,9 +340,11 @@ export class StudentsController {
     @Query() query: GetStudentAttendanceQueryDto,
     @Request() req: any,
   ) {
-    if (req.user.role === UserRole.STAFF) {
-      await this.access.assertAny(req.user, [StaffPermissionType.MANAGE_STUDENTS, StaffPermissionType.VIEW_REPORTS]);
-    }
+    // Students see only their own; staff need Manage students or View reports, or teach/supervise them
+    await this.access.assertCanViewStudent(req.user, studentId, [
+      StaffPermissionType.MANAGE_STUDENTS,
+      StaffPermissionType.VIEW_REPORTS,
+    ]);
     return this.studentsService.getStudentAttendance(
       studentId,
       query,

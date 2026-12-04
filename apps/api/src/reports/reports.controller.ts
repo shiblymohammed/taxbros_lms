@@ -19,7 +19,8 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { StaffPermissionType } from '@prisma/client';
 import { UserRole, AttendanceStatus } from '@prisma/client';
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
+import { StaffAccessService } from '../auth/staff-access.service';
 
 /**
  * Reports Controller
@@ -41,7 +42,8 @@ import { UnauthorizedException } from '@nestjs/common';
 export class ReportsController {
   constructor(
     private readonly reportsService: ReportsService,
-    private readonly classAccess: ClassAccessService
+    private readonly classAccess: ClassAccessService,
+    private readonly access: StaffAccessService
   ) {}
 
   /**
@@ -184,18 +186,11 @@ export class ReportsController {
     @Query('status') status?: AttendanceStatus,
     @Request() req?: any
   ) {
-    // If the user is a student, enforce data isolation
-    if (req.user.role === UserRole.STUDENT) {
-      // Get the student profile for the authenticated user
-      const student = await this.reportsService['prisma'].student.findUnique({
-        where: { userId: req.user.userId },
-      });
-
-      // Verify the student is requesting their own records
-      if (!student || student.id !== studentId) {
-        throw new UnauthorizedException('Students can only view their own attendance records');
-      }
-    }
+    // Students see only their own; staff need View reports or Manage students, or teach/supervise them
+    await this.access.assertCanViewStudent(req.user, studentId, [
+      StaffPermissionType.VIEW_REPORTS,
+      StaffPermissionType.MANAGE_STUDENTS,
+    ]);
 
     return this.reportsService.getStudentAttendanceHistory(studentId, {
       dateFrom,
@@ -332,7 +327,7 @@ export class ReportsController {
 
       // Verify the staff member is requesting their own records
       if (!staff || staff.id !== staffId) {
-        throw new UnauthorizedException('Staff members can only view their own attendance records');
+        throw new ForbiddenException('Staff members can only view their own attendance records');
       }
     }
 

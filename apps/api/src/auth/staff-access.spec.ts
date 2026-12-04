@@ -23,7 +23,11 @@ describe('admin routes opened to staff by permission', () => {
     [CoursesController, ['create', 'update', 'remove'], P.MANAGE_COURSES],
     [ModulesController, ['create', 'update', 'remove'], P.MANAGE_COURSES],
     [LessonsController, ['create', 'update', 'publish', 'unpublish', 'remove'], P.MANAGE_COURSES],
-    [QuizzesController, ['create', 'update', 'publish', 'remove', 'addQuestion', 'updateQuestion', 'removeQuestion'], P.MANAGE_COURSES],
+    [
+      QuizzesController,
+      ['create', 'update', 'publish', 'remove', 'addQuestion', 'updateQuestion', 'removeQuestion'],
+      P.MANAGE_COURSES,
+    ],
     [UploadController, ['uploadCourseCover', 'deleteCourseCover'], P.MANAGE_COURSES],
     [ClassesController, ['create', 'update', 'enrollStudent', 'unenrollStudent'], P.MANAGE_CLASSES],
     [LabController, ['updateSampleData', 'updateLabStatus'], P.MANAGE_LABS],
@@ -40,7 +44,9 @@ describe('admin routes opened to staff by permission', () => {
 
   it('keeps granting permissions for administrators only (no self-promotion)', () => {
     for (const m of ['grantPermission', 'revokePermission', 'getPermissions']) {
-      expect(Reflect.getMetadata(ROLES_KEY, (StaffController.prototype as any)[m])).toEqual([UserRole.ADMINISTRATOR]);
+      expect(Reflect.getMetadata(ROLES_KEY, (StaffController.prototype as any)[m])).toEqual([
+        UserRole.ADMINISTRATOR,
+      ]);
     }
   });
 
@@ -53,7 +59,7 @@ describe('StaffAccessService', () => {
   const prisma = {
     staffPermission: { findMany: jest.fn() },
     user: { findUnique: jest.fn() },
-    student: { findUnique: jest.fn() },
+    student: { findUnique: jest.fn(), count: jest.fn() },
     staff: { findUnique: jest.fn() },
   };
   const service = new StaffAccessService(prisma as any);
@@ -66,15 +72,61 @@ describe('StaffAccessService', () => {
   const target = (role: UserRole, perms: P[] = []) =>
     prisma.user.findUnique.mockResolvedValue({
       role,
-      staffProfile: role === UserRole.STAFF ? { permissions: perms.map((permission) => ({ permission })) } : null,
+      staffProfile:
+        role === UserRole.STAFF
+          ? { permissions: perms.map((permission) => ({ permission })) }
+          : null,
     });
 
   beforeEach(() => jest.resetAllMocks());
 
+  describe("viewing one student's records", () => {
+    const reports = [P.VIEW_REPORTS, P.MANAGE_STUDENTS];
+
+    it('lets administrators and the student themself in, and refuses other students', async () => {
+      await expect(service.assertCanViewStudent(admin, 'stu-1', reports)).resolves.toBeUndefined();
+      await expect(
+        service.assertCanViewStudent({ ...student, studentId: 'stu-1' }, 'stu-1', reports)
+      ).resolves.toBeUndefined();
+      await expect(
+        service.assertCanViewStudent({ ...student, studentId: 'stu-2' }, 'stu-1', reports)
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('lets staff with one of the permissions in', async () => {
+      grant(P.VIEW_REPORTS);
+      await expect(service.assertCanViewStudent(staff, 'stu-1', reports)).resolves.toBeUndefined();
+      expect(prisma.student.count).not.toHaveBeenCalled();
+    });
+
+    it('lets staff who teach or supervise the student in', async () => {
+      grant(P.MARK_ATTENDANCE);
+      prisma.student.count.mockResolvedValue(1);
+      await expect(service.assertCanViewStudent(staff, 'stu-1', reports)).resolves.toBeUndefined();
+      const where = prisma.student.count.mock.calls[0][0].where;
+      expect(where.id).toBe('stu-1');
+      expect(JSON.stringify(where.OR)).toContain('staff-me');
+    });
+
+    it('refuses other staff with 403, managers included', async () => {
+      grant(P.MARK_ATTENDANCE);
+      prisma.student.count.mockResolvedValue(0);
+      await expect(service.assertCanViewStudent(staff, 'stu-1', reports)).rejects.toThrow(
+        ForbiddenException
+      );
+      const manager: AccessUser = { userId: 'm', role: UserRole.MANAGER, staffId: 'staff-m' };
+      await expect(service.assertCanViewStudent(manager, 'stu-1', reports)).rejects.toThrow(
+        ForbiddenException
+      );
+    });
+  });
+
   it('gives administrators everything and students nothing', async () => {
     expect(await service.permissionsOf(admin)).toEqual(Object.values(P));
     expect(await service.permissionsOf(student)).toEqual([]);
-    await expect(service.assertAny(student, [P.MANAGE_COURSES])).rejects.toThrow(ForbiddenException);
+    await expect(service.assertAny(student, [P.MANAGE_COURSES])).rejects.toThrow(
+      ForbiddenException
+    );
     expect(prisma.staffPermission.findMany).not.toHaveBeenCalled();
   });
 
@@ -89,7 +141,9 @@ describe('StaffAccessService', () => {
     grant(P.MANAGE_STUDENTS);
     await expect(service.assertCanCreate(staff, UserRole.STUDENT)).resolves.toBeUndefined();
     await expect(service.assertCanCreate(staff, UserRole.STAFF)).rejects.toThrow('MANAGE_STAFF');
-    await expect(service.assertCanCreate(staff, UserRole.ADMINISTRATOR)).rejects.toThrow(/administrator/);
+    await expect(service.assertCanCreate(staff, UserRole.ADMINISTRATOR)).rejects.toThrow(
+      /administrator/
+    );
     expect(await service.manageableRoles(admin)).toBeNull();
   });
 
@@ -121,10 +175,14 @@ describe('StaffAccessService', () => {
     grant(P.MANAGE_STUDENTS);
     prisma.student.findUnique.mockResolvedValue({ userId: 'stu-1' });
     target(UserRole.STUDENT);
-    await expect(service.assertCanManageProfile(staff, 'student', 'profile-1')).resolves.toBeUndefined();
+    await expect(
+      service.assertCanManageProfile(staff, 'student', 'profile-1')
+    ).resolves.toBeUndefined();
 
     prisma.staff.findUnique.mockResolvedValue(null);
-    await expect(service.assertCanManageProfile(staff, 'staff', 'missing')).rejects.toThrow('MANAGE_STAFF');
+    await expect(service.assertCanManageProfile(staff, 'staff', 'missing')).rejects.toThrow(
+      'MANAGE_STAFF'
+    );
   });
 });
 
@@ -141,14 +199,18 @@ describe('UsersController with staff', () => {
     access.manageableRoles.mockResolvedValue([UserRole.STUDENT]);
     await controller.findAll({} as any, req);
     expect(usersService.findAll).toHaveBeenCalledWith({}, [UserRole.STUDENT]);
-    await expect(controller.findAll({ role: UserRole.ADMINISTRATOR } as any, req)).rejects.toThrow(ForbiddenException);
+    await expect(controller.findAll({ role: UserRole.ADMINISTRATOR } as any, req)).rejects.toThrow(
+      ForbiddenException
+    );
     access.manageableRoles.mockResolvedValue([]);
     await expect(controller.findAll({} as any, req)).rejects.toThrow(ForbiddenException);
   });
 
   it('checks the role before creating an account', async () => {
     access.assertCanCreate.mockRejectedValue(new ForbiddenException('no'));
-    await expect(controller.create({ role: UserRole.STAFF } as any, 'me', req)).rejects.toThrow(ForbiddenException);
+    await expect(controller.create({ role: UserRole.STAFF } as any, 'me', req)).rejects.toThrow(
+      ForbiddenException
+    );
     expect(usersService.create).not.toHaveBeenCalled();
   });
 });

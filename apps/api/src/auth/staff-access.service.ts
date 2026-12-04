@@ -122,6 +122,46 @@ export class StaffAccessService {
     }
   }
 
+  /**
+   * Reading one student's records (attendance, course enrolments). Allowed for administrators,
+   * the student themself, staff holding one of `permissions`, and staff who teach one of the
+   * student's classes or supervise their work. Everyone else gets 403.
+   */
+  async assertCanViewStudent(
+    user: AccessUser & { studentId?: string | null },
+    studentId: string,
+    permissions: StaffPermissionType[]
+  ): Promise<void> {
+    if (isAdmin(user.role)) return;
+    if (user.role === UserRole.STUDENT) {
+      if (user.studentId === studentId) return;
+      throw new ForbiddenException("You can only view your own records");
+    }
+    if (!isStaffLike(user.role) || !user.staffId) {
+      throw new ForbiddenException('Access denied');
+    }
+    const held = await this.permissionsOf(user);
+    if (permissions.some((p) => held.includes(p))) return;
+
+    const related = await this.prisma.student.count({
+      where: {
+        id: studentId,
+        OR: [
+          { primarySupervisorId: user.staffId },
+          {
+            classEnrollments: {
+              some: { class: { teachers: { some: { staffId: user.staffId } } } },
+            },
+          },
+        ],
+      },
+    });
+    if (related > 0) return;
+    throw new ForbiddenException(
+      `Access denied. You can view students you teach or supervise, or with permission: ${permissions.join(' or ')}`
+    );
+  }
+
   /** Same check, starting from a Student or Staff profile ID. */
   async assertCanManageProfile(
     user: AccessUser,

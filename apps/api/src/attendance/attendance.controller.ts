@@ -10,6 +10,7 @@ import {
   Request,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -229,7 +230,7 @@ export class AttendanceController {
       });
 
       if (!staff || staff.id !== staffId) {
-        throw new Error('Staff members can only view their own attendance');
+        throw new ForbiddenException('Staff members can only view their own attendance');
       }
     }
 
