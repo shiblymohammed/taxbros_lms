@@ -1,6 +1,6 @@
 import { apiClient, type AttendanceRegister, type AttendanceStatus } from './api';
 
-/** Self attendance: staff check-in/out, the class QR session and student check-in. */
+/** Self attendance: staff check-in/out, the class check-in session and student check-in. */
 
 export interface Coordinates {
   latitude: number;
@@ -35,8 +35,6 @@ export interface ClassCheckInState {
   open: boolean;
   openedAt: string | null;
   closedAt: string | null;
-  code: string | null;
-  expiresInMs: number | null;
   lateAfterMinutes: number;
   total: number;
   checkedIn: number;
@@ -66,9 +64,11 @@ export interface StudentCheckInResult {
 }
 
 export const selfAttendanceApi = {
-  network: async (): Promise<{ ip: string }> => (await apiClient.get('/attendance/self/network')).data,
+  network: async (): Promise<{ ip: string }> =>
+    (await apiClient.get('/attendance/self/network')).data,
 
-  staffToday: async (): Promise<StaffToday> => (await apiClient.get('/attendance/self/staff/today')).data,
+  staffToday: async (): Promise<StaffToday> =>
+    (await apiClient.get('/attendance/self/staff/today')).data,
   staffCheckIn: async (coords?: Coordinates | null): Promise<StaffSelfRecord> =>
     (await apiClient.post('/attendance/self/staff/check-in', coords ?? {})).data,
   staffCheckOut: async (coords?: Coordinates | null): Promise<StaffSelfRecord> =>
@@ -81,21 +81,15 @@ export const selfAttendanceApi = {
   closeClass: async (registerId: string): Promise<AttendanceRegister> =>
     (await apiClient.post(`/attendance/student/registers/${registerId}/self-check-in/close`)).data,
 
-  studentToday: async (): Promise<StudentToday> => (await apiClient.get('/attendance/self/student/today')).data,
-  studentCheckIn: async (code: string, registerId?: string | null, coords?: Coordinates | null): Promise<StudentCheckInResult> =>
-    (
-      await apiClient.post('/attendance/self/student/check-in', {
-        code,
-        ...(registerId ? { registerId } : {}),
-        ...(coords ?? {}),
-      })
-    ).data,
+  studentToday: async (): Promise<StudentToday> =>
+    (await apiClient.get('/attendance/self/student/today')).data,
+  studentCheckIn: async (
+    registerId: string,
+    coords?: Coordinates | null
+  ): Promise<StudentCheckInResult> =>
+    (await apiClient.post('/attendance/self/student/check-in', { registerId, ...(coords ?? {}) }))
+      .data,
 };
-
-/** The page students open from the QR code (works with any phone camera app). */
-export function checkInLink(origin: string, registerId: string, code: string): string {
-  return `${origin}/student/check-in?r=${encodeURIComponent(registerId)}&c=${encodeURIComponent(code)}`;
-}
 
 /**
  * Device location, or null when unavailable or refused (the server then relies on the network check).
@@ -107,7 +101,7 @@ export function currentLocation(timeoutMs = 10_000): Promise<Coordinates | null>
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
       () => resolve(null),
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60_000 }
     );
   });
 }
@@ -120,5 +114,7 @@ export function apiErrorCode(err: unknown): string | undefined {
 /** "9:12 am" in the institute timezone. */
 export function clockTime(value: string | null | undefined, timeZone: string): string {
   if (!value) return '';
-  return new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+  return new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit' }).format(
+    new Date(value)
+  );
 }

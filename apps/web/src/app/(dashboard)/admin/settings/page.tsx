@@ -171,9 +171,9 @@ export default function SettingsPage() {
                           onChange={(e) => setDraft((p) => ({ ...p, [s.key]: e.target.value }))}
                           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                         >
-                          <option value="off">Off: the class code is enough</option>
+                          <option value="off">Off: students can check in from anywhere</option>
                           <option value="on">
-                            On: also on the institute Wi-Fi or at its location
+                            On: only on the institute Wi-Fi or at its location
                           </option>
                         </select>
                       ) : (

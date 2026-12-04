@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AttendanceSource, AttendanceStatus } from '@prisma/client';
 import { SelfAttendanceService } from './self-attendance.service';
-import { CODE_STEP_MS, checkPlace, classCode, codeMatches, codeStep, distanceMeters, ipAllowed, placeRules } from './self-check';
+import { checkPlace, distanceMeters, ipAllowed, placeRules } from './self-check';
 import { SETTING_DEFINITIONS } from '../settings/settings.definitions';
 
 const defaults = Object.fromEntries(Object.entries(SETTING_DEFINITIONS).map(([k, d]) => [k, d.defaultValue])) as Record<
@@ -33,17 +33,6 @@ describe('self check rules', () => {
     expect(checkPlace(both, '8.8.8.8')).toEqual({ ok: false, reason: 'NEED_LOCATION' });
     expect(checkPlace(both, '8.8.8.8', { latitude: 9.9312, longitude: 76.2671 })).toEqual({ ok: true, via: 'location' });
     expect(checkPlace(both, '8.8.8.8', { latitude: 9.95, longitude: 76.267 })).toMatchObject({ ok: false, reason: 'NOT_AT_INSTITUTE' });
-  });
-
-  it('accepts the current and previous class code only', () => {
-    const now = 1_800_000_000_000;
-    const step = codeStep(now);
-    expect(classCode('secret', 'reg-1', step)).toMatch(/^\d{6}$/);
-    expect(codeMatches('secret', 'reg-1', classCode('secret', 'reg-1', step), now)).toBe(true);
-    expect(codeMatches('secret', 'reg-1', classCode('secret', 'reg-1', step - 1), now)).toBe(true);
-    expect(codeMatches('secret', 'reg-1', classCode('secret', 'reg-1', step - 2), now)).toBe(false);
-    expect(codeMatches('secret', 'reg-2', classCode('secret', 'reg-1', step), now)).toBe(false);
-    expect(codeMatches('secret', 'reg-1', 'abc', now)).toBe(false);
   });
 });
 
@@ -107,18 +96,17 @@ describe('SelfAttendanceService', () => {
     const register = (over: Record<string, unknown> = {}) => ({
       id: 'reg-1',
       rosterSnapshot: ['stu-1', 'stu-2'],
-      selfCheckInSecret: 'secret',
       selfCheckInOpenedAt: openedAt,
       selfCheckInClosedAt: null,
       class: { name: 'GST Batch A' },
       ...over,
     });
-    const codeAt = (now: Date) => classCode('secret', 'reg-1', codeStep(now.getTime()));
+    const reg1 = { registerId: 'reg-1' };
 
-    it('marks Present with the current code', async () => {
+    it('marks Present when check-in is open', async () => {
       prisma.studentAttendanceRegister.findMany.mockResolvedValue([register()]);
       const now = at('09:05');
-      const r = await service.studentCheckIn(student, { code: codeAt(now) }, '8.8.8.8', null, now);
+      const r = await service.studentCheckIn(student, reg1, '8.8.8.8', null, now);
       expect(r).toMatchObject({ className: 'GST Batch A', status: AttendanceStatus.PRESENT, alreadyMarked: false });
       expect(prisma.studentAttendance.create.mock.calls[0][0].data.source).toBe(AttendanceSource.SELF_QR);
     });
@@ -126,30 +114,30 @@ describe('SelfAttendanceService', () => {
     it('marks Late after the set minutes', async () => {
       prisma.studentAttendanceRegister.findMany.mockResolvedValue([register()]);
       const now = at('09:20');
-      const r = await service.studentCheckIn(student, { code: codeAt(now) }, '8.8.8.8', null, now);
+      const r = await service.studentCheckIn(student, reg1, '8.8.8.8', null, now);
       expect(r.status).toBe(AttendanceStatus.LATE);
     });
 
-    it('rejects an old code and blocks guessing', async () => {
-      prisma.studentAttendanceRegister.findMany.mockResolvedValue([register()]);
+    it('refuses when check-in for that class is not open today', async () => {
+      prisma.studentAttendanceRegister.findMany.mockResolvedValue([]);
       const now = at('09:05');
-      const old = classCode('secret', 'reg-1', codeStep(now.getTime() - 3 * CODE_STEP_MS));
-      await expect(service.studentCheckIn(student, { code: old }, '8.8.8.8', null, now)).rejects.toBeInstanceOf(BadRequestException);
-      for (let i = 0; i < 9; i++) await service.studentCheckIn(student, { code: old }, '', null, now).catch(() => undefined);
-      await expect(service.studentCheckIn(student, { code: codeAt(now) }, '', null, now)).rejects.toMatchObject({ status: 429 });
+      await expect(service.studentCheckIn(student, reg1, '8.8.8.8', null, now)).rejects.toBeInstanceOf(BadRequestException);
+      const where = prisma.studentAttendanceRegister.findMany.mock.calls[0][0].where;
+      expect(where).toMatchObject({ id: 'reg-1', selfCheckInOpenedAt: { not: null }, selfCheckInClosedAt: null });
+      expect(prisma.studentAttendance.create).not.toHaveBeenCalled();
     });
 
     it('refuses students who are not on the register', async () => {
       prisma.studentAttendanceRegister.findMany.mockResolvedValue([register({ rosterSnapshot: ['stu-2'] })]);
       const now = at('09:05');
-      await expect(service.studentCheckIn(student, { code: codeAt(now) }, '', null, now)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.studentCheckIn(student, reg1, '', null, now)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('keeps an existing mark', async () => {
       prisma.studentAttendanceRegister.findMany.mockResolvedValue([register()]);
       prisma.studentAttendance.findUnique.mockResolvedValue({ status: 'ABSENT', markedAt: openedAt });
       const now = at('09:05');
-      const r = await service.studentCheckIn(student, { code: codeAt(now) }, '', null, now);
+      const r = await service.studentCheckIn(student, reg1, '', null, now);
       expect(r).toMatchObject({ status: 'ABSENT', alreadyMarked: true });
       expect(prisma.studentAttendance.create).not.toHaveBeenCalled();
     });
@@ -158,8 +146,8 @@ describe('SelfAttendanceService', () => {
       values.studentNetworkCheck = 'on';
       prisma.studentAttendanceRegister.findMany.mockResolvedValue([register()]);
       const now = at('09:05');
-      await expect(service.studentCheckIn(student, { code: codeAt(now) }, '8.8.8.8', null, now)).rejects.toBeInstanceOf(ForbiddenException);
-      await expect(service.studentCheckIn(student, { code: codeAt(now) }, '192.168.1.7', null, now)).resolves.toMatchObject({
+      await expect(service.studentCheckIn(student, reg1, '8.8.8.8', null, now)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.studentCheckIn(student, reg1, '192.168.1.7', null, now)).resolves.toMatchObject({
         status: AttendanceStatus.PRESENT,
       });
     });

@@ -1,13 +1,9 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { parseLatLng, splitList } from '../settings/settings.definitions';
 
 /**
  * Rules for self attendance, kept free of the database so they are easy to test:
- * "is this person at the institute?" and the rotating class code.
+ * "is this person at the institute?"
  */
-
-/** A class code is valid for this long; the previous code is also accepted, so up to twice this. */
-export const CODE_STEP_MS = 30_000;
 
 export interface PlaceRules {
   networks: string[];
@@ -67,29 +63,4 @@ export function checkPlace(rules: PlaceRules, ip: string, coords?: Coordinates |
     return { ok: false, reason: 'NOT_AT_INSTITUTE', distanceMeters: Math.round(d) };
   }
   return { ok: false, reason: 'NOT_AT_INSTITUTE' };
-}
-
-export function newCheckInSecret(): string {
-  return randomBytes(32).toString('hex');
-}
-
-export function codeStep(now: number = Date.now()): number {
-  return Math.floor(now / CODE_STEP_MS);
-}
-
-/** Six-digit code for one register and one 30-second step. */
-export function classCode(secret: string, registerId: string, step: number): string {
-  const digest = createHmac('sha256', secret).update(`${registerId}:${step}`).digest();
-  return (digest.readUInt32BE(0) % 1_000_000).toString().padStart(6, '0');
-}
-
-/** The current code or the one just before it (a student may scan as it changes). */
-export function codeMatches(secret: string, registerId: string, code: string, now: number = Date.now()): boolean {
-  const given = Buffer.from(code.trim());
-  if (!/^\d{6}$/.test(code.trim())) return false;
-  const step = codeStep(now);
-  return [step, step - 1].some((s) => {
-    const expected = Buffer.from(classCode(secret, registerId, s));
-    return expected.length === given.length && timingSafeEqual(expected, given);
-  });
 }

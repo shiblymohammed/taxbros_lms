@@ -30,7 +30,7 @@ const coordsOf = (dto: LocationDto): Coordinates | null =>
 const ipOf = (req: any): string => normalizeIp(req.ip ?? req.socket?.remoteAddress);
 
 /**
- * Self attendance: staff check-in/out, the teacher's class QR session, and student check-in.
+ * Self attendance: staff check-in/out, the teacher's class check-in session, and student check-in.
  */
 @ApiTags('Attendance')
 @ApiBearerAuth()
@@ -75,7 +75,7 @@ export class SelfAttendanceController {
     return this.selfAttendance.staffCheckOut(req.user, ipOf(req), coordsOf(dto));
   }
 
-  // ---- Teacher: class QR session
+  // ---- Teacher: class check-in session
 
   @Post('student/registers/:id/self-check-in/start')
   @Roles(UserRole.ADMINISTRATOR, UserRole.STAFF)
@@ -92,7 +92,7 @@ export class SelfAttendanceController {
   @Roles(UserRole.ADMINISTRATOR, UserRole.STAFF)
   @UseGuards(PermissionsGuard)
   @RequirePermission(StaffPermissionType.MARK_ATTENDANCE)
-  @ApiOperation({ summary: 'Current class code and how many students have checked in' })
+  @ApiOperation({ summary: 'Whether class check-in is open and how many students have checked in' })
   async classCheckInState(@Param('id') id: string, @Request() req: any) {
     await this.classAccess.assertCanTeachRegister(req.user, id);
     return this.selfAttendance.classCheckInState(id);
@@ -121,11 +121,11 @@ export class SelfAttendanceController {
   @Post('self/student/check-in')
   @Roles(UserRole.STUDENT)
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Check in to a class with the code on the teacher screen (student)' })
+  @ApiOperation({ summary: 'Check in to a class whose check-in is open (student)' })
   studentCheckIn(@Body() dto: StudentCheckInDto, @Request() req: any) {
     return this.selfAttendance.studentCheckIn(
       req.user,
-      { code: dto.code, registerId: dto.registerId },
+      { registerId: dto.registerId },
       ipOf(req),
       coordsOf(dto)
     );

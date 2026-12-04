@@ -1,8 +1,7 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { CheckCircle2, Clock, QrCode } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Clock, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/layout/page-header';
 import { getApiErrorMessage } from '@/lib/lab-validation';
@@ -25,6 +24,9 @@ const STATUS_STYLE: Record<string, string> = {
 };
 const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
+/** How often the class list refreshes while the page is open */
+const REFRESH_MS = 5000;
+
 export default function StudentCheckInPage() {
   return (
     <Suspense
@@ -40,19 +42,15 @@ export default function StudentCheckInPage() {
 }
 
 /**
- * Student class check-in: scan the teacher's QR code (opens this page with the code filled in)
- * or type the six-digit code shown under it.
+ * Student class check-in: once the teacher opens check-in, the class shows a Check in button.
+ * After the student is marked (by checking in, or by the teacher), the button is gone.
  */
 function CheckIn() {
-  const params = useSearchParams();
-  const router = useRouter();
   const timeZone = useInstituteTimezone();
   const [today, setToday] = useState<StudentToday | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<StudentCheckInResult | null>(null);
-  const autoSent = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -66,54 +64,61 @@ function CheckIn() {
     load();
   }, [load]);
 
-  const usesLocation = today?.usesLocation ?? false;
-  const submit = useCallback(
-    async (value: string, registerId?: string | null) => {
-      setBusy(true);
-      setError(null);
-      try {
-        let coords = usesLocation ? await currentLocation() : null;
-        let result: StudentCheckInResult;
-        try {
-          result = await selfAttendanceApi.studentCheckIn(value, registerId, coords);
-        } catch (err) {
-          if (apiErrorCode(err) !== 'LOCATION_REQUIRED' || coords) throw err;
-          coords = await currentLocation();
-          if (!coords) throw err;
-          result = await selfAttendanceApi.studentCheckIn(value, registerId, coords);
-        }
-        setDone(result);
-        setCode('');
-        await load();
-      } catch (err) {
-        setError(getApiErrorMessage(err));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [usesLocation, load]
-  );
-
-  // Opened from the QR code: check in straight away, then tidy the address bar
+  // Keep the list fresh so the Check in button appears as soon as the teacher opens check-in.
+  // Quiet refresh: a failed poll keeps what is on screen. Paused while the tab is hidden, and
+  // refreshed straight away when the student comes back to it.
   useEffect(() => {
-    const c = params.get('c');
-    if (!today || autoSent.current || !c) return;
-    autoSent.current = true;
-    submit(c, params.get('r')).finally(() => router.replace('/student/check-in'));
-  }, [today, params, submit, router]);
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      selfAttendanceApi
+        .studentToday()
+        .then(setToday)
+        .catch(() => undefined);
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (/^\d{6}$/.test(code)) submit(code);
-    else setError('The code has 6 digits.');
+  const usesLocation = today?.usesLocation ?? false;
+  const checkIn = async (registerId: string) => {
+    setBusyId(registerId);
+    setError(null);
+    try {
+      let coords = usesLocation ? await currentLocation() : null;
+      let result: StudentCheckInResult;
+      try {
+        result = await selfAttendanceApi.studentCheckIn(registerId, coords);
+      } catch (err) {
+        if (apiErrorCode(err) !== 'LOCATION_REQUIRED' || coords) throw err;
+        coords = await currentLocation();
+        if (!coords) throw err;
+        result = await selfAttendanceApi.studentCheckIn(registerId, coords);
+      }
+      setDone(result);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setBusyId(null);
+      await load();
+    }
   };
+
+  const classes = today?.classes ?? [];
+  const waiting = classes.filter((c) => c.open && !c.status);
+  const checkedIn = !!today && waiting.length === 0 && classes.some((c) => c.status);
 
   return (
     <PageContainer className="max-w-xl space-y-5">
       <div>
         <h1 className="font-display text-2xl font-extrabold text-slate-900">Class check-in</h1>
         <p className="text-sm text-slate-500">
-          Scan the QR code on your teacher&apos;s screen, or type the code under it.
+          {checkedIn
+            ? 'Your attendance is marked for the classes open now.'
+            : 'When your teacher opens check-in, press Check in for your class.'}
         </p>
       </div>
 
@@ -135,40 +140,11 @@ function CheckIn() {
         </section>
       )}
 
-      <form onSubmit={onSubmit} className="rounded-[1.25rem] border bg-white p-5 shadow-sm">
-        <label
-          htmlFor="check-in-code"
-          className="flex items-center gap-2 text-sm font-semibold text-slate-900"
-        >
-          <QrCode className="h-4 w-4 text-brand" aria-hidden="true" /> Code on the screen
-        </label>
-        <div className="mt-3 flex gap-2">
-          <input
-            id="check-in-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder="000000"
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-4 text-center font-mono text-2xl tracking-[0.3em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            aria-invalid={!!error}
-          />
-          <Button type="submit" className="h-12 px-5" disabled={busy || code.length !== 6}>
-            {busy ? <InlineWave /> : 'Check in'}
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        {today?.requiresPlace && (
-          <p className="mt-3 text-xs text-slate-500">
-            You need to be at the institute (on its Wi-Fi, or with location turned on).
-          </p>
-        )}
-      </form>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       <section className="rounded-[1.25rem] border bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-slate-900">Today&apos;s classes</h2>
@@ -176,13 +152,13 @@ function CheckIn() {
           <div className="flex justify-center py-6">
             <WaveLoader size="sm" />
           </div>
-        ) : today.classes.length === 0 ? (
+        ) : classes.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">
             No class register is open for you today yet. Your teacher opens it in class.
           </p>
         ) : (
           <ul className="mt-2 divide-y">
-            {today.classes.map((c) => (
+            {classes.map((c) => (
               <li key={c.registerId} className="flex items-center justify-between gap-3 py-3">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-slate-900">
@@ -193,7 +169,7 @@ function CheckIn() {
                       ? `${c.selfMarked ? 'Checked in' : 'Marked by teacher'} · ${clockTime(c.markedAt, timeZone)}`
                       : c.open
                         ? 'Check-in is open now'
-                        : 'Check-in not open'}
+                        : 'Check-in not open yet'}
                   </span>
                 </span>
                 {c.status ? (
@@ -205,19 +181,33 @@ function CheckIn() {
                   >
                     {statusLabel(c.status)}
                   </span>
-                ) : (
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold',
-                      c.open ? 'bg-brand-soft text-brand-strong' : 'bg-slate-100 text-slate-500'
-                    )}
+                ) : c.open ? (
+                  <Button
+                    className="h-10 shrink-0 gap-2 px-4"
+                    onClick={() => checkIn(c.registerId)}
+                    disabled={busyId !== null}
+                    aria-label={`Check in to ${c.className}`}
                   >
-                    <Clock className="h-3 w-3" aria-hidden="true" /> {c.open ? 'Open' : 'Waiting'}
+                    {busyId === c.registerId ? (
+                      <InlineWave />
+                    ) : (
+                      <LogIn className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    Check in
+                  </Button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">
+                    <Clock className="h-3 w-3" aria-hidden="true" /> Waiting
                   </span>
                 )}
               </li>
             ))}
           </ul>
+        )}
+        {today?.requiresPlace && waiting.length > 0 && (
+          <p className="mt-3 text-xs text-slate-500">
+            You need to be at the institute (on its Wi-Fi, or with location turned on).
+          </p>
         )}
       </section>
     </PageContainer>

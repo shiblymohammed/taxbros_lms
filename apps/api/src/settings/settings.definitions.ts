@@ -31,7 +31,7 @@ export const SETTING_DEFINITIONS = {
       return null;
     },
   },
-  // ---- Self attendance (staff check-in, student QR check-in) ----
+  // ---- Self attendance (staff check-in, student class check-in) ----
   attendanceNetworks: {
     label: 'Institute network addresses',
     description:
@@ -86,7 +86,7 @@ export const SETTING_DEFINITIONS = {
   studentNetworkCheck: {
     label: 'Students must also be at the institute',
     description:
-      '"on": a class code only works on the institute network or at its location. "off": the code is enough.',
+      '"on": students can only check in on the institute network or at its location. "off": they can check in from anywhere, e.g. studying from home.',
     defaultValue: 'off',
     validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
   },

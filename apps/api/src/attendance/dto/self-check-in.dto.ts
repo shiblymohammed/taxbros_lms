@@ -1,5 +1,5 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
-import { IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import { IsLatitude, IsLongitude, IsOptional, IsUUID } from 'class-validator';
 
 /** Optional device location, used when the institute location check is on. */
 export class LocationDto {
@@ -15,13 +15,7 @@ export class LocationDto {
 }
 
 export class StudentCheckInDto extends LocationDto {
-  @ApiProperty({ description: 'Six-digit code shown on the teacher screen', example: '048213' })
-  @IsString()
-  @Matches(/^\s*\d{6}\s*$/, { message: 'The code has 6 digits' })
-  code: string;
-
-  @ApiPropertyOptional({ description: 'Register the QR code was made for (from the QR link)' })
-  @IsOptional()
+  @ApiProperty({ description: "Today's class register to check in to (check-in must be open)" })
   @IsUUID()
-  registerId?: string;
+  registerId: string;
 }

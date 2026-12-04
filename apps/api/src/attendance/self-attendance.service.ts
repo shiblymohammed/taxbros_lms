@@ -1,21 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { AttendanceSource, AttendanceStatus, RegisterStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { minutesOfDayInTimezone } from '../common/dates/institute-dates';
 import { parseTime, parseTimeWindow } from '../settings/settings.definitions';
 import { AttendanceService } from './attendance.service';
-import {
-  CODE_STEP_MS,
-  checkPlace,
-  classCode,
-  codeMatches,
-  codeStep,
-  newCheckInSecret,
-  placeRules,
-  type Coordinates,
-  type PlaceCheck,
-} from './self-check';
+import { checkPlace, placeRules, type Coordinates, type PlaceCheck } from './self-check';
 
 /** "07:30" from minutes after midnight. */
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -23,21 +13,16 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
 /** YYYY-MM-DD of a @db.Date column. */
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
-const WRONG_CODE_LIMIT = 10;
-const WRONG_CODE_WINDOW_MS = 10 * 60_000;
-
 /**
  * Self attendance:
  * - Staff check in and out themselves, on the institute network or at its location, within set hours.
- * - A teacher starts self check-in on today's class register; students type or scan the rotating
- *   six-digit code shown on the teacher's screen. Closing check-in marks everyone else Absent.
+ * - A teacher starts self check-in on today's class register; while it is open, students on the
+ *   register press Check in (with the place check when that setting is on). Closing check-in marks
+ *   everyone else Absent.
  * Teachers and administrators can still correct any mark in the register.
  */
 @Injectable()
 export class SelfAttendanceService {
-  /** Wrong class codes per student, to stop guessing (in memory; resets on restart). */
-  private readonly wrongCodes = new Map<string, { count: number; resetAt: number }>();
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
@@ -192,7 +177,7 @@ export class SelfAttendanceService {
     };
   }
 
-  // ---------------------------------------------------------------- teacher: class QR
+  // ---------------------------------------------------------------- teacher: class check-in
 
   private async todaysRegister(registerId: string, now = new Date()) {
     const register = await this.prisma.studentAttendanceRegister.findUnique({
@@ -212,7 +197,6 @@ export class SelfAttendanceService {
     await this.prisma.studentAttendanceRegister.update({
       where: { id: registerId },
       data: {
-        selfCheckInSecret: register.selfCheckInSecret ?? newCheckInSecret(),
         ...(reopening && { selfCheckInOpenedAt: now }),
         selfCheckInClosedAt: null,
       },
@@ -220,12 +204,11 @@ export class SelfAttendanceService {
     return this.classCheckInState(registerId, now);
   }
 
-  /** The teacher's screen: current code, how long it lasts, and who has checked in. */
+  /** The teacher's view: whether check-in is open and who has checked in. */
   async classCheckInState(registerId: string, now = new Date()) {
     const { register } = await this.todaysRegister(registerId, now);
-    const open = !!register.selfCheckInOpenedAt && !register.selfCheckInClosedAt && !!register.selfCheckInSecret;
+    const open = !!register.selfCheckInOpenedAt && !register.selfCheckInClosedAt;
     const roster = register.rosterSnapshot as string[];
-    const step = codeStep(now.getTime());
     const values = await this.settings.values();
     return {
       registerId,
@@ -234,9 +217,6 @@ export class SelfAttendanceService {
       open,
       openedAt: register.selfCheckInOpenedAt,
       closedAt: register.selfCheckInClosedAt,
-      code: open ? classCode(register.selfCheckInSecret!, registerId, step) : null,
-      /** Milliseconds until the code changes */
-      expiresInMs: open ? (step + 1) * CODE_STEP_MS - now.getTime() : null,
       lateAfterMinutes: Number(values.studentLateAfterMinutes),
       total: roster.length,
       checkedIn: register.attendanceRecords.filter((r) => r.source === AttendanceSource.SELF_QR).length,
@@ -309,43 +289,32 @@ export class SelfAttendanceService {
     };
   }
 
-  private noteWrongCode(studentId: string, now: number) {
-    const entry = this.wrongCodes.get(studentId);
-    if (!entry || entry.resetAt < now) this.wrongCodes.set(studentId, { count: 1, resetAt: now + WRONG_CODE_WINDOW_MS });
-    else entry.count += 1;
-  }
-
   async studentCheckIn(
     user: { userId: string; studentId?: string; role: string },
-    input: { code: string; registerId?: string },
+    input: { registerId: string },
     ip: string,
     coords?: Coordinates | null,
     now = new Date(),
   ) {
     const studentId = this.studentIdOf(user);
     const nowMs = now.getTime();
-    const tries = this.wrongCodes.get(studentId);
-    if (tries && tries.resetAt > nowMs && tries.count >= WRONG_CODE_LIMIT) {
-      throw new HttpException('Too many wrong codes. Wait a few minutes, then scan the code on the screen.', HttpStatus.TOO_MANY_REQUESTS);
-    }
 
     const today = await this.settings.today(now);
-    const open = await this.prisma.studentAttendanceRegister.findMany({
+    // Today's register for this class, with check-in open right now
+    const [register] = await this.prisma.studentAttendanceRegister.findMany({
       where: {
+        id: input.registerId,
         attendanceDate: new Date(today),
         selfCheckInOpenedAt: { not: null },
         selfCheckInClosedAt: null,
-        ...(input.registerId && { id: input.registerId }),
       },
       include: { class: { select: { name: true } } },
     });
-    const register = open.find((r) => r.selfCheckInSecret && codeMatches(r.selfCheckInSecret, r.id, input.code, nowMs));
     if (!register) {
-      this.noteWrongCode(studentId, nowMs);
       throw new BadRequestException({
         statusCode: 400,
-        code: 'WRONG_CODE',
-        message: 'That code is wrong or has expired. Use the code on the screen right now.',
+        code: 'CHECK_IN_CLOSED',
+        message: 'Check-in for this class is not open right now. Your teacher opens it in class.',
       });
     }
     if (!(register.rosterSnapshot as string[]).includes(studentId)) {
@@ -387,7 +356,6 @@ export class SelfAttendanceService {
       });
       return { className: register.class.name, date: today, status: marked!.status, markedAt: marked!.markedAt, alreadyMarked: true };
     }
-    this.wrongCodes.delete(studentId);
     return { className: register.class.name, date: today, status: record.status, markedAt: record.markedAt, alreadyMarked: false };
   }
 }
