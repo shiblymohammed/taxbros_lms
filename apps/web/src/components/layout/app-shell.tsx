@@ -83,13 +83,6 @@ export function AppShell({
     );
   }
 
-  // Student phone screens from the mobile design that bring their own header:
-  // Home (greeting + avatar), My Courses and Tests (title + action), and the lesson player (video edge to edge, no tab bar)
-  const isLessonPlayer = /^\/student\/courses\/[^/]+\/lessons\/[^/]+$/.test(pathname);
-  const ownMobileHeader =
-    ['/student/dashboard', '/student/courses', '/student/quizzes'].includes(pathname) ||
-    isLessonPlayer;
-
   const isFullScreenLab =
     pathname === '/student/labs/gst' ||
     pathname === '/student/labs/itr' ||
@@ -104,6 +97,13 @@ export function AppShell({
       </div>
     );
   }
+
+  // Student phone screens from the mobile design that bring their own header:
+  // Home (greeting + avatar), My Courses and Tests (title + action), and the lesson player (video edge to edge, no tab bar)
+  const isLessonPlayer = /^\/student\/courses\/[^/]+\/lessons\/[^/]+$/.test(pathname);
+  const ownMobileHeader =
+    ['/student/dashboard', '/student/courses', '/student/quizzes'].includes(pathname) ||
+    isLessonPlayer;
 
   const isAdmin = user.role === 'ADMINISTRATOR' || user.role === 'SUPER_ADMIN';
   const isStaff = isStaffLike(user.role);
