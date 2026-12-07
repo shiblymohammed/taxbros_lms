@@ -3,11 +3,47 @@ import {
   Injectable,
   UnauthorizedException,
   NotFoundException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtTokenService, JwtPayload } from './jwt.service';
 import { RefreshTokenService } from './refresh-token.service';
 import * as bcrypt from 'bcrypt';
+import {
+  CHECK_HOLD_MS,
+  FREE_ATTEMPTS,
+  FailureState,
+  afterWrongPassword,
+  liveCount,
+  secondsLeft,
+  signInLimitOff,
+  waitSeconds,
+  waitText,
+} from './sign-in-limit';
+
+/** 429 with the seconds left, so the sign-in screen can count down */
+function waitError(seconds: number): HttpException {
+  return new HttpException(
+    {
+      statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      error: 'Too Many Requests',
+      message: `Too many wrong passwords. Try again in ${waitText(seconds)}.`,
+      retryAfterSeconds: seconds,
+    },
+    HttpStatus.TOO_MANY_REQUESTS
+  );
+}
+
+/** 401 for a wrong email or password; attemptsLeft = wrong passwords left before the first wait */
+function wrongPasswordError(failures: number): UnauthorizedException {
+  return new UnauthorizedException({
+    statusCode: HttpStatus.UNAUTHORIZED,
+    error: 'Unauthorized',
+    message: 'Invalid email or password',
+    attemptsLeft: Math.max(0, FREE_ATTEMPTS - failures),
+  });
+}
 
 export interface LoginResponse {
   accessToken: string;
@@ -27,6 +63,12 @@ export interface RefreshResponse {
 
 @Injectable()
 export class AuthService {
+  /**
+   * Wrong attempts for emails with no account, kept in memory so they wait exactly like real
+   * accounts do (otherwise the limit would reveal which emails exist)
+   */
+  private readonly unknownEmailFailures = new Map<string, FailureState>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtTokenService: JwtTokenService,
@@ -35,13 +77,16 @@ export class AuthService {
 
   /**
    * Login method: validate credentials and generate tokens.
-   * There is no sign-in lockout or waiting time after wrong passwords (removed on request).
+   * After FREE_ATTEMPTS wrong passwords in a row, each further one makes the account wait
+   * longer (30 seconds up to 1 hour, see sign-in-limit.ts); a correct password resets it.
    * @param email User email
    * @param password User password (plain text)
    * @returns Login response with access token, refresh token, and user info
    * @throws UnauthorizedException if credentials are invalid
+   * @throws HttpException (429) while the account has to wait after wrong passwords
    */
   async login(email: string, password: string): Promise<LoginResponse> {
+    const limited = !signInLimitOff();
     // Find user by email
     const user = await this.prisma.user.findUnique({
       where: { email },
@@ -52,8 +97,9 @@ export class AuthService {
     });
 
     if (!user) {
-      // Same message as a wrong password, so it does not reveal which emails exist
-      throw new UnauthorizedException('Invalid email or password');
+      // Same answers as a wrong password, so it does not reveal which emails exist
+      if (!limited) throw wrongPasswordError(0);
+      throw this.unknownEmailAttempt(email, new Date());
     }
 
     // Check if account is active
@@ -61,18 +107,46 @@ export class AuthService {
       throw new UnauthorizedException('Account is not active');
     }
 
+    const before: FailureState = { count: user.failedLoginAttempts, until: user.lockedUntil };
+    if (limited) {
+      const now = new Date();
+      const wait = secondsLeft(user.lockedUntil, now);
+      if (wait > 0) throw waitError(wait);
+      // Hold the account while this password is checked, so parallel guesses wait their turn
+      const held = await this.prisma.user.updateMany({
+        where: { id: user.id, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] },
+        data: { lockedUntil: new Date(now.getTime() + CHECK_HOLD_MS) },
+      });
+      if (held.count === 0) {
+        const latest = await this.prisma.user.findUnique({
+          where: { id: user.id },
+          select: { lockedUntil: true },
+        });
+        throw waitError(Math.max(1, secondsLeft(latest?.lockedUntil ?? null, new Date())));
+      }
+    }
+
     // Verify password using bcrypt
     const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid email or password');
+      if (!limited) throw wrongPasswordError(0);
+      const next = afterWrongPassword(before, new Date());
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: next.count, lockedUntil: next.until },
+      });
+      const wait = waitSeconds(next.count);
+      throw wait > 0 ? waitError(wait) : wrongPasswordError(next.count);
     }
 
-    // Update last login time in database
+    // Update last login time and start the wrong-password count again
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
         lastLoginAt: new Date(),
+        failedLoginAttempts: 0,
+        lockedUntil: null,
       },
     });
 
@@ -99,6 +173,25 @@ export class AuthService {
         mustChangePassword: user.mustChangePassword,
       },
     };
+  }
+
+  /** A sign-in with an email that has no account: counted and answered like a wrong password */
+  private unknownEmailAttempt(email: string, now: Date): HttpException {
+    const key = email.trim().toLowerCase();
+    const state = this.unknownEmailFailures.get(key) ?? { count: 0, until: null };
+    const wait = secondsLeft(state.until, now);
+    if (wait > 0) return waitError(wait);
+    const next = afterWrongPassword(state, now);
+    this.unknownEmailFailures.set(key, next);
+    if (this.unknownEmailFailures.size > 10_000) {
+      for (const [k, v] of this.unknownEmailFailures) {
+        if (liveCount(v, now) === 0 || secondsLeft(v.until, now) === 0) {
+          this.unknownEmailFailures.delete(k);
+        }
+      }
+    }
+    const nextWait = waitSeconds(next.count);
+    return nextWait > 0 ? waitError(nextWait) : wrongPasswordError(next.count);
   }
 
   /**

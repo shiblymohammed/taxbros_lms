@@ -1,24 +1,18 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { QuizzesService } from './quizzes.service';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  NotFoundException,
-  ForbiddenException,
-  BadRequestException,
-} from '@nestjs/common';
-import {
-  UserRole,
-  QuizStatus,
-  QuizAttachmentType,
-  CourseEnrollmentStatus,
-} from '@prisma/client';
+import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { UserRole, QuizStatus, QuizAttachmentType, CourseEnrollmentStatus } from '@prisma/client';
 import { plausibleStart } from './quizzes.service';
 
 describe('QuizzesService', () => {
   let service: QuizzesService;
   let prismaService: PrismaService;
 
-  const mockPrismaService = {
+  const mockPrismaService: any = {
+    // A transaction runs against the same mocks; the advisory lock is a no-op here
+    $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(mockPrismaService)),
+    $executeRaw: jest.fn(async () => 1),
     quiz: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -72,7 +66,10 @@ describe('QuizzesService', () => {
     // These tests cover enrolment and answer masking; the learning order (quiz gate) has its own tests
     // in progress/course-access.spec.ts, so here every quiz is open and nothing has been passed yet
     (service as any).access = {
-      forCourse: jest.fn(async () => ({ access: { lessons: new Map(), quizzes: { get: () => ({ open: true }) } }, quizzes: [] })),
+      forCourse: jest.fn(async () => ({
+        access: { lessons: new Map(), quizzes: { get: () => ({ open: true }) } },
+        quizzes: [],
+      })),
       assertQuizOpen: jest.fn(async () => undefined),
       hasPassed: jest.fn(async () => false),
       studyTarget: jest.fn(async () => ({ courseId: null, lessonId: null })),
@@ -120,7 +117,7 @@ describe('QuizzesService', () => {
       mockPrismaService.course.findUnique.mockResolvedValue({ id: 'course-123' });
 
       await expect(service.create(createDto as any, 'admin-123')).rejects.toThrow(
-        BadRequestException,
+        BadRequestException
       );
     });
 
@@ -136,7 +133,7 @@ describe('QuizzesService', () => {
       mockPrismaService.course.findUnique.mockResolvedValue(null);
 
       await expect(service.create(createDto as any, 'admin-123')).rejects.toThrow(
-        NotFoundException,
+        NotFoundException
       );
     });
   });
@@ -149,31 +146,47 @@ describe('QuizzesService', () => {
         courseId: 'c1',
         moduleId: null,
         lessonId: null,
-        questions: [{ id: 'qq1', questionText: 'Q', options: [], correctAnswer: 'opt-2', marks: 1 }],
+        questions: [
+          { id: 'qq1', questionText: 'Q', options: [], correctAnswer: 'opt-2', marks: 1 },
+        ],
       },
     ];
 
     it('forces PUBLISHED and strips correct answers for students', async () => {
       mockPrismaService.quiz.findMany.mockResolvedValue(quizzes);
       mockPrismaService.courseEnrollment.findMany.mockResolvedValue([{ courseId: 'c1' }]);
-      const result: any[] = await service.findAll({ status: QuizStatus.DRAFT }, 'STUDENT' as any, 'student-1');
+      const result: any[] = await service.findAll(
+        { status: QuizStatus.DRAFT },
+        'STUDENT' as any,
+        'student-1'
+      );
 
-      expect(mockPrismaService.quiz.findMany.mock.calls.at(-1)[0].where.status).toBe(QuizStatus.PUBLISHED);
+      expect(mockPrismaService.quiz.findMany.mock.calls.at(-1)[0].where.status).toBe(
+        QuizStatus.PUBLISHED
+      );
       expect(result[0].questions[0]).not.toHaveProperty('correctAnswer');
       expect(result[0].questions[0].questionText).toBe('Q');
     });
 
     it('keeps answers and the requested status for administrators', async () => {
       mockPrismaService.quiz.findMany.mockResolvedValue(quizzes);
-      const result: any[] = await service.findAll({ status: QuizStatus.DRAFT }, 'ADMINISTRATOR' as any);
+      const result: any[] = await service.findAll(
+        { status: QuizStatus.DRAFT },
+        'ADMINISTRATOR' as any
+      );
 
-      expect(mockPrismaService.quiz.findMany.mock.calls.at(-1)[0].where.status).toBe(QuizStatus.DRAFT);
+      expect(mockPrismaService.quiz.findMany.mock.calls.at(-1)[0].where.status).toBe(
+        QuizStatus.DRAFT
+      );
       expect(result[0].questions[0].correctAnswer).toBe('opt-2');
     });
   });
 
   describe('findAll for students: enrolled courses only, any attachment (R2.11, R23)', () => {
-    const quiz = (id: string, ids: { courseId?: string; moduleId?: string; lessonId?: string }) => ({
+    const quiz = (
+      id: string,
+      ids: { courseId?: string; moduleId?: string; lessonId?: string }
+    ) => ({
       id,
       status: QuizStatus.PUBLISHED,
       courseId: ids.courseId ?? null,
@@ -190,7 +203,9 @@ describe('QuizzesService', () => {
         quiz('other-course-quiz', { courseId: 'c2' }),
       ]);
       mockPrismaService.courseModule.findMany.mockResolvedValue([{ id: 'm1', courseId: 'c1' }]);
-      mockPrismaService.lesson.findMany.mockResolvedValue([{ id: 'l1', module: { courseId: 'c1' } }]);
+      mockPrismaService.lesson.findMany.mockResolvedValue([
+        { id: 'l1', module: { courseId: 'c1' } },
+      ]);
     });
 
     it('returns course, module and lesson quizzes of enrolled courses, with their course', async () => {
@@ -249,13 +264,21 @@ describe('QuizzesService', () => {
     });
 
     it('refuses to publish a quiz without questions (R24.8)', async () => {
-      mockPrismaService.quiz.findUnique.mockResolvedValue({ id: 'q', totalMarks: 5, questions: [] });
+      mockPrismaService.quiz.findUnique.mockResolvedValue({
+        id: 'q',
+        totalMarks: 5,
+        questions: [],
+      });
       await expect(service.publish('q')).rejects.toThrow(/at least one question/);
     });
 
     it('refuses to publish when question marks do not add up to the total (R24.8)', async () => {
       mockPrismaService.quiz.update.mockClear();
-      mockPrismaService.quiz.findUnique.mockResolvedValue({ id: 'q', totalMarks: 5, questions: [{ marks: 1 }, { marks: 2 }] });
+      mockPrismaService.quiz.findUnique.mockResolvedValue({
+        id: 'q',
+        totalMarks: 5,
+        questions: [{ marks: 1 }, { marks: 2 }],
+      });
       await expect(service.publish('q')).rejects.toThrow(/add up to 3, but the quiz total is 5/);
       expect(mockPrismaService.quiz.update).not.toHaveBeenCalled();
     });
@@ -263,9 +286,7 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if quiz does not exist', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(null);
 
-      await expect(service.publish('invalid-quiz')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.publish('invalid-quiz')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -298,9 +319,9 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if quiz does not exist', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.addQuestion('invalid-quiz', {} as any),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.addQuestion('invalid-quiz', {} as any)).rejects.toThrow(
+        NotFoundException
+      );
     });
 
     it('should throw BadRequestException if correctAnswer does not match option ID', async () => {
@@ -316,9 +337,9 @@ describe('QuizzesService', () => {
 
       mockPrismaService.quiz.findUnique.mockResolvedValue({ id: quizId });
 
-      await expect(
-        service.addQuestion(quizId, createQuestionDto as any),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.addQuestion(quizId, createQuestionDto as any)).rejects.toThrow(
+        BadRequestException
+      );
     });
   });
 
@@ -355,9 +376,9 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if question does not exist', async () => {
       mockPrismaService.quizQuestion.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.updateQuestion('invalid-question', {} as any),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.updateQuestion('invalid-question', {} as any)).rejects.toThrow(
+        NotFoundException
+      );
     });
 
     it('should validate correctAnswer when updating options', async () => {
@@ -380,9 +401,9 @@ describe('QuizzesService', () => {
 
       mockPrismaService.quizQuestion.findUnique.mockResolvedValue(existingQuestion);
 
-      await expect(
-        service.updateQuestion(questionId, updateDto as any),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.updateQuestion(questionId, updateDto as any)).rejects.toThrow(
+        BadRequestException
+      );
     });
   });
 
@@ -402,9 +423,7 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if question does not exist', async () => {
       mockPrismaService.quizQuestion.findUnique.mockResolvedValue(null);
 
-      await expect(service.removeQuestion('invalid-question')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(service.removeQuestion('invalid-question')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -477,9 +496,9 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if quiz does not exist', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.findOne(quizId, studentUserId, UserRole.STUDENT),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.findOne(quizId, studentUserId, UserRole.STUDENT)).rejects.toThrow(
+        NotFoundException
+      );
     });
 
     it('should mask correctAnswer field for STUDENT role', async () => {
@@ -491,11 +510,7 @@ describe('QuizzesService', () => {
         status: CourseEnrollmentStatus.ACTIVE,
       });
 
-      const result = await service.findOne(
-        quizId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.findOne(quizId, studentUserId, UserRole.STUDENT);
 
       expect(result.questions[0]).not.toHaveProperty('correctAnswer');
       expect(result.questions[1]).not.toHaveProperty('correctAnswer');
@@ -506,11 +521,7 @@ describe('QuizzesService', () => {
     it('should include correctAnswer field for ADMINISTRATOR role', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(mockQuiz);
 
-      const result = await service.findOne(
-        quizId,
-        adminUserId,
-        UserRole.ADMINISTRATOR,
-      );
+      const result = await service.findOne(quizId, adminUserId, UserRole.ADMINISTRATOR);
 
       expect((result.questions[0] as any).correctAnswer).toBe('opt2');
       expect((result.questions[1] as any).correctAnswer).toBe('opt2');
@@ -520,11 +531,7 @@ describe('QuizzesService', () => {
       const staffUserId = 'staff-999';
       mockPrismaService.quiz.findUnique.mockResolvedValue(mockQuiz);
 
-      const result = await service.findOne(
-        quizId,
-        staffUserId,
-        UserRole.STAFF,
-      );
+      const result = await service.findOne(quizId, staffUserId, UserRole.STAFF);
 
       expect((result.questions[0] as any).correctAnswer).toBe('opt2');
       expect((result.questions[1] as any).correctAnswer).toBe('opt2');
@@ -534,24 +541,24 @@ describe('QuizzesService', () => {
       const draftQuiz = { ...mockQuiz, status: QuizStatus.DRAFT };
       mockPrismaService.quiz.findUnique.mockResolvedValue(draftQuiz);
 
-      await expect(
-        service.findOne(quizId, studentUserId, UserRole.STUDENT),
-      ).rejects.toThrow(ForbiddenException);
-      await expect(
-        service.findOne(quizId, studentUserId, UserRole.STUDENT),
-      ).rejects.toThrow('Quiz is not available');
+      await expect(service.findOne(quizId, studentUserId, UserRole.STUDENT)).rejects.toThrow(
+        ForbiddenException
+      );
+      await expect(service.findOne(quizId, studentUserId, UserRole.STUDENT)).rejects.toThrow(
+        'Quiz is not available'
+      );
     });
 
     it('should throw ForbiddenException if student is not enrolled in course', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(mockQuiz);
       mockPrismaService.courseEnrollment.findFirst.mockResolvedValue(null);
 
-      await expect(
-        service.findOne(quizId, studentUserId, UserRole.STUDENT),
-      ).rejects.toThrow(ForbiddenException);
-      await expect(
-        service.findOne(quizId, studentUserId, UserRole.STUDENT),
-      ).rejects.toThrow('You must be enrolled in the course to access this quiz');
+      await expect(service.findOne(quizId, studentUserId, UserRole.STUDENT)).rejects.toThrow(
+        ForbiddenException
+      );
+      await expect(service.findOne(quizId, studentUserId, UserRole.STUDENT)).rejects.toThrow(
+        'You must be enrolled in the course to access this quiz'
+      );
     });
 
     it('should validate enrollment for course-attached quiz', async () => {
@@ -678,11 +685,7 @@ describe('QuizzesService', () => {
         status: CourseEnrollmentStatus.ACTIVE,
       });
 
-      const result = await service.findOne(
-        quizId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.findOne(quizId, studentUserId, UserRole.STUDENT);
 
       expect(result.attemptCount).toBe(2);
       expect(result.remainingAttempts).toBe(1);
@@ -703,11 +706,7 @@ describe('QuizzesService', () => {
         status: CourseEnrollmentStatus.ACTIVE,
       });
 
-      const result = await service.findOne(
-        quizId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.findOne(quizId, studentUserId, UserRole.STUDENT);
 
       expect(result.remainingAttempts).toBeNull();
       expect(result.hasAttemptsRemaining).toBe(true);
@@ -743,11 +742,7 @@ describe('QuizzesService', () => {
         status: CourseEnrollmentStatus.ACTIVE,
       });
 
-      const result = await service.findOne(
-        quizId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.findOne(quizId, studentUserId, UserRole.STUDENT);
 
       expect(result.attemptCount).toBe(2);
       expect(result.remainingAttempts).toBe(0);
@@ -766,11 +761,7 @@ describe('QuizzesService', () => {
       const draftQuiz = { ...mockQuiz, status: QuizStatus.DRAFT };
       mockPrismaService.quiz.findUnique.mockResolvedValue(draftQuiz);
 
-      const result = await service.findOne(
-        quizId,
-        adminUserId,
-        UserRole.ADMINISTRATOR,
-      );
+      const result = await service.findOne(quizId, adminUserId, UserRole.ADMINISTRATOR);
 
       expect(result.id).toBe(quizId);
       expect(result.status).toBe(QuizStatus.DRAFT);
@@ -821,11 +812,7 @@ describe('QuizzesService', () => {
         findMany: jest.fn().mockResolvedValue(mockAttempts),
       } as any;
 
-      const result = await service.getQuizAttempts(
-        quizId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.getQuizAttempts(quizId, studentUserId, UserRole.STUDENT);
 
       expect(mockPrismaService.quizAttempt.findMany).toHaveBeenCalledWith({
         where: { quizId, studentId: studentUserId },
@@ -854,11 +841,7 @@ describe('QuizzesService', () => {
         findMany: jest.fn().mockResolvedValue(mockAttempts),
       } as any;
 
-      const result = await service.getQuizAttempts(
-        quizId,
-        adminUserId,
-        UserRole.ADMINISTRATOR,
-      );
+      const result = await service.getQuizAttempts(quizId, adminUserId, UserRole.ADMINISTRATOR);
 
       expect(mockPrismaService.quizAttempt.findMany).toHaveBeenCalledWith({
         where: { quizId },
@@ -889,7 +872,7 @@ describe('QuizzesService', () => {
         quizId,
         adminUserId,
         UserRole.ADMINISTRATOR,
-        studentUserId,
+        studentUserId
       );
 
       expect(mockPrismaService.quizAttempt.findMany).toHaveBeenCalledWith({
@@ -915,7 +898,7 @@ describe('QuizzesService', () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.getQuizAttempts(quizId, studentUserId, UserRole.STUDENT),
+        service.getQuizAttempts(quizId, studentUserId, UserRole.STUDENT)
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -981,11 +964,7 @@ describe('QuizzesService', () => {
         findUnique: jest.fn().mockResolvedValue(mockAttempt),
       } as any;
 
-      const result = await service.getAttemptDetail(
-        attemptId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.getAttemptDetail(attemptId, studentUserId, UserRole.STUDENT);
 
       expect(result.id).toBe(attemptId);
       expect(result.quizTitle).toBe('Math Quiz');
@@ -1005,7 +984,7 @@ describe('QuizzesService', () => {
       } as any;
 
       await expect(
-        service.getAttemptDetail('attempt-123', 'other-student', UserRole.STUDENT),
+        service.getAttemptDetail('attempt-123', 'other-student', UserRole.STUDENT)
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -1014,11 +993,7 @@ describe('QuizzesService', () => {
         findUnique: jest.fn().mockResolvedValue(mockAttempt),
       } as any;
 
-      const result = await service.getAttemptDetail(
-        attemptId,
-        adminUserId,
-        UserRole.ADMINISTRATOR,
-      );
+      const result = await service.getAttemptDetail(attemptId, adminUserId, UserRole.ADMINISTRATOR);
 
       expect(result.id).toBe(attemptId);
       expect(result.questions).toHaveLength(2);
@@ -1030,7 +1005,7 @@ describe('QuizzesService', () => {
       } as any;
 
       await expect(
-        service.getAttemptDetail(attemptId, studentUserId, UserRole.STUDENT),
+        service.getAttemptDetail(attemptId, studentUserId, UserRole.STUDENT)
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -1048,11 +1023,7 @@ describe('QuizzesService', () => {
         findUnique: jest.fn().mockResolvedValue(attemptWithWrongAnswer),
       } as any;
 
-      const result = await service.getAttemptDetail(
-        attemptId,
-        studentUserId,
-        UserRole.STUDENT,
-      );
+      const result = await service.getAttemptDetail(attemptId, studentUserId, UserRole.STUDENT);
 
       expect(result.questions[0].isCorrect).toBe(false);
       expect(result.questions[0].marksAwarded).toBe(0);
@@ -1215,27 +1186,27 @@ describe('QuizzesService', () => {
     it('should throw NotFoundException if quiz does not exist', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.submitQuiz(quizId, studentId, { answers: [] }),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.submitQuiz(quizId, studentId, { answers: [] })).rejects.toThrow(
+        NotFoundException
+      );
     });
 
     it('should throw BadRequestException if quiz is not published', async () => {
       const draftQuiz = { ...mockQuiz, status: QuizStatus.DRAFT };
       mockPrismaService.quiz.findUnique.mockResolvedValue(draftQuiz);
 
-      await expect(
-        service.submitQuiz(quizId, studentId, { answers: [] }),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.submitQuiz(quizId, studentId, { answers: [] })).rejects.toThrow(
+        BadRequestException
+      );
     });
 
     it('should throw ForbiddenException if student is not enrolled', async () => {
       mockPrismaService.quiz.findUnique.mockResolvedValue(mockQuiz);
       mockPrismaService.courseEnrollment.findFirst.mockResolvedValue(null);
 
-      await expect(
-        service.submitQuiz(quizId, studentId, { answers: [] }),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.submitQuiz(quizId, studentId, { answers: [] })).rejects.toThrow(
+        ForbiddenException
+      );
     });
 
     it('should throw BadRequestException if max attempts reached', async () => {
@@ -1248,9 +1219,9 @@ describe('QuizzesService', () => {
       });
       mockPrismaService.quizAttempt.count.mockResolvedValue(3); // Max attempts reached
 
-      await expect(
-        service.submitQuiz(quizId, studentId, { answers: [] }),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.submitQuiz(quizId, studentId, { answers: [] })).rejects.toThrow(
+        BadRequestException
+      );
       expect(mockPrismaService.quizAttempt.count).toHaveBeenCalledWith({
         where: { quizId, studentId },
       });
@@ -1270,9 +1241,9 @@ describe('QuizzesService', () => {
       });
       mockPrismaService.quizAttempt.count.mockResolvedValue(0);
 
-      await expect(
-        service.submitQuiz(quizId, studentId, submitDto),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.submitQuiz(quizId, studentId, submitDto)).rejects.toThrow(
+        BadRequestException
+      );
     });
 
     it('should throw BadRequestException if extra answers provided', async () => {
@@ -1293,9 +1264,9 @@ describe('QuizzesService', () => {
       });
       mockPrismaService.quizAttempt.count.mockResolvedValue(0);
 
-      await expect(
-        service.submitQuiz(quizId, studentId, submitDto),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.submitQuiz(quizId, studentId, submitDto)).rejects.toThrow(
+        BadRequestException
+      );
     });
 
     it('should handle quiz with zero score correctly', async () => {
@@ -1404,10 +1375,16 @@ describe('QuizzesService', () => {
     describe('time limit (R25)', () => {
       const enrol = () => {
         mockPrismaService.courseEnrollment.findFirst.mockResolvedValue({
-          id: 'enrollment-1', studentId, courseId, status: CourseEnrollmentStatus.ACTIVE,
+          id: 'enrollment-1',
+          studentId,
+          courseId,
+          status: CourseEnrollmentStatus.ACTIVE,
         });
         mockPrismaService.quizAttempt.count.mockResolvedValue(0);
-        mockPrismaService.quizAttempt.create.mockImplementation(async ({ data }: any) => ({ id: 'attempt-t', ...data }));
+        mockPrismaService.quizAttempt.create.mockImplementation(async ({ data }: any) => ({
+          id: 'attempt-t',
+          ...data,
+        }));
       };
       const partial = { answers: [{ questionId: 'q1', selectedAnswer: 'a' }] };
 
@@ -1422,14 +1399,16 @@ describe('QuizzesService', () => {
       it('still requires every answer when the quiz has no time limit', async () => {
         mockPrismaService.quiz.findUnique.mockResolvedValue({ ...mockQuiz, timeLimit: null });
         enrol();
-        await expect(service.submitQuiz(quizId, studentId, { ...partial, timedOut: true })).rejects.toThrow(
-          'All questions must be answered',
-        );
+        await expect(
+          service.submitQuiz(quizId, studentId, { ...partial, timedOut: true })
+        ).rejects.toThrow('All questions must be answered');
       });
 
       it('records a plausible start time and ignores implausible ones', () => {
         const now = new Date('2026-11-21T10:00:00Z');
-        expect(plausibleStart('2026-11-21T09:50:00Z', now).toISOString()).toBe('2026-11-21T09:50:00.000Z');
+        expect(plausibleStart('2026-11-21T09:50:00Z', now).toISOString()).toBe(
+          '2026-11-21T09:50:00.000Z'
+        );
         expect(plausibleStart('2026-11-21T11:00:00Z', now)).toBe(now); // future
         expect(plausibleStart('2026-11-19T09:00:00Z', now)).toBe(now); // over a day old
         expect(plausibleStart(undefined, now)).toBe(now);
@@ -1438,8 +1417,28 @@ describe('QuizzesService', () => {
   });
   describe('quizzes after videos (lesson and module quizzes)', () => {
     const questions = [
-      { id: 'q1', questionText: 'Q1', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }], correctAnswer: 'a', marks: 5, displayOrder: 0 },
-      { id: 'q2', questionText: 'Q2', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }], correctAnswer: 'b', marks: 5, displayOrder: 1 },
+      {
+        id: 'q1',
+        questionText: 'Q1',
+        options: [
+          { id: 'a', text: 'A' },
+          { id: 'b', text: 'B' },
+        ],
+        correctAnswer: 'a',
+        marks: 5,
+        displayOrder: 0,
+      },
+      {
+        id: 'q2',
+        questionText: 'Q2',
+        options: [
+          { id: 'a', text: 'A' },
+          { id: 'b', text: 'B' },
+        ],
+        correctAnswer: 'b',
+        marks: 5,
+        displayOrder: 1,
+      },
     ];
     const quizOf = (attachmentType: QuizAttachmentType) => ({
       id: 'quiz-1',
@@ -1455,11 +1454,18 @@ describe('QuizzesService', () => {
       status: QuizStatus.PUBLISHED,
       questions,
     });
-    const failingAnswers = { answers: [{ questionId: 'q1', selectedAnswer: 'a' }, { questionId: 'q2', selectedAnswer: 'a' }] };
+    const failingAnswers = {
+      answers: [
+        { questionId: 'q1', selectedAnswer: 'a' },
+        { questionId: 'q2', selectedAnswer: 'a' },
+      ],
+    };
 
     const setUpSubmit = (attachmentType: QuizAttachmentType, attemptsSoFar: number) => {
       mockPrismaService.quiz.findUnique = jest.fn().mockResolvedValue(quizOf(attachmentType));
-      mockPrismaService.lesson.findUnique = jest.fn().mockResolvedValue({ id: 'lesson-1', module: { courseId: 'course-1' } });
+      mockPrismaService.lesson.findUnique = jest
+        .fn()
+        .mockResolvedValue({ id: 'lesson-1', module: { courseId: 'course-1' } });
       mockPrismaService.courseEnrollment.findFirst = jest.fn().mockResolvedValue({ id: 'enrol-1' });
       mockPrismaService.quizAttempt = {
         ...mockPrismaService.quizAttempt,
@@ -1479,7 +1485,10 @@ describe('QuizzesService', () => {
     it('shows the answers as soon as the student passes', async () => {
       setUpSubmit(QuizAttachmentType.LESSON, 1);
       const result = await service.submitQuiz('quiz-1', 'student-1', {
-        answers: [{ questionId: 'q1', selectedAnswer: 'a' }, { questionId: 'q2', selectedAnswer: 'b' }],
+        answers: [
+          { questionId: 'q1', selectedAnswer: 'a' },
+          { questionId: 'q2', selectedAnswer: 'b' },
+        ],
       } as any);
       expect(result.passed).toBe(true);
       expect(result.answersVisible).toBe(true);
@@ -1488,7 +1497,9 @@ describe('QuizzesService', () => {
 
     it('keeps course quizzes as before: attempt limit applies and answers are shown', async () => {
       setUpSubmit(QuizAttachmentType.COURSE, 2);
-      await expect(service.submitQuiz('quiz-1', 'student-1', failingAnswers as any)).rejects.toThrow('Maximum attempts (2) reached');
+      await expect(
+        service.submitQuiz('quiz-1', 'student-1', failingAnswers as any)
+      ).rejects.toThrow('Maximum attempts (2) reached');
 
       setUpSubmit(QuizAttachmentType.COURSE, 0);
       const result = await service.submitQuiz('quiz-1', 'student-1', failingAnswers as any);
@@ -1515,12 +1526,75 @@ describe('QuizzesService', () => {
       const result = await service.getAttemptDetail('attempt-1', 'student-1', UserRole.STUDENT);
       expect(result.answersVisible).toBe(false);
       expect(result.correctCount).toBe(1);
-      expect(result.questions.every((q) => q.correctAnswer === null && q.isCorrect === null)).toBe(true);
+      expect(result.questions.every((q) => q.correctAnswer === null && q.isCorrect === null)).toBe(
+        true
+      );
       expect(result.questions[0].selectedAnswer).toBe('a');
 
       // Staff always see the full review
       const staffView = await service.getAttemptDetail('attempt-1', 'staff-1', UserRole.STAFF);
       expect(staffView.questions[0].correctAnswer).toBe('a');
+    });
+  });
+  describe("keeping students' results intact", () => {
+    const quiz = { id: 'quiz-1', title: 'GST basics', status: 'PUBLISHED' };
+
+    it('archives a quiz that has attempts instead of deleting it', async () => {
+      mockPrismaService.quiz.findUnique.mockResolvedValue(quiz);
+      mockPrismaService.quizAttempt.count.mockResolvedValue(3);
+      const r: any = await service.remove('quiz-1');
+      expect(r.archived).toBe(true);
+      expect(mockPrismaService.quiz.update).toHaveBeenCalledWith({
+        where: { id: 'quiz-1' },
+        data: { status: 'ARCHIVED' },
+      });
+      expect(mockPrismaService.quiz.delete).not.toHaveBeenCalled();
+    });
+
+    it('still deletes a quiz nobody has taken', async () => {
+      mockPrismaService.quiz.findUnique.mockResolvedValue(quiz);
+      mockPrismaService.quizAttempt.count.mockResolvedValue(0);
+      await service.remove('quiz-1');
+      expect(mockPrismaService.quiz.delete).toHaveBeenCalled();
+    });
+
+    it('refuses to remove a question or change its answer once students have taken the quiz', async () => {
+      const question = {
+        id: 'q1',
+        quizId: 'quiz-1',
+        options: [
+          { id: 'a', text: 'A' },
+          { id: 'b', text: 'B' },
+        ],
+        correctAnswer: 'a',
+        marks: 1,
+      };
+      mockPrismaService.quizQuestion.findUnique.mockResolvedValue(question);
+      mockPrismaService.quizAttempt.count.mockResolvedValue(2);
+      await expect(service.removeQuestion('q1')).rejects.toThrow(BadRequestException);
+      await expect(service.updateQuestion('q1', { correctAnswer: 'b' } as any)).rejects.toThrow(
+        BadRequestException
+      );
+      expect(mockPrismaService.quizQuestion.delete).not.toHaveBeenCalled();
+    });
+
+    it('still lets the wording of a question be corrected', async () => {
+      const question = {
+        id: 'q1',
+        quizId: 'quiz-1',
+        options: [{ id: 'a', text: 'A' }],
+        correctAnswer: 'a',
+        marks: 1,
+      };
+      mockPrismaService.quizQuestion.findUnique.mockResolvedValue(question);
+      mockPrismaService.quizAttempt.count.mockResolvedValue(2);
+      mockPrismaService.quizQuestion.update.mockResolvedValue({
+        ...question,
+        questionText: 'Fixed typo',
+      });
+      await expect(
+        service.updateQuestion('q1', { questionText: 'Fixed typo' } as any)
+      ).resolves.toBeDefined();
     });
   });
 });

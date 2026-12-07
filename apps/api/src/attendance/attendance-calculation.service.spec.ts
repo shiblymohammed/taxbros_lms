@@ -19,6 +19,12 @@ describe('AttendanceCalculationService', () => {
             },
             student: {
               findUnique: jest.fn(),
+              // The service now loads all students in one findMany; answer it from the findUnique fixtures
+              findMany: jest.fn(async function (this: any, args: any) {
+                const ids: string[] = args?.where?.id?.in ?? [];
+                const rows = await Promise.all(ids.map((id) => (prismaService as any).student.findUnique({ where: { id } })));
+                return rows.filter(Boolean);
+              }),
             },
             staff: {
               findMany: jest.fn(),

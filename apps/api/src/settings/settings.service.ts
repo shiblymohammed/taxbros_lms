@@ -14,6 +14,9 @@ export interface SettingView {
   updatedAt: Date | null;
 }
 
+/** Settings every signed-in user may read: the app shows dates in the timezone and the name */
+export const PUBLIC_SETTING_KEYS: readonly SettingKey[] = ['timezone', 'instituteName'];
+
 /**
  * Institute settings (R6). Values live in the institute_settings table; a key with no row
  * uses its default. The timezone is cached briefly because attendance code reads it often.
@@ -22,17 +25,31 @@ export interface SettingView {
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);
   private timezoneCache: { value: string; expires: number } | null = null;
+  /** values() is read on most attendance requests; keep it briefly (cleared when a setting changes) */
+  private valuesCache: { value: Record<SettingKey, string>; expires: number } | null = null;
+  private static readonly VALUES_CACHE_MS = 30_000;
   private static readonly CACHE_MS = 60_000;
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(): Promise<SettingView[]> {
-    const rows = await this.prisma.instituteSetting.findMany();
+  /**
+   * All settings with who changed them (administrators), or with publicOnly just the public
+   * ones, without who changed them (everyone else).
+   */
+  async findAll(options: { publicOnly?: boolean } = {}): Promise<SettingView[]> {
+    const keys = options.publicOnly
+      ? [...PUBLIC_SETTING_KEYS]
+      : (Object.keys(SETTING_DEFINITIONS) as SettingKey[]);
+    const rows = await this.prisma.instituteSetting.findMany(
+      options.publicOnly ? { where: { key: { in: keys } } } : undefined
+    );
     const byKey = new Map(rows.map((r) => [r.key, r]));
-    const updaterIds = [...new Set(rows.map((r) => r.updatedBy).filter((id): id is string => !!id))];
+    const updaterIds = options.publicOnly
+      ? []
+      : [...new Set(rows.map((r) => r.updatedBy).filter((id): id is string => !!id))];
     const names = await this.userNames(updaterIds);
 
-    return (Object.keys(SETTING_DEFINITIONS) as SettingKey[]).map((key) => {
+    return keys.map((key) => {
       const def = SETTING_DEFINITIONS[key];
       const row = byKey.get(key);
       return {
@@ -41,9 +58,9 @@ export class SettingsService {
         description: def.description,
         value: row?.value ?? def.defaultValue,
         isDefault: !row || row.value === def.defaultValue,
-        updatedBy: row?.updatedBy ?? null,
-        updatedByName: row?.updatedBy ? names.get(row.updatedBy) ?? null : null,
-        updatedAt: row?.updatedBy ? row.updatedAt : null,
+        updatedBy: options.publicOnly ? null : (row?.updatedBy ?? null),
+        updatedByName: row?.updatedBy ? (names.get(row.updatedBy) ?? null) : null,
+        updatedAt: !options.publicOnly && row?.updatedBy ? row.updatedAt : null,
       };
     });
   }
@@ -55,11 +72,18 @@ export class SettingsService {
 
   /** Every setting's current value (defaults filled in), in one query. */
   async values(): Promise<Record<SettingKey, string>> {
+    const now = Date.now();
+    if (this.valuesCache && this.valuesCache.expires > now) return { ...this.valuesCache.value };
     const rows = await this.prisma.instituteSetting.findMany();
     const byKey = new Map(rows.map((r) => [r.key, r.value]));
-    return Object.fromEntries(
-      (Object.keys(SETTING_DEFINITIONS) as SettingKey[]).map((key) => [key, byKey.get(key) ?? SETTING_DEFINITIONS[key].defaultValue]),
+    const value = Object.fromEntries(
+      (Object.keys(SETTING_DEFINITIONS) as SettingKey[]).map((key) => [
+        key,
+        byKey.get(key) ?? SETTING_DEFINITIONS[key].defaultValue,
+      ])
     ) as Record<SettingKey, string>;
+    this.valuesCache = { value, expires: now + SettingsService.VALUES_CACHE_MS };
+    return { ...value };
   }
 
   /** Validates against the setting's rules and records who changed it (R6.2, R6.3). */
@@ -77,6 +101,7 @@ export class SettingsService {
       update: { value, updatedBy: userId },
     });
     if (key === 'timezone') this.timezoneCache = null;
+    this.valuesCache = null;
     this.logger.log(`Setting ${key} changed by ${userId}`);
 
     return (await this.findAll()).find((s) => s.key === key)!;
@@ -90,7 +115,9 @@ export class SettingsService {
     try {
       value = await this.get('timezone');
     } catch (err) {
-      this.logger.warn(`Could not read timezone setting, using ${value}: ${(err as Error).message}`);
+      this.logger.warn(
+        `Could not read timezone setting, using ${value}: ${(err as Error).message}`
+      );
     }
     this.timezoneCache = { value, expires: now + SettingsService.CACHE_MS };
     return value;
@@ -105,10 +132,17 @@ export class SettingsService {
     if (ids.length === 0) return new Map();
     const users = await this.prisma.user.findMany({
       where: { id: { in: ids } },
-      select: { id: true, email: true, staffProfile: { select: { firstName: true, lastName: true } } },
+      select: {
+        id: true,
+        email: true,
+        staffProfile: { select: { firstName: true, lastName: true } },
+      },
     });
     return new Map(
-      users.map((u) => [u.id, u.staffProfile ? `${u.staffProfile.firstName} ${u.staffProfile.lastName}` : u.email]),
+      users.map((u) => [
+        u.id,
+        u.staffProfile ? `${u.staffProfile.firstName} ${u.staffProfile.lastName}` : u.email,
+      ])
     );
   }
 }

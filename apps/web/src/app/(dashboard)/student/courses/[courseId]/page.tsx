@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/cover-image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -133,27 +133,26 @@ export default function StudentCoursePage() {
 
       <section className="overflow-hidden rounded-[1.6rem] border bg-white shadow-sm">
         <div className="relative h-28 bg-gradient-to-br from-brand-strong via-[#135d6e] to-brand sm:h-36">
-          {course.coverImage ? (
-            <Image
-              src={course.coverImage}
-              alt=""
-              fill
-              sizes="(min-width: 1024px) 64rem, 100vw"
-              className="object-cover"
-              priority
-            />
-          ) : (
-            <>
-              <span
-                className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10"
-                aria-hidden="true"
-              />
-              <BookOpen
-                className="absolute right-6 top-6 h-12 w-12 text-white/20"
-                aria-hidden="true"
-              />
-            </>
-          )}
+          <CoverImage
+            src={course.coverImage}
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 64rem, 100vw"
+            className="object-cover"
+            priority
+            fallback={
+              <>
+                <span
+                  className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10"
+                  aria-hidden="true"
+                />
+                <BookOpen
+                  className="absolute right-6 top-6 h-12 w-12 text-white/20"
+                  aria-hidden="true"
+                />
+              </>
+            }
+          />
         </div>
         <div className="p-5 sm:p-7">
           {empty ? (

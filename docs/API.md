@@ -35,7 +35,10 @@ Flow:
 Access token claims: `sub` (user ID), `email`, `role`. The server reloads the user on every request, so a
 deactivated user is rejected even while their token is still valid; deactivation also deletes their refresh tokens.
 
-Accounts lock for a period after repeated wrong passwords (`429` with a message giving the minutes left).
+Wrong passwords: the first 3 in a row answer `401` with `attemptsLeft`; each further one makes the account wait
+30 seconds, then 1, 2, 5, 15 and 30 minutes, then 1 hour (`429` with `retryAfterSeconds`). During a wait even the
+right password is refused. A correct sign-in, an administrator's password reset, or a day without wrong passwords
+starts the count again. Unknown emails get the same answers. `LOGIN_LOCKOUT=off` turns this off.
 
 ## Roles and permissions
 
@@ -96,7 +99,7 @@ form validation. `500` responses never include internal details; the cause is in
 | Per user | 100 requests / minute | User ID from a valid token | `USER_RATE_LIMIT` |
 | Per IP address | 500 requests / minute | Client IP | `IP_RATE_LIMIT` |
 
-Sign-in has no separate limit and no account lockout: wrong passwords never make anyone wait.
+Sign-in also has a per-account wait after repeated wrong passwords (see Authentication).
 Exceeding a limit returns `429` with a `Retry-After` header in seconds. Limits are counted per API process,
 so with 2 PM2 instances the effective limit can be up to twice the setting. Behind Nginx, set `TRUST_PROXY=1`.
 

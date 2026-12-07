@@ -31,6 +31,12 @@ export const ADMIN_NAV: NavItem[] = [
   },
   { href: '/staff/attendance', label: 'Class Register', icon: 'register', group: 'Attendance' },
   {
+    href: '/staff/student-attendance',
+    label: 'Attendance Records',
+    icon: 'records',
+    group: 'Attendance',
+  },
+  {
     href: '/admin/staff-attendance',
     label: 'Staff Attendance',
     icon: 'staff-attendance',
@@ -46,6 +52,12 @@ export const STAFF_NAV: NavItem[] = [
   { href: '/staff/reports', label: 'Work Reports', icon: 'reports', group: 'Work Tracker' },
   { href: '/staff/check-in', label: 'My Attendance', icon: 'check-in', group: 'Attendance' },
   { href: '/staff/attendance', label: 'Class Register', icon: 'register', group: 'Attendance' },
+  {
+    href: '/staff/student-attendance',
+    label: 'Attendance Records',
+    icon: 'records',
+    group: 'Attendance',
+  },
 ];
 
 // Phone tab bar: Home · Courses · Check in · Tests · Profile; everything else (Labs) is in the menu, top right

@@ -150,7 +150,12 @@ export class UsersService {
     });
 
     // Remove passwordHash from response
-    const { passwordHash: _, ...userWithoutPassword } = user;
+    const {
+      passwordHash: _,
+      passwordResetToken: _t,
+      passwordResetExpiry: _e,
+      ...userWithoutPassword
+    } = user;
     return userWithoutPassword;
   }
 
@@ -230,7 +235,9 @@ export class UsersService {
     });
 
     // Remove passwordHash from all users
-    const usersWithoutPasswords = users.map(({ passwordHash, ...user }) => user);
+    const usersWithoutPasswords = users.map(
+      ({ passwordHash: _h, passwordResetToken: _t, passwordResetExpiry: _e, ...user }) => user
+    );
 
     // Calculate total pages
     const totalPages = Math.ceil(total / take);
@@ -267,7 +274,12 @@ export class UsersService {
     }
 
     // Remove passwordHash from response
-    const { passwordHash: _, ...userWithoutPassword } = user;
+    const {
+      passwordHash: _,
+      passwordResetToken: _t,
+      passwordResetExpiry: _e,
+      ...userWithoutPassword
+    } = user;
     return userWithoutPassword;
   }
 
@@ -424,7 +436,12 @@ export class UsersService {
     });
 
     // Remove passwordHash from response
-    const { passwordHash: _, ...userWithoutPassword } = updatedUser;
+    const {
+      passwordHash: _,
+      passwordResetToken: _t,
+      passwordResetExpiry: _e,
+      ...userWithoutPassword
+    } = updatedUser;
     return userWithoutPassword;
   }
 
@@ -454,7 +471,12 @@ export class UsersService {
     });
 
     // Remove passwordHash from response
-    const { passwordHash: _, ...userWithoutPassword } = updatedUser;
+    const {
+      passwordHash: _,
+      passwordResetToken: _t,
+      passwordResetExpiry: _e,
+      ...userWithoutPassword
+    } = updatedUser;
     return userWithoutPassword;
   }
 
@@ -489,7 +511,12 @@ export class UsersService {
     });
 
     // Remove passwordHash from response
-    const { passwordHash: _, ...userWithoutPassword } = updatedUser;
+    const {
+      passwordHash: _,
+      passwordResetToken: _t,
+      passwordResetExpiry: _e,
+      ...userWithoutPassword
+    } = updatedUser;
     return userWithoutPassword;
   }
 
@@ -564,7 +591,7 @@ export class UsersService {
       });
       if (reviewing > 0) {
         throw new BadRequestException(
-          `This person reviews ${reviewing} work tracker task(s). Reassign them or deactivate the account instead.`,
+          `This person reviews ${reviewing} work tracker task(s). Reassign them or deactivate the account instead.`
         );
       }
     }

@@ -18,98 +18,6 @@ export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Calculate monthly attendance for a student
-   *
-   * Formula: 100 × (present + late) / (present + late + absent)
-   * Excludes unmarked entries from the denominator
-   *
-   * @param studentId - Student ID
-   * @param year - Year
-   * @param month - Month (1-12)
-   * @param classId - Optional class ID filter
-   * @returns Attendance counts and percentage
-   */
-  private async calculateMonthlyAttendance(
-    studentId: string,
-    year: number,
-    month: number,
-    classId?: string,
-    classIds?: string[]
-  ) {
-    // Calendar month as UTC dates, matching the date-only attendance columns (R6.6)
-    const { startDate, endDate } = monthRange(year, month);
-
-    // Build where clause
-    const where: any = {
-      studentId: studentId,
-      register: {
-        attendanceDate: {
-          gte: startDate,
-          lte: endDate,
-        },
-      },
-    };
-
-    // Add class filter if provided
-    if (classId) {
-      where.register.classId = classId;
-    } else if (classIds) {
-      where.register.classId = { in: classIds };
-    }
-
-    // Get all attendance records for the student in the specified month
-    const attendanceRecords = await this.prisma.studentAttendance.findMany({
-      where,
-      include: {
-        register: {
-          include: {
-            class: true,
-          },
-        },
-      },
-    });
-
-    // Initialize counts
-    let presentCount = 0;
-    let lateCount = 0;
-    let absentCount = 0;
-    let unmarkedCount = 0;
-
-    // Count attendance by status
-    for (const record of attendanceRecords) {
-      switch (record.status) {
-        case AttendanceStatus.PRESENT:
-          presentCount++;
-          break;
-        case AttendanceStatus.LATE:
-          lateCount++;
-          break;
-        case AttendanceStatus.ABSENT:
-          absentCount++;
-          break;
-        default:
-          unmarkedCount++;
-      }
-    }
-
-    // Calculate percentage: 100 × (present + late) / (present + late + absent)
-    // Exclude unmarked entries from denominator
-    const denominator = presentCount + lateCount + absentCount;
-    const percentage =
-      denominator > 0
-        ? Math.round(((100 * (presentCount + lateCount)) / denominator) * 100) / 100
-        : null;
-
-    return {
-      presentCount,
-      lateCount,
-      absentCount,
-      unmarkedCount,
-      percentage,
-    };
-  }
-
-  /**
    * Generate monthly student attendance report
    *
    * Returns attendance data for all students or filtered by class
@@ -187,16 +95,30 @@ export class ReportsService {
       },
     });
 
+    // Every listed student's marks for the month in one query (was one query per student)
+    const { startDate, endDate } = monthRange(year, month);
+    const marks = students.length
+      ? await this.prisma.studentAttendance.findMany({
+          where: {
+            studentId: { in: students.map((s) => s.id) },
+            register: {
+              attendanceDate: { gte: startDate, lte: endDate },
+              ...(classId ? { classId } : classIds ? { classId: { in: classIds } } : {}),
+            },
+          },
+          select: { studentId: true, status: true },
+        })
+      : [];
+    const marksByStudent = new Map<string, Array<{ status: AttendanceStatus }>>();
+    for (const m of marks) {
+      const list = marksByStudent.get(m.studentId) ?? [];
+      list.push(m);
+      marksByStudent.set(m.studentId, list);
+    }
+
     // Generate report for each student
     const reportPromises = students.map(async (student) => {
-      // Calculate monthly attendance
-      const attendance = await this.calculateMonthlyAttendance(
-        student.id,
-        year,
-        month,
-        classId,
-        classIds
-      );
+      const attendance = monthlyCounts(marksByStudent.get(student.id) ?? []);
 
       // Get the student's class name(s)
       const classNames = student.classEnrollments
@@ -524,4 +446,26 @@ export class ReportsService {
       markedAt: record.markedAt,
     }));
   }
+}
+
+/**
+ * Present / late / absent counts and the attendance % (Present and Late count as attended;
+ * days without a mark are not in the records, so they don't count).
+ */
+export function monthlyCounts(records: Array<{ status: AttendanceStatus }>) {
+  let presentCount = 0;
+  let lateCount = 0;
+  let absentCount = 0;
+  const unmarkedCount = 0;
+  for (const record of records) {
+    if (record.status === AttendanceStatus.PRESENT) presentCount++;
+    else if (record.status === AttendanceStatus.LATE) lateCount++;
+    else if (record.status === AttendanceStatus.ABSENT) absentCount++;
+  }
+  const denominator = presentCount + lateCount + absentCount;
+  const percentage =
+    denominator > 0
+      ? Math.round(((100 * (presentCount + lateCount)) / denominator) * 100) / 100
+      : null;
+  return { presentCount, lateCount, absentCount, unmarkedCount, percentage };
 }

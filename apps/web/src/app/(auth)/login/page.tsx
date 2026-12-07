@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LogIn } from 'lucide-react';
+import { Clock, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -16,14 +16,15 @@ import {
   type SessionUser,
 } from '@/lib/auth';
 import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
+import { formatWait, wrongPasswordText } from '@/lib/sign-in-wait';
 
 function loginErrorMessage(err: any): string {
   const status = err?.response?.status;
   const message = err?.response?.data?.message;
   const text = Array.isArray(message) ? message.join('; ') : message;
 
-  if (status === 401) return 'Incorrect email or password.';
-  // Sign-in has no lockout or waiting time; only the general API traffic limit can answer 429
+  if (status === 401) return wrongPasswordText(err?.response?.data?.attemptsLeft);
+  // A sign-in wait (retryAfterSeconds) is shown as a countdown; this is the general traffic limit
   if (status === 429) return 'The server is busy. Please try again in a moment.';
   if (status === 403) return text || 'This account is not allowed to sign in.';
   if (status === 400) return text || 'Please enter a valid email and password.';
@@ -40,6 +41,24 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** End of the wait after too many wrong passwords (ms), and the clock that counts it down */
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const waitLeft = waitUntil ? Math.max(0, Math.ceil((waitUntil - now) / 1000)) : 0;
+  const waiting = waitLeft > 0;
+
+  useEffect(() => {
+    if (!waitUntil) return;
+    const timer = window.setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= waitUntil) {
+        setWaitUntil(null);
+        setError(null);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waitUntil]);
 
   // Already signed in: go straight to the right area
   useEffect(() => {
@@ -51,6 +70,7 @@ function LoginForm() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (waiting) return;
     setError(null);
 
     if (!email.trim() || !password) {
@@ -75,8 +95,16 @@ function LoginForm() {
           ? `/change-password?next=${encodeURIComponent(destination)}`
           : destination
       );
-    } catch (err) {
-      setError(loginErrorMessage(err));
+    } catch (err: any) {
+      const retryAfter = Number(err?.response?.data?.retryAfterSeconds);
+      if (err?.response?.status === 429 && retryAfter > 0) {
+        const t = Date.now();
+        setNow(t);
+        setWaitUntil(t + retryAfter * 1000);
+        setError(null);
+      } else {
+        setError(loginErrorMessage(err));
+      }
       setPassword('');
       setSubmitting(false);
     }
@@ -92,7 +120,20 @@ function LoginForm() {
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} noValidate className="space-y-4">
-          {error && (
+          {waiting && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Too many wrong passwords. You can try again in{' '}
+                <span className="font-semibold tabular-nums">{formatWait(waitLeft)}</span>.
+              </span>
+            </div>
+          )}
+
+          {error && !waiting && (
             <div
               role="alert"
               className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
@@ -129,8 +170,12 @@ function LoginForm() {
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? (
+          <Button type="submit" className="w-full" disabled={submitting || waiting}>
+            {waiting ? (
+              <>
+                <Clock className="mr-2 h-4 w-4" /> Wait {formatWait(waitLeft)}
+              </>
+            ) : submitting ? (
               <>
                 <InlineWave className="mr-2" /> Signing in…
               </>

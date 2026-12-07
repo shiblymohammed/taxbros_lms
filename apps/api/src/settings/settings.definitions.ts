@@ -35,7 +35,7 @@ export const SETTING_DEFINITIONS = {
   attendanceNetworks: {
     label: 'Institute network addresses',
     description:
-      'Internet addresses of the institute Wi-Fi, separated by commas. Check-ins from these count as "at the institute". ' +
+      'For the student "at the institute" check: internet addresses of the institute Wi-Fi, separated by commas. ' +
       'End with a dot to allow a range (e.g. 192.168.1.). Leave empty to use location only.',
     defaultValue: '',
     validate: (v: string) => {
@@ -48,7 +48,7 @@ export const SETTING_DEFINITIONS = {
   attendanceLocation: {
     label: 'Institute location',
     description:
-      'Latitude and longitude of the institute, e.g. 9.9312, 76.2673. Leave empty to use the network check only.',
+      'For the student "at the institute" check: latitude and longitude of the institute, e.g. 9.9312, 76.2673. Leave empty to use the network check only.',
     defaultValue: '',
     validate: (v: string) =>
       v.trim() === '' || parseLatLng(v) ? null : 'Enter latitude, longitude, e.g. 9.9312, 76.2673',
@@ -56,13 +56,14 @@ export const SETTING_DEFINITIONS = {
   attendanceRadiusMeters: {
     label: 'Allowed distance (metres)',
     description:
-      'How far from the institute location a check-in may be. Phone GPS is often 20–50 m off indoors.',
+      'How far from the institute location a student check-in may be. Phone GPS is often 20–50 m off indoors.',
     defaultValue: '150',
     validate: (v: string) => integerIn(v, 20, 5000, 'Allowed distance'),
   },
   staffCheckInWindow: {
     label: 'Staff check-in hours',
-    description: 'When staff can check in, in the institute timezone, e.g. 07:00-12:00.',
+    description:
+      'When staff can check in (from anywhere), in the institute timezone, e.g. 07:00-12:00.',
     defaultValue: '07:00-12:00',
     validate: (v: string) => {
       const w = parseTimeWindow(v);

@@ -15,7 +15,7 @@ describe('Sidebar (R34)', () => {
     const groups = groupNav(staffNav(['VIEW_REPORTS', 'MANAGE_CLASSES']));
     expect(groups.map((g) => [g.group, g.items.map((i) => i.label)])).toEqual([
       ['Work Tracker', ['Dashboard', 'Work Tasks', 'Work Reports']],
-      ['Attendance', ['My Attendance', 'Class Register', 'Reports']],
+      ['Attendance', ['My Attendance', 'Class Register', 'Attendance Records', 'Reports']],
       ['People', ['Classes']],
     ]);
   });

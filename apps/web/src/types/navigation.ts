@@ -13,6 +13,7 @@ export type NavIcon =
   | 'tracker'
   | 'check-in'
   | 'staff-attendance'
+  | 'records'
   | 'reports'
   | 'settings'
   | 'profile'

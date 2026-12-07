@@ -290,9 +290,9 @@ export const quizAdminApi = {
     (await apiClient.patch(`/quizzes/${id}`, payload)).data,
   publish: async (id: string): Promise<AdminQuiz> =>
     (await apiClient.patch(`/quizzes/${id}/publish`)).data,
-  remove: async (id: string) => {
-    await apiClient.delete(`/quizzes/${id}`);
-  },
+  /** Deletes the quiz, or archives it when students have attempts (their results are kept) */
+  remove: async (id: string): Promise<{ archived?: boolean; message: string }> =>
+    (await apiClient.delete(`/quizzes/${id}`)).data,
   addQuestion: async (quizId: string, payload: QuestionPayload) =>
     (await apiClient.post(`/quizzes/${quizId}/questions`, payload)).data,
   updateQuestion: async (questionId: string, payload: Partial<QuestionPayload>) =>

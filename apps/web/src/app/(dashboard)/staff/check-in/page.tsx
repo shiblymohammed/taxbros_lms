@@ -1,19 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, LogIn, LogOut, MapPin, Wifi } from 'lucide-react';
+import { CheckCircle2, Clock, LogIn, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { useInstituteTimezone } from '@/lib/institute-time';
-import {
-  apiErrorCode,
-  clockTime,
-  currentLocation,
-  selfAttendanceApi,
-  type StaffToday,
-} from '@/lib/self-attendance';
+import { clockTime, selfAttendanceApi, type StaffToday } from '@/lib/self-attendance';
 import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -23,8 +17,8 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 /**
- * Staff self attendance: check in when arriving and check out when leaving, on the institute
- * Wi-Fi or at its location, within the check-in hours set by an administrator.
+ * Staff self attendance: check in when starting and check out when finishing, from anywhere
+ * (no institute Wi-Fi or location needed), within the check-in hours set by an administrator.
  */
 export default function StaffCheckInPage() {
   const { toast } = useToast();
@@ -53,17 +47,7 @@ export default function StaffCheckInPage() {
     setProblem(null);
     const send = kind === 'in' ? selfAttendanceApi.staffCheckIn : selfAttendanceApi.staffCheckOut;
     try {
-      // Off the institute Wi-Fi, the location is the proof of being there
-      const needLocation = today.usesLocation && !today.onInstituteNetwork;
-      let coords = needLocation ? await currentLocation() : null;
-      try {
-        await send(coords);
-      } catch (err) {
-        if (apiErrorCode(err) !== 'LOCATION_REQUIRED' || coords || !today.usesLocation) throw err;
-        coords = await currentLocation();
-        if (!coords) throw err;
-        await send(coords);
-      }
+      await send();
       toast({ title: kind === 'in' ? 'Checked in' : 'Checked out' });
       await load();
     } catch (err) {
@@ -156,12 +140,7 @@ export default function StaffCheckInPage() {
             </dl>
           )}
 
-          {!today.setUp ? (
-            <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-              Self check-in is not set up yet. An administrator needs to add the institute Wi-Fi
-              address or location in Settings.
-            </p>
-          ) : markedByAdmin ? (
+          {markedByAdmin ? (
             <p className="text-sm text-gray-600">
               An administrator has already marked your attendance for today.
             </p>
@@ -186,7 +165,7 @@ export default function StaffCheckInPage() {
             </Button>
           ) : null}
 
-          {today.setUp && !checkedIn && !markedByAdmin && !today.open && (
+          {!checkedIn && !markedByAdmin && !today.open && (
             <p className="text-sm text-gray-600">
               Check-in is closed now. If you missed it, ask an administrator to mark your
               attendance.
@@ -196,27 +175,6 @@ export default function StaffCheckInPage() {
           {problem && (
             <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
               {problem}
-            </p>
-          )}
-
-          {today.setUp && (
-            <p className="flex items-center gap-1.5 text-xs text-gray-500">
-              {today.onInstituteNetwork ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> You are on the institute
-                  network.
-                </>
-              ) : today.usesLocation ? (
-                <>
-                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> Your location is checked
-                  when you tap the button.
-                </>
-              ) : (
-                <>
-                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> Connect to the institute Wi-Fi
-                  to check in.
-                </>
-              )}
             </p>
           )}
         </CardContent>

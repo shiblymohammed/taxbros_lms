@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/cover-image';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -236,15 +236,13 @@ export default function CoursesPage() {
               <Card key={course.id} className="overflow-hidden hover:shadow-lg transition-shadow">
                 {/* Cover Image */}
                 <div className="h-48 bg-gradient-to-br from-brand-strong to-brand relative">
-                  {course.coverImage && (
-                    <Image
-                      src={course.coverImage}
-                      alt={course.title}
-                      fill
-                      sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-                      className="object-cover"
-                    />
-                  )}
+                  <CoverImage
+                    src={course.coverImage}
+                    alt={course.title}
+                    fill
+                    sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+                    className="object-cover"
+                  />
                   <div className="absolute top-4 right-4">{getStatusBadge(course.status)}</div>
                 </div>
 

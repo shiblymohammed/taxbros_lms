@@ -1,21 +1,36 @@
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttendanceSource, AttendanceStatus, RegisterStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { minutesOfDayInTimezone } from '../common/dates/institute-dates';
 import { parseTime, parseTimeWindow } from '../settings/settings.definitions';
 import { AttendanceService } from './attendance.service';
-import { checkPlace, placeRules, type Coordinates, type PlaceCheck } from './self-check';
+import {
+  AUTO_ABSENT_REMARK,
+  isAutoAbsent,
+  checkPlace,
+  placeRules,
+  type Coordinates,
+  type PlaceCheck,
+} from './self-check';
 
 /** "07:30" from minutes after midnight. */
-const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 /** YYYY-MM-DD of a @db.Date column. */
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * Self attendance:
- * - Staff check in and out themselves, on the institute network or at its location, within set hours.
+ * - Staff check in and out themselves from anywhere, within the check-in hours.
  * - A teacher starts self check-in on today's class register; while it is open, students on the
  *   register press Check in (with the place check when that setting is on). Closing check-in marks
  *   everyone else Absent.
@@ -26,7 +41,7 @@ export class SelfAttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
-    private readonly attendance: AttendanceService,
+    private readonly attendance: AttendanceService
   ) {}
 
   // ---------------------------------------------------------------- place
@@ -37,7 +52,8 @@ export class SelfAttendanceService {
         return new ForbiddenException({
           statusCode: 403,
           code: 'SELF_CHECK_IN_NOT_SET_UP',
-          message: 'Self check-in is not set up yet. An administrator needs to add the institute network or location in Settings.',
+          message:
+            'Self check-in is not set up yet. An administrator needs to add the institute network or location in Settings.',
         });
       case 'NEED_LOCATION':
         return new BadRequestException({
@@ -57,26 +73,25 @@ export class SelfAttendanceService {
     }
   }
 
-  /** What the app needs to know before asking for location. */
-  private async rules() {
-    const values = await this.settings.values();
-    const place = placeRules(values);
-    return { values, place, timezone: values.timezone };
-  }
-
   // ---------------------------------------------------------------- staff
 
   private async staffIdOf(user: { staffId?: string; role: string }): Promise<string> {
     if (!user.staffId) {
-      throw new ForbiddenException('Only staff accounts check in. Administrators without a staff profile have no attendance.');
+      throw new ForbiddenException(
+        'Only staff accounts check in. Administrators without a staff profile have no attendance.'
+      );
     }
     return user.staffId;
   }
 
-  /** Today's record and the check-in rules (staff "My attendance" screen). */
-  async staffToday(user: { staffId?: string; role: string }, ip: string, now = new Date()) {
+  /**
+   * Today's record and the check-in hours (staff "My attendance" screen). Staff check in from
+   * anywhere (no institute Wi-Fi or location needed); only the check-in hours apply.
+   */
+  async staffToday(user: { staffId?: string; role: string }, now = new Date()) {
     const staffId = await this.staffIdOf(user);
-    const { values, place, timezone } = await this.rules();
+    const values = await this.settings.values();
+    const timezone = values.timezone;
     const date = await this.settings.today(now);
     const record = await this.prisma.staffAttendance.findUnique({
       where: { staffId_attendanceDate: { staffId, attendanceDate: new Date(date) } },
@@ -89,15 +104,13 @@ export class SelfAttendanceService {
       window: { start: clock(window.start), end: clock(window.end) },
       lateAfter: values.staffLateAfter,
       open: minute >= window.start && minute <= window.end,
-      setUp: place.networks.length > 0 || !!place.location,
-      usesLocation: !!place.location,
-      onInstituteNetwork: checkPlace({ ...place, location: null }, ip).ok,
     };
   }
 
-  async staffCheckIn(user: { userId: string; staffId?: string; role: string }, ip: string, coords?: Coordinates | null, now = new Date()) {
+  async staffCheckIn(user: { userId: string; staffId?: string; role: string }, now = new Date()) {
     const staffId = await this.staffIdOf(user);
-    const { values, place, timezone } = await this.rules();
+    const values = await this.settings.values();
+    const timezone = values.timezone;
     const date = await this.settings.today(now);
     const attendanceDate = new Date(date);
 
@@ -106,10 +119,10 @@ export class SelfAttendanceService {
     });
     if (existing?.checkInAt) return this.staffRecordView(existing);
     if (existing) {
-      throw new ConflictException('Your attendance for today was already marked by an administrator.');
+      throw new ConflictException(
+        'Your attendance for today was already marked by an administrator.'
+      );
     }
-
-    if (place.networks.length === 0 && !place.location) throw this.placeError({ ok: false, reason: 'NOT_SET_UP' });
 
     const window = parseTimeWindow(values.staffCheckInWindow)!;
     const minute = minutesOfDayInTimezone(timezone, now);
@@ -121,9 +134,6 @@ export class SelfAttendanceService {
       });
     }
 
-    const check = checkPlace(place, ip, coords);
-    if (!check.ok) throw this.placeError(check);
-
     const lateAfter = parseTime(values.staffLateAfter) ?? window.end;
     const record = await this.prisma.staffAttendance.create({
       data: {
@@ -134,15 +144,13 @@ export class SelfAttendanceService {
         markedAt: now,
         source: AttendanceSource.SELF_CHECK_IN,
         checkInAt: now,
-        checkInVia: check.via,
       },
     });
     return this.staffRecordView(record);
   }
 
-  async staffCheckOut(user: { userId: string; staffId?: string; role: string }, ip: string, coords?: Coordinates | null, now = new Date()) {
+  async staffCheckOut(user: { userId: string; staffId?: string; role: string }, now = new Date()) {
     const staffId = await this.staffIdOf(user);
-    const { place } = await this.rules();
     const date = await this.settings.today(now);
     const record = await this.prisma.staffAttendance.findUnique({
       where: { staffId_attendanceDate: { staffId, attendanceDate: new Date(date) } },
@@ -150,10 +158,10 @@ export class SelfAttendanceService {
     if (!record?.checkInAt) throw new BadRequestException('Check in first.');
     if (record.checkOutAt) return this.staffRecordView(record);
 
-    const check = checkPlace(place, ip, coords);
-    if (!check.ok) throw this.placeError(check);
-
-    const updated = await this.prisma.staffAttendance.update({ where: { id: record.id }, data: { checkOutAt: now } });
+    const updated = await this.prisma.staffAttendance.update({
+      where: { id: record.id },
+      data: { checkOutAt: now },
+    });
     return this.staffRecordView(updated);
   }
 
@@ -182,22 +190,29 @@ export class SelfAttendanceService {
   private async todaysRegister(registerId: string, now = new Date()) {
     const register = await this.prisma.studentAttendanceRegister.findUnique({
       where: { id: registerId },
-      include: { class: { select: { name: true } }, attendanceRecords: { select: { studentId: true, status: true, markedAt: true, source: true } } },
+      include: {
+        class: { select: { name: true } },
+        attendanceRecords: {
+          select: { studentId: true, status: true, markedAt: true, source: true },
+        },
+      },
     });
     if (!register) throw new NotFoundException(`Register with ID ${registerId} not found`);
     const today = await this.settings.today(now);
     return { register, today, isToday: dateOnly(register.attendanceDate) === today };
   }
 
-  /** Start (or restart) student self check-in on today's register. */
+  /**
+   * Start (or reopen) student self check-in on today's register. Reopening keeps the first
+   * opening time, so the Late rule still counts from when class check-in first opened.
+   */
   async startClassCheckIn(registerId: string, now = new Date()) {
     const { register, isToday } = await this.todaysRegister(registerId, now);
     if (!isToday) throw new BadRequestException("Self check-in only works on today's register.");
-    const reopening = !register.selfCheckInOpenedAt || !!register.selfCheckInClosedAt;
     await this.prisma.studentAttendanceRegister.update({
       where: { id: registerId },
       data: {
-        ...(reopening && { selfCheckInOpenedAt: now }),
+        ...(!register.selfCheckInOpenedAt && { selfCheckInOpenedAt: now }),
         selfCheckInClosedAt: null,
       },
     });
@@ -219,7 +234,8 @@ export class SelfAttendanceService {
       closedAt: register.selfCheckInClosedAt,
       lateAfterMinutes: Number(values.studentLateAfterMinutes),
       total: roster.length,
-      checkedIn: register.attendanceRecords.filter((r) => r.source === AttendanceSource.SELF_QR).length,
+      checkedIn: register.attendanceRecords.filter((r) => r.source === AttendanceSource.SELF_QR)
+        .length,
       marked: register.attendanceRecords.length,
     };
   }
@@ -243,7 +259,7 @@ export class SelfAttendanceService {
                 registerId,
                 studentId,
                 status: AttendanceStatus.ABSENT,
-                remarks: 'Did not check in',
+                remarks: AUTO_ABSENT_REMARK,
                 markedBy: closedByUserId,
                 markedAt: now,
                 source: AttendanceSource.MARKED,
@@ -254,13 +270,17 @@ export class SelfAttendanceService {
         : []),
     ]);
 
-    return this.attendance.openRegister({ classId: register.classId, attendanceDate: dateOnly(register.attendanceDate) });
+    return this.attendance.openRegister({
+      classId: register.classId,
+      attendanceDate: dateOnly(register.attendanceDate),
+    });
   }
 
   // ---------------------------------------------------------------- student
 
   private studentIdOf(user: { studentId?: string; role: string }): string {
-    if (user.role !== 'STUDENT' || !user.studentId) throw new ForbiddenException('Only students check in to classes.');
+    if (user.role !== 'STUDENT' || !user.studentId)
+      throw new ForbiddenException('Only students check in to classes.');
     return user.studentId;
   }
 
@@ -271,9 +291,21 @@ export class SelfAttendanceService {
     const values = await this.settings.values();
     const registers = await this.prisma.studentAttendanceRegister.findMany({
       where: { attendanceDate: new Date(today) },
-      include: { class: { select: { name: true } }, attendanceRecords: { where: { studentId }, select: { status: true, markedAt: true, source: true } } },
+      include: {
+        class: { select: { name: true } },
+        attendanceRecords: {
+          where: { studentId },
+          select: { status: true, markedAt: true, source: true, remarks: true },
+        },
+      },
     });
     const mine = registers.filter((r) => (r.rosterSnapshot as string[]).includes(studentId));
+    // While check-in is open again, an automatic "did not check in" Absent shows as not checked in yet
+    const markOf = (r: (typeof mine)[number]) => {
+      const mark = r.attendanceRecords[0];
+      const open = !!r.selfCheckInOpenedAt && !r.selfCheckInClosedAt;
+      return mark && open && isAutoAbsent(mark) ? undefined : mark;
+    };
     return {
       date: today,
       requiresPlace: values.studentNetworkCheck === 'on',
@@ -282,9 +314,9 @@ export class SelfAttendanceService {
         registerId: r.id,
         className: r.class.name,
         open: !!r.selfCheckInOpenedAt && !r.selfCheckInClosedAt,
-        status: r.attendanceRecords[0]?.status ?? null,
-        markedAt: r.attendanceRecords[0]?.markedAt ?? null,
-        selfMarked: r.attendanceRecords[0]?.source === AttendanceSource.SELF_QR,
+        status: markOf(r)?.status ?? null,
+        markedAt: markOf(r)?.markedAt ?? null,
+        selfMarked: markOf(r)?.source === AttendanceSource.SELF_QR,
       })),
     };
   }
@@ -294,7 +326,7 @@ export class SelfAttendanceService {
     input: { registerId: string },
     ip: string,
     coords?: Coordinates | null,
-    now = new Date(),
+    now = new Date()
   ) {
     const studentId = this.studentIdOf(user);
     const nowMs = now.getTime();
@@ -324,8 +356,16 @@ export class SelfAttendanceService {
     const existing = await this.prisma.studentAttendance.findUnique({
       where: { registerId_studentId: { registerId: register.id, studentId } },
     });
-    if (existing) {
-      return { className: register.class.name, date: today, status: existing.status, markedAt: existing.markedAt, alreadyMarked: true };
+    // An automatic Absent from closing check-in can still be replaced while check-in is open again
+    const replacing = !!existing && isAutoAbsent(existing);
+    if (existing && !replacing) {
+      return {
+        className: register.class.name,
+        date: today,
+        status: existing.status,
+        markedAt: existing.markedAt,
+        alreadyMarked: true,
+      };
     }
 
     const values = await this.settings.values();
@@ -336,17 +376,38 @@ export class SelfAttendanceService {
 
     const lateAfterMs = Number(values.studentLateAfterMinutes) * 60_000;
     const late = nowMs - register.selfCheckInOpenedAt!.getTime() > lateAfterMs;
+    const mark = {
+      status: late ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
+      markedBy: user.userId,
+      markedAt: now,
+      source: AttendanceSource.SELF_QR,
+    };
+    if (replacing) {
+      // Only if the automatic Absent is still there (the teacher may have changed it meanwhile)
+      const { count } = await this.prisma.studentAttendance.updateMany({
+        where: {
+          id: existing!.id,
+          status: AttendanceStatus.ABSENT,
+          remarks: AUTO_ABSENT_REMARK,
+          source: AttendanceSource.MARKED,
+        },
+        data: { ...mark, remarks: null },
+      });
+      const latest = await this.prisma.studentAttendance.findUnique({
+        where: { registerId_studentId: { registerId: register.id, studentId } },
+      });
+      return {
+        className: register.class.name,
+        date: today,
+        status: latest!.status,
+        markedAt: latest!.markedAt,
+        alreadyMarked: count === 0,
+      };
+    }
     let record;
     try {
       record = await this.prisma.studentAttendance.create({
-        data: {
-          registerId: register.id,
-          studentId,
-          status: late ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
-          markedBy: user.userId,
-          markedAt: now,
-          source: AttendanceSource.SELF_QR,
-        },
+        data: { registerId: register.id, studentId, ...mark },
       });
     } catch (err) {
       // Marked at the same moment (the teacher closed check-in or saved the register): keep that mark
@@ -354,8 +415,20 @@ export class SelfAttendanceService {
       const marked = await this.prisma.studentAttendance.findUnique({
         where: { registerId_studentId: { registerId: register.id, studentId } },
       });
-      return { className: register.class.name, date: today, status: marked!.status, markedAt: marked!.markedAt, alreadyMarked: true };
+      return {
+        className: register.class.name,
+        date: today,
+        status: marked!.status,
+        markedAt: marked!.markedAt,
+        alreadyMarked: true,
+      };
     }
-    return { className: register.class.name, date: today, status: record.status, markedAt: record.markedAt, alreadyMarked: false };
+    return {
+      className: register.class.name,
+      date: today,
+      status: record.status,
+      markedAt: record.markedAt,
+      alreadyMarked: false,
+    };
   }
 }

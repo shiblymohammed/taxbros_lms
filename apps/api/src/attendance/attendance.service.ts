@@ -1,18 +1,15 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarkStaffAttendanceDto } from './dto/mark-staff-attendance.dto';
 import { MarkStudentAttendanceDto } from './dto/mark-student-attendance.dto';
 import { OpenRegisterDto } from './dto/open-register.dto';
 import { GetStaffAttendanceQueryDto } from './dto/get-staff-attendance-query.dto';
-import { AttendanceSource, RegisterStatus } from '@prisma/client';
+import { AttendanceSource, AttendanceStatus, RegisterStatus } from '@prisma/client';
+import { AUTO_ABSENT_REMARK } from './self-check';
 
 /**
  * Attendance Service
- * 
+ *
  * Handles attendance operations:
  * - Open/retrieve student attendance registers
  * - Mark student attendance (upsert based on registerId + studentId)
@@ -26,10 +23,10 @@ export class AttendanceService {
 
   /**
    * Open or retrieve attendance register
-   * 
+   *
    * If register exists: retrieve with all student attendance records
    * If register doesn't exist: create with frozen roster snapshot
-   * 
+   *
    * @param dto - Class ID and attendance date
    * @returns Register with student roster and attendance status
    */
@@ -117,9 +114,7 @@ export class AttendanceService {
     // Build response with attendance status
     const studentsWithAttendance = studentIds.map((studentId) => {
       const student = studentMap.get(studentId);
-      const attendance = register.attendanceRecords.find(
-        (a) => a.studentId === studentId,
-      );
+      const attendance = register.attendanceRecords.find((a) => a.studentId === studentId);
 
       return {
         studentId: studentId,
@@ -146,11 +141,11 @@ export class AttendanceService {
 
   /**
    * Mark student attendance
-   * 
+   *
    * Upserts attendance records for students in a register
    * Updates register status from DRAFT to SAVED
    * Allows corrections by updating existing records
-   * 
+   *
    * @param registerId - UUID of the attendance register
    * @param dto - Array of attendance marks
    * @param markedByUserId - User ID of the person marking attendance
@@ -159,7 +154,7 @@ export class AttendanceService {
   async markStudentAttendance(
     registerId: string,
     dto: MarkStudentAttendanceDto,
-    markedByUserId: string,
+    markedByUserId: string
   ) {
     // Verify register exists
     const register = await this.prisma.studentAttendanceRegister.findUnique({
@@ -179,9 +174,7 @@ export class AttendanceService {
     // Validate that all students in marks are in the frozen roster
     for (const mark of dto.marks) {
       if (!rosterSnapshot.includes(mark.studentId)) {
-        throw new BadRequestException(
-          `Student ${mark.studentId} is not in the register roster`,
-        );
+        throw new BadRequestException(`Student ${mark.studentId} is not in the register roster`);
       }
     }
 
@@ -210,10 +203,26 @@ export class AttendanceService {
           // A teacher's correction replaces a student's own check-in
           source: AttendanceSource.MARKED,
         },
-      }),
+      })
     );
 
     await Promise.all(upsertPromises);
+
+    // A teacher correcting an automatic Absent: drop the "Did not check in" remark it came with
+    // (a remark the teacher typed is kept)
+    const corrected = dto.marks
+      .filter(
+        (m) =>
+          m.status !== AttendanceStatus.ABSENT &&
+          (m.remarks === undefined || m.remarks.trim() === AUTO_ABSENT_REMARK)
+      )
+      .map((m) => m.studentId);
+    if (corrected.length > 0) {
+      await this.prisma.studentAttendance.updateMany({
+        where: { registerId, studentId: { in: corrected }, remarks: AUTO_ABSENT_REMARK },
+        data: { remarks: null },
+      });
+    }
 
     // Update register status to SAVED if it was DRAFT
     if (register.status === RegisterStatus.DRAFT) {
@@ -230,21 +239,17 @@ export class AttendanceService {
     });
   }
 
-
   /**
    * Mark staff attendance
-   * 
+   *
    * Upserts attendance record based on (staffId, attendanceDate) unique constraint
    * Allows corrections by updating existing records
-   * 
+   *
    * @param dto - Staff attendance data
    * @param markedByUserId - User ID of the person marking attendance
    * @returns Created or updated staff attendance record
    */
-  async markStaffAttendance(
-    dto: MarkStaffAttendanceDto,
-    markedByUserId: string,
-  ) {
+  async markStaffAttendance(dto: MarkStaffAttendanceDto, markedByUserId: string) {
     // Verify staff exists and is active
     const staff = await this.prisma.staff.findUnique({
       where: { id: dto.staffId },
@@ -256,9 +261,7 @@ export class AttendanceService {
     }
 
     if (staff.user.status !== 'ACTIVE') {
-      throw new BadRequestException(
-        `Cannot mark attendance for inactive staff member`,
-      );
+      throw new BadRequestException(`Cannot mark attendance for inactive staff member`);
     }
 
     // Parse the date string to ensure it's in the correct format
@@ -321,12 +324,12 @@ export class AttendanceService {
 
   /**
    * Get staff attendance records with filtering
-   * 
+   *
    * Supports filtering by:
    * - Date range (dateFrom, dateTo)
    * - Specific staff member (staffId)
    * - Attendance status (PRESENT, ABSENT, LATE)
-   * 
+   *
    * @param query - Filter parameters
    * @returns Array of attendance records
    */
@@ -389,17 +392,13 @@ export class AttendanceService {
 
   /**
    * Get attendance for a specific staff member
-   * 
+   *
    * @param staffId - Staff member ID
    * @param dateFrom - Optional start date
    * @param dateTo - Optional end date
    * @returns Array of attendance records for the staff member
    */
-  async getStaffMemberAttendance(
-    staffId: string,
-    dateFrom?: string,
-    dateTo?: string,
-  ) {
+  async getStaffMemberAttendance(staffId: string, dateFrom?: string, dateTo?: string) {
     // Verify staff exists
     const staff = await this.prisma.staff.findUnique({
       where: { id: staffId },

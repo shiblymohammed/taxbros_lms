@@ -12,6 +12,7 @@ describe('filterNav (quick page search)', () => {
     expect(filterNav(ADMIN_NAV, 'attendance').map((i) => i.label)).toEqual([
       'Attendance Tracker',
       'Class Register',
+      'Attendance Records',
       'Staff Attendance',
       'Reports',
     ]);

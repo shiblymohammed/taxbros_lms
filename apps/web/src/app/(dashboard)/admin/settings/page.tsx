@@ -111,9 +111,10 @@ export default function SettingsPage() {
                 <div className="pt-4">
                   <h2 className="text-lg font-bold">Self attendance</h2>
                   <p className="text-sm text-gray-600">
-                    Staff check in and out themselves, and students check in to a class with the
-                    code their teacher shows. Set the institute Wi-Fi address, its location, or
-                    both: a check-in counts when either matches.
+                    Staff check in and out themselves from anywhere, within the staff check-in
+                    hours. Students press Check in when their teacher opens check-in. The institute
+                    Wi-Fi address and location below are only used when &quot;Students must also be
+                    at the institute&quot; is on.
                   </p>
                 </div>
               )}

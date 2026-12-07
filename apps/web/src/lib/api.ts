@@ -640,6 +640,12 @@ export const quizzesApi = {
     return response.data;
   },
 
+  /** Every attempt of the signed-in student, newest first (one request for all quizzes). */
+  async getMyAttempts(): Promise<QuizAttemptSummary[]> {
+    const response = await apiClient.get('/quizzes/attempts/mine');
+    return response.data;
+  },
+
   async getQuizAttempts(quizId: string): Promise<QuizAttemptSummary[]> {
     const response = await apiClient.get(`/quizzes/${quizId}/attempts`);
     return response.data;

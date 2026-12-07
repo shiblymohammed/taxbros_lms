@@ -24,6 +24,7 @@ describe('AttendanceService', () => {
     },
     studentAttendance: {
       upsert: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     staff: {
       findUnique: jest.fn(),
@@ -716,6 +717,31 @@ describe('AttendanceService', () => {
 
       // Status should remain SAVED (not reverted to DRAFT)
       expect(mockPrismaService.studentAttendanceRegister.update).not.toHaveBeenCalled();
+    });
+
+    it("clears the automatic 'Did not check in' remark when a teacher corrects the mark", async () => {
+      mockPrismaService.studentAttendanceRegister.findUnique.mockResolvedValue(mockRegister);
+      mockPrismaService.studentAttendance.upsert.mockResolvedValue({});
+      mockPrismaService.studentAttendanceRegister.update.mockResolvedValue({ ...mockRegister, status: RegisterStatus.SAVED });
+      mockPrismaService.class.findUnique.mockResolvedValue(mockClass);
+      mockPrismaService.student.findMany.mockResolvedValue(mockStudents);
+      mockPrismaService.studentAttendance.updateMany.mockClear();
+
+      await service.markStudentAttendance(
+        'register-1',
+        {
+          marks: [
+            { studentId: 'student-1', status: AttendanceStatus.PRESENT, remarks: 'Did not check in' },
+            { studentId: 'student-2', status: AttendanceStatus.LATE, remarks: 'Bus was late' },
+          ],
+        },
+        'admin-1',
+      );
+
+      expect(mockPrismaService.studentAttendance.updateMany).toHaveBeenCalledWith({
+        where: { registerId: 'register-1', studentId: { in: ['student-1'] }, remarks: 'Did not check in' },
+        data: { remarks: null },
+      });
     });
 
     it('should allow partial marking', async () => {

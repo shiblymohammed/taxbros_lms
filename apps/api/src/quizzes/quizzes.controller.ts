@@ -30,7 +30,7 @@ import { ForbiddenException } from '@nestjs/common';
 
 /**
  * Quizzes Controller
- * 
+ *
  * Provides endpoints for:
  * - POST /quizzes - Create quiz (admin only)
  * - GET /quizzes - List all quizzes (with filters)
@@ -40,12 +40,12 @@ import { ForbiddenException } from '@nestjs/common';
  * - POST /quizzes/:id/questions - Add question to quiz (admin only)
  * - PATCH /questions/:id - Update question (admin only)
  * - DELETE /questions/:id - Delete question (admin only)
- * 
+ *
  * Requirements:
  * - R23: Quiz creation and configuration
  * - R24: Quiz question management
  * - R25: Quiz access with answer masking
- * 
+ *
  * Access Control:
  * - POST, PATCH, DELETE: ADMINISTRATOR role required
  * - GET /quizzes: Students see only PUBLISHED quizzes
@@ -71,14 +71,14 @@ export class QuizzesController {
 
   /**
    * Create a new quiz
-   * 
+   *
    * POST /quizzes
-   * 
+   *
    * Requirements:
    * - R23.1: Create quiz with title, passMark, totalMarks
    * - R23.2: Validate attachmentType and corresponding ID
    * - R23.3: Set passMark and totalMarks
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Post()
@@ -88,47 +88,53 @@ export class QuizzesController {
   create(@Body() createQuizDto: CreateQuizWithQuestionsDto, @Req() req: any) {
     // Check if questions are included
     if (createQuizDto.questions && createQuizDto.questions.length > 0) {
-      return this.quizzesService.createWithQuestions(
-        createQuizDto,
-        req.user.userId,
-      );
+      return this.quizzesService.createWithQuestions(createQuizDto, req.user.userId);
     }
     return this.quizzesService.create(createQuizDto, req.user.userId);
   }
 
   /**
    * Get detailed view of a single quiz attempt
-   * 
+   *
    * GET /quizzes/attempts/:id
-   * 
+   *
    * Requirements:
    * - R26: Quiz attempt review
    * - Task 40: Detail view with questions, answers, correct answers
    * - Task 40: Display score, passed status, submitted timestamp
-   * 
+   *
    * Access:
    * - Students can only view their own attempts
    * - Admins/staff can view any attempt
    */
+  /**
+   * Every quiz attempt of the signed-in student, newest first, in one request (the student
+   * dashboard, Tests and Performance pages used to ask once per quiz).
+   */
+  @Get('attempts/mine')
+  @Roles(UserRole.STUDENT)
+  getMyAttempts(@Req() req: any) {
+    if (req.user.role !== UserRole.STUDENT) {
+      throw new ForbiddenException('Only students have their own quiz attempts');
+    }
+    return this.quizzesService.getStudentAttempts(quizActorId(req.user));
+  }
+
   @Get('attempts/:id')
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.STUDENT)
   getAttemptDetail(@Param('id') attemptId: string, @Req() req: any) {
-    return this.quizzesService.getAttemptDetail(
-      attemptId,
-      quizActorId(req.user),
-      req.user.role,
-    );
+    return this.quizzesService.getAttemptDetail(attemptId, quizActorId(req.user), req.user.role);
   }
 
   /**
    * List all quizzes with optional filters
-   * 
+   *
    * GET /quizzes?status=PUBLISHED&attachmentType=COURSE&courseId=xxx
-   * 
+   *
    * Requirements:
    * - R23: Support filtering by status, attachmentType, etc.
    * - R25: Students see only PUBLISHED quizzes
-   * 
+   *
    * Access:
    * - Students see only PUBLISHED quizzes
    * - Admins see all quizzes based on filter
@@ -143,15 +149,15 @@ export class QuizzesController {
 
   /**
    * Get single quiz with details
-   * 
+   *
    * GET /quizzes/:id
-   * 
+   *
    * Requirements:
    * - R24: Return quiz with questions
    * - R25: Mask correctAnswer field for students
    * - Task 38: Validate student enrollment before access
    * - Task 38: Filter by status (PUBLISHED for students)
-   * 
+   *
    * Access: All authenticated users
    * Note: Students cannot see correct answers
    */
@@ -163,13 +169,13 @@ export class QuizzesController {
 
   /**
    * Update quiz details
-   * 
+   *
    * PATCH /quizzes/:id
-   * 
+   *
    * Requirements:
    * - R23.6: Update quiz fields
    * - R23.7: Publish quiz (status → PUBLISHED)
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Patch(':id')
@@ -181,12 +187,12 @@ export class QuizzesController {
 
   /**
    * Publish a quiz
-   * 
+   *
    * PATCH /quizzes/:id/publish
-   * 
+   *
    * Requirements:
    * - R23.9: Publish quiz (status → PUBLISHED)
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Patch(':id/publish')
@@ -198,12 +204,12 @@ export class QuizzesController {
 
   /**
    * Delete a quiz
-   * 
+   *
    * DELETE /quizzes/:id
-   * 
+   *
    * Requirements:
    * - R23: Admin can delete quizzes
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Delete(':id')
@@ -216,54 +222,48 @@ export class QuizzesController {
 
   /**
    * Add a question to a quiz
-   * 
+   *
    * POST /quizzes/:id/questions
-   * 
+   *
    * Requirements:
    * - R24.1: Create question with options
    * - R24.2: Validate correctAnswer matches option ID
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Post(':id/questions')
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermission(StaffPermissionType.MANAGE_COURSES)
   @HttpCode(HttpStatus.CREATED)
-  addQuestion(
-    @Param('id') quizId: string,
-    @Body() createQuestionDto: CreateQuestionDto,
-  ) {
+  addQuestion(@Param('id') quizId: string, @Body() createQuestionDto: CreateQuestionDto) {
     return this.quizzesService.addQuestion(quizId, createQuestionDto);
   }
 
   /**
    * Update a question
-   * 
+   *
    * PATCH /questions/:id
-   * 
+   *
    * Requirements:
    * - R24.4: Update question fields
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Patch('/questions/:id')
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermission(StaffPermissionType.MANAGE_COURSES)
-  updateQuestion(
-    @Param('id') id: string,
-    @Body() updateQuestionDto: UpdateQuestionDto,
-  ) {
+  updateQuestion(@Param('id') id: string, @Body() updateQuestionDto: UpdateQuestionDto) {
     return this.quizzesService.updateQuestion(id, updateQuestionDto);
   }
 
   /**
    * Delete a question
-   * 
+   *
    * DELETE /questions/:id
-   * 
+   *
    * Requirements:
    * - R24: Admin can delete questions
-   * 
+   *
    * Access: ADMINISTRATOR only
    */
   @Delete('/questions/:id')
@@ -276,9 +276,9 @@ export class QuizzesController {
 
   /**
    * Submit quiz answers for scoring
-   * 
+   *
    * POST /quizzes/:id/submit
-   * 
+   *
    * Requirements:
    * - R25.3: Validate all questions have answers
    * - R25.4: Calculate score by comparing to correctAnswer
@@ -286,11 +286,11 @@ export class QuizzesController {
    * - R25.6: Set passed flag to FALSE when score < passMark
    * - R25.9: Store answers as JSON array
    * - R25.10: Return score and passed status immediately
-   * 
+   *
    * Task 39: Quiz submission and scoring endpoint
-   * 
+   *
    * Access: STUDENT only
-   * 
+   *
    * Response:
    * - score: Total marks earned
    * - passed: True if score >= passMark
@@ -300,24 +300,20 @@ export class QuizzesController {
   @Post(':id/submit')
   @Roles(UserRole.STUDENT)
   @HttpCode(HttpStatus.OK)
-  submitQuiz(
-    @Param('id') quizId: string,
-    @Body() submitQuizDto: SubmitQuizDto,
-    @Req() req: any,
-  ) {
+  submitQuiz(@Param('id') quizId: string, @Body() submitQuizDto: SubmitQuizDto, @Req() req: any) {
     return this.quizzesService.submitQuiz(quizId, quizActorId(req.user), submitQuizDto);
   }
 
   /**
    * Get all attempts for a quiz
-   * 
+   *
    * GET /quizzes/:id/attempts?studentId=xxx
-   * 
+   *
    * Requirements:
    * - R26: Quiz attempt history
    * - Task 40: List view of attempts
    * - Task 40: Filter by studentId for admin, own attempts for students
-   * 
+   *
    * Access:
    * - Students see only their own attempts
    * - Admins/staff can see all attempts or filter by studentId
@@ -327,13 +323,13 @@ export class QuizzesController {
   getQuizAttempts(
     @Param('id') quizId: string,
     @Query('studentId') studentId: string | undefined,
-    @Req() req: any,
+    @Req() req: any
   ) {
     return this.quizzesService.getQuizAttempts(
       quizId,
       quizActorId(req.user),
       req.user.role,
-      studentId,
+      studentId
     );
   }
 }

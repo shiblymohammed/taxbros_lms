@@ -4,12 +4,14 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { isAdminRole } from '../auth/role-helpers';
 import { SettingsService } from './settings.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 
 /**
  * Institute settings (R6).
- * - GET /settings: any signed-in user (the app needs the timezone and name to show dates).
+ * - GET /settings: administrators get every setting; everyone else signed in gets only the
+ *   timezone and institute name (the app needs them to show dates), without who changed them.
  * - PATCH /settings/:key: administrators only; staff and students get 403 (R6.4, R6.5).
  */
 @ApiTags('settings')
@@ -20,8 +22,8 @@ export class SettingsController {
   constructor(private readonly settings: SettingsService) {}
 
   @Get()
-  findAll() {
-    return this.settings.findAll();
+  findAll(@Request() req: any) {
+    return this.settings.findAll({ publicOnly: !isAdminRole(req.user?.role) });
   }
 
   @Patch(':key')

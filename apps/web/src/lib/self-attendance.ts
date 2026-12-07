@@ -23,9 +23,6 @@ export interface StaffToday {
   window: { start: string; end: string };
   lateAfter: string;
   open: boolean;
-  setUp: boolean;
-  usesLocation: boolean;
-  onInstituteNetwork: boolean;
 }
 
 export interface ClassCheckInState {
@@ -69,10 +66,10 @@ export const selfAttendanceApi = {
 
   staffToday: async (): Promise<StaffToday> =>
     (await apiClient.get('/attendance/self/staff/today')).data,
-  staffCheckIn: async (coords?: Coordinates | null): Promise<StaffSelfRecord> =>
-    (await apiClient.post('/attendance/self/staff/check-in', coords ?? {})).data,
-  staffCheckOut: async (coords?: Coordinates | null): Promise<StaffSelfRecord> =>
-    (await apiClient.post('/attendance/self/staff/check-out', coords ?? {})).data,
+  staffCheckIn: async (): Promise<StaffSelfRecord> =>
+    (await apiClient.post('/attendance/self/staff/check-in')).data,
+  staffCheckOut: async (): Promise<StaffSelfRecord> =>
+    (await apiClient.post('/attendance/self/staff/check-out')).data,
 
   startClass: async (registerId: string): Promise<ClassCheckInState> =>
     (await apiClient.post(`/attendance/student/registers/${registerId}/self-check-in/start`)).data,

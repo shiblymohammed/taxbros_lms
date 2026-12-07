@@ -204,7 +204,10 @@ function QuizEditor() {
   const deleteQuiz = async () => {
     setBusy(true);
     try {
-      await quizAdminApi.remove(quiz.id);
+      const result = await quizAdminApi.remove(quiz.id);
+      if (result?.archived) {
+        toast({ title: 'Quiz archived instead of deleted', description: result.message });
+      }
       returnTo(backHref);
       router.replace(backHref);
     } catch (err) {

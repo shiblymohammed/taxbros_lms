@@ -98,42 +98,63 @@ export function useStudentOverview(): StudentOverview {
         });
         const studentId = await getMyStudentId();
         if (!studentId) throw new Error('No student profile found for this user');
-        const { data: progress } = await apiClient.get<StudentProgress>(`/students/${studentId}/progress`);
+        const { data: progress } = await apiClient.get<StudentProgress>(
+          `/students/${studentId}/progress`
+        );
         const courses = progress.courses.filter((c) => c.enrollmentStatus !== 'DROPPED');
         const titles = new Map(courses.map((c) => [c.courseId, c.courseTitle]));
 
         const courseEntriesLoad = Promise.all(
           courses.map(async (c): Promise<[string, CourseLesson[], CourseQuiz[]]> => {
             try {
-              const { data } = await apiClient.get<{ lessons?: CourseLesson[]; quizzes?: CourseQuiz[] }>(`/courses/${c.courseId}/progress`);
+              const { data } = await apiClient.get<{
+                lessons?: CourseLesson[];
+                quizzes?: CourseQuiz[];
+              }>(`/courses/${c.courseId}/progress`);
               return [c.courseId, data.lessons ?? [], data.quizzes ?? []];
             } catch {
               return [c.courseId, [], []];
             }
-          }),
+          })
         );
 
-        const quizzesLoad = allQuizzesLoad.then((all) =>
-          Promise.all(
-            all
-              .filter((q) => {
-                const id = courseOf(q);
-                return !!id && titles.has(id);
-              })
-              .map(async (quiz): Promise<StudentQuiz> => {
-                const attempts = await quizzesApi.getQuizAttempts(quiz.id).catch(() => [] as QuizAttemptSummary[]);
-                const best = attempts.reduce<QuizAttemptSummary | undefined>((b, a) => (!b || a.score > b.score ? a : b), undefined);
-                return {
-                  ...quiz,
-                  courseTitle: titles.get(courseOf(quiz)!) ?? '',
-                  attempts,
-                  attemptCount: attempts.length,
-                  bestScore: best?.score,
-                  bestPercent: best && quiz.totalMarks > 0 ? Math.round((best.score / quiz.totalMarks) * 100) : undefined,
-                  passed: attempts.some((a) => a.passed),
-                };
-              }),
-          ),
+        // All of the student's attempts in one request, grouped by quiz (was one request per quiz)
+        const attemptsLoad = quizzesApi
+          .getMyAttempts()
+          .catch(() => [] as QuizAttemptSummary[])
+          .then((rows) => {
+            const byQuiz = new Map<string, QuizAttemptSummary[]>();
+            for (const a of rows) byQuiz.set(a.quizId, [...(byQuiz.get(a.quizId) ?? []), a]);
+            return byQuiz;
+          });
+        const quizzesLoad = Promise.all([allQuizzesLoad, attemptsLoad]).then(
+          ([all, attemptsByQuiz]) =>
+            Promise.all(
+              all
+                .filter((q) => {
+                  const id = courseOf(q);
+                  return !!id && titles.has(id);
+                })
+                .map(async (quiz): Promise<StudentQuiz> => {
+                  const attempts = attemptsByQuiz.get(quiz.id) ?? [];
+                  const best = attempts.reduce<QuizAttemptSummary | undefined>(
+                    (b, a) => (!b || a.score > b.score ? a : b),
+                    undefined
+                  );
+                  return {
+                    ...quiz,
+                    courseTitle: titles.get(courseOf(quiz)!) ?? '',
+                    attempts,
+                    attemptCount: attempts.length,
+                    bestScore: best?.score,
+                    bestPercent:
+                      best && quiz.totalMarks > 0
+                        ? Math.round((best.score / quiz.totalMarks) * 100)
+                        : undefined,
+                    passed: attempts.some((a) => a.passed),
+                  };
+                })
+            )
         );
 
         const [courseEntries, quizzes] = await Promise.all([courseEntriesLoad, quizzesLoad]);
@@ -151,7 +172,11 @@ export function useStudentOverview(): StudentOverview {
       } catch (err) {
         const e = err as { response?: { data?: { message?: string } }; message?: string };
         if (!cancelled) {
-          setState((s) => ({ ...s, loading: false, error: e.response?.data?.message || e.message || 'Failed to load your dashboard' }));
+          setState((s) => ({
+            ...s,
+            loading: false,
+            error: e.response?.data?.message || e.message || 'Failed to load your dashboard',
+          }));
         }
       }
     })();
@@ -173,40 +198,70 @@ export type NextStep =
   | { kind: 'lesson'; lesson: CourseLesson; href: string; title: string; moduleTitle: string }
   | { kind: 'quiz'; quiz: CourseQuiz; href: string; title: string; moduleTitle: string };
 
-export function nextStep(courseId: string, lessons: CourseLesson[] | undefined, quizzes: CourseQuiz[] | undefined): NextStep | undefined {
+export function nextStep(
+  courseId: string,
+  lessons: CourseLesson[] | undefined,
+  quizzes: CourseQuiz[] | undefined
+): NextStep | undefined {
   const all = lessons ?? [];
   const gates = (quizzes ?? []).filter((q) => q.afterVideo);
-  const quizStep = (q: CourseQuiz, moduleTitle: string): NextStep => ({ kind: 'quiz', quiz: q, href: `/student/quizzes/${q.quizId}`, title: q.title, moduleTitle });
+  const quizStep = (q: CourseQuiz, moduleTitle: string): NextStep => ({
+    kind: 'quiz',
+    quiz: q,
+    href: `/student/quizzes/${q.quizId}`,
+    title: q.title,
+    moduleTitle,
+  });
   for (const mod of groupByModule(all)) {
     for (const lesson of mod.lessons) {
       if (lesson.status !== 'COMPLETED') {
-        return { kind: 'lesson', lesson, href: `/student/courses/${courseId}/lessons/${lesson.lessonId}`, title: lesson.lessonTitle, moduleTitle: mod.title };
+        return {
+          kind: 'lesson',
+          lesson,
+          href: `/student/courses/${courseId}/lessons/${lesson.lessonId}`,
+          title: lesson.lessonTitle,
+          moduleTitle: mod.title,
+        };
       }
-      const pending = gates.find((q) => q.attachmentType === 'LESSON' && q.lessonId === lesson.lessonId && !q.passed);
+      const pending = gates.find(
+        (q) => q.attachmentType === 'LESSON' && q.lessonId === lesson.lessonId && !q.passed
+      );
       if (pending) return quizStep(pending, mod.title);
     }
     const moduleId = mod.lessons[0]?.moduleId;
-    const pendingModule = gates.find((q) => q.attachmentType === 'MODULE' && !!moduleId && q.moduleId === moduleId && !q.passed);
+    const pendingModule = gates.find(
+      (q) => q.attachmentType === 'MODULE' && !!moduleId && q.moduleId === moduleId && !q.passed
+    );
     if (pendingModule) return quizStep(pendingModule, mod.title);
   }
   return undefined;
 }
 
 /** Lesson and module quizzes of one lesson / module, for listing them in the course outline. */
-export function quizzesAfter(quizzes: CourseQuiz[] | undefined, at: { lessonId?: string; moduleId?: string }): CourseQuiz[] {
+export function quizzesAfter(
+  quizzes: CourseQuiz[] | undefined,
+  at: { lessonId?: string; moduleId?: string }
+): CourseQuiz[] {
   return (quizzes ?? []).filter((q) =>
-    at.lessonId ? q.attachmentType === 'LESSON' && q.lessonId === at.lessonId : q.attachmentType === 'MODULE' && q.moduleId === at.moduleId,
+    at.lessonId
+      ? q.attachmentType === 'LESSON' && q.lessonId === at.lessonId
+      : q.attachmentType === 'MODULE' && q.moduleId === at.moduleId
   );
 }
 
 /** Short sentence for a lock: "Watch “X” first" / "Pass “Quiz” first". */
-export function blockerText(b: Blocker | null | undefined, fallback = 'Finish the previous step first'): string {
+export function blockerText(
+  b: Blocker | null | undefined,
+  fallback = 'Finish the previous step first'
+): string {
   if (!b) return fallback;
   return b.kind === 'QUIZ' ? `Pass “${b.title}” first` : `Watch “${b.title}” first`;
 }
 
 /** Lessons grouped by module, keeping the API's order; numbers are 1-based for "3.2"-style labels. */
-export function groupByModule(lessons: CourseLesson[]): Array<{ number: number; title: string; lessons: CourseLesson[] }> {
+export function groupByModule(
+  lessons: CourseLesson[]
+): Array<{ number: number; title: string; lessons: CourseLesson[] }> {
   const groups: Array<{ number: number; title: string; lessons: CourseLesson[] }> = [];
   for (const lesson of lessons) {
     const last = groups.at(-1);
@@ -242,7 +297,9 @@ export function testAverage(quizzes: StudentQuiz[]): number | undefined {
 }
 
 /** Average best score per course (the "subject-wise performance" bars). */
-export function subjectScores(quizzes: StudentQuiz[]): Array<{ courseTitle: string; percent: number }> {
+export function subjectScores(
+  quizzes: StudentQuiz[]
+): Array<{ courseTitle: string; percent: number }> {
   const byCourse = new Map<string, number[]>();
   for (const q of quizzes) {
     if (q.bestPercent === undefined) continue;

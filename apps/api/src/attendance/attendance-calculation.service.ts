@@ -78,6 +78,7 @@ export class AttendanceCalculationService {
       {
         studentId: string;
         classId: string;
+        className: string;
         presentCount: number;
         lateCount: number;
         absentCount: number;
@@ -97,6 +98,7 @@ export class AttendanceCalculationService {
           studentAttendanceMap.set(key, {
             studentId,
             classId: register.classId,
+            className: register.class.name,
             presentCount: 0,
             lateCount: 0,
             absentCount: 0,
@@ -134,22 +136,18 @@ export class AttendanceCalculationService {
     // Convert to array and fetch student details
     const results: MonthlyAttendanceStats[] = [];
 
-    for (const stats of studentAttendanceMap.values()) {
-      const student = await this.prisma.student.findUnique({
-        where: { id: stats.studentId },
-        include: {
-          classEnrollments: {
-            where: {
-              classId: stats.classId,
-              status: 'ACTIVE',
-            },
-            include: {
-              class: true,
-            },
-          },
-        },
-      });
+    // Every student on these registers, in one query (was one query per student)
+    const studentIds = [...new Set([...studentAttendanceMap.values()].map((s) => s.studentId))];
+    const students = studentIds.length
+      ? await this.prisma.student.findMany({
+          where: { id: { in: studentIds } },
+          select: { id: true, firstName: true, lastName: true, admissionId: true },
+        })
+      : [];
+    const studentById = new Map(students.map((s) => [s.id, s]));
 
+    for (const stats of studentAttendanceMap.values()) {
+      const student = studentById.get(stats.studentId);
       if (!student) continue;
 
       const unmarkedCount = stats.unmarkedDates.size;
@@ -161,8 +159,8 @@ export class AttendanceCalculationService {
           ? Math.round((100 * (stats.presentCount + stats.lateCount)) / denominator)
           : null;
 
-      const classEnrollment = student.classEnrollments[0];
-      const className = classEnrollment?.class.name || 'Unknown';
+      // The register's class (a student who has since left the class still shows its name)
+      const className = stats.className;
 
       results.push({
         id: student.id,

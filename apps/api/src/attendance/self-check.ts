@@ -16,7 +16,11 @@ export interface Coordinates {
   longitude: number;
 }
 
-export function placeRules(values: { attendanceNetworks: string; attendanceLocation: string; attendanceRadiusMeters: string }): PlaceRules {
+export function placeRules(values: {
+  attendanceNetworks: string;
+  attendanceLocation: string;
+  attendanceRadiusMeters: string;
+}): PlaceRules {
   return {
     networks: splitList(values.attendanceNetworks),
     location: values.attendanceLocation.trim() ? parseLatLng(values.attendanceLocation) : null,
@@ -35,7 +39,9 @@ export function normalizeIp(ip: string | undefined | null): string {
 export function ipAllowed(ip: string, networks: string[]): boolean {
   const address = normalizeIp(ip);
   if (!address) return false;
-  return networks.some((n) => (n.endsWith('.') || n.endsWith(':') ? address.startsWith(n) : address === normalizeIp(n)));
+  return networks.some((n) =>
+    n.endsWith('.') || n.endsWith(':') ? address.startsWith(n) : address === normalizeIp(n)
+  );
 }
 
 /** Great-circle distance in metres (haversine). */
@@ -44,18 +50,25 @@ export function distanceMeters(a: Coordinates, b: Coordinates): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const dLat = rad(b.latitude - a.latitude);
   const dLng = rad(b.longitude - a.longitude);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 export type PlaceCheck =
   | { ok: true; via: 'network' | 'location' }
-  | { ok: false; reason: 'NOT_SET_UP' | 'NEED_LOCATION' | 'NOT_AT_INSTITUTE'; distanceMeters?: number };
+  | {
+      ok: false;
+      reason: 'NOT_SET_UP' | 'NEED_LOCATION' | 'NOT_AT_INSTITUTE';
+      distanceMeters?: number;
+    };
 
 /** At the institute = on one of its networks, or within the allowed distance of its location. */
 export function checkPlace(rules: PlaceRules, ip: string, coords?: Coordinates | null): PlaceCheck {
   if (rules.networks.length === 0 && !rules.location) return { ok: false, reason: 'NOT_SET_UP' };
-  if (rules.networks.length > 0 && ipAllowed(ip, rules.networks)) return { ok: true, via: 'network' };
+  if (rules.networks.length > 0 && ipAllowed(ip, rules.networks))
+    return { ok: true, via: 'network' };
   if (rules.location) {
     if (!coords) return { ok: false, reason: 'NEED_LOCATION' };
     const d = distanceMeters(rules.location, coords);
@@ -63,4 +76,18 @@ export function checkPlace(rules: PlaceRules, ip: string, coords?: Coordinates |
     return { ok: false, reason: 'NOT_AT_INSTITUTE', distanceMeters: Math.round(d) };
   }
   return { ok: false, reason: 'NOT_AT_INSTITUTE' };
+}
+
+/** Remark on the Absent marks made when a teacher closes check-in */
+export const AUTO_ABSENT_REMARK = 'Did not check in';
+
+/** An Absent that closing check-in added automatically (not one a teacher chose) */
+export function isAutoAbsent(mark: {
+  status: string;
+  remarks: string | null;
+  source: string;
+}): boolean {
+  return (
+    mark.status === 'ABSENT' && mark.remarks === AUTO_ABSENT_REMARK && mark.source === 'MARKED'
+  );
 }

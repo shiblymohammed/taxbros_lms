@@ -56,23 +56,23 @@ export class SelfAttendanceController {
   @Roles(UserRole.STAFF)
   @ApiOperation({ summary: 'My attendance today and the check-in rules (staff)' })
   staffToday(@Request() req: any) {
-    return this.selfAttendance.staffToday(req.user, ipOf(req));
+    return this.selfAttendance.staffToday(req.user);
   }
 
   @Post('self/staff/check-in')
   @Roles(UserRole.STAFF)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Check in for today (staff, at the institute)' })
-  staffCheckIn(@Body() dto: LocationDto, @Request() req: any) {
-    return this.selfAttendance.staffCheckIn(req.user, ipOf(req), coordsOf(dto));
+  staffCheckIn(@Request() req: any) {
+    return this.selfAttendance.staffCheckIn(req.user);
   }
 
   @Post('self/staff/check-out')
   @Roles(UserRole.STAFF)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Check out for today (staff, at the institute)' })
-  staffCheckOut(@Body() dto: LocationDto, @Request() req: any) {
-    return this.selfAttendance.staffCheckOut(req.user, ipOf(req), coordsOf(dto));
+  staffCheckOut(@Request() req: any) {
+    return this.selfAttendance.staffCheckOut(req.user);
   }
 
   // ---- Teacher: class check-in session

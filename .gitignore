@@ -60,3 +60,6 @@ apps/api/storage/
 # Logs
 logs/
 *.log
+
+# Local demo/test database (audit demo data); holds a password
+.env.demo
