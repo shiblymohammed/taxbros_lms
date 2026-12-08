@@ -21,7 +21,7 @@ function Brand({ large = false }: { large?: boolean }) {
       />
       <span className={large ? 'mt-3' : ''}>
         <span className={`block font-display font-extrabold tracking-wide text-white ${large ? 'text-3xl' : 'text-xl'}`}>TAXBROS</span>
-        <span className="block text-[11px] font-medium uppercase tracking-[0.3em] text-white/70">by Acharya Institute</span>
+        <span className="block text-[11px] font-medium uppercase tracking-[0.3em] text-white/70">by Acharya Professional Accountants</span>
       </span>
     </div>
   );
@@ -58,7 +58,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </ul>
         </div>
 
-        <p className="relative text-xs text-white/60">© TAXBROS · Acharya Institute</p>
+        <p className="relative text-xs text-white/60">© TAXBROS · Acharya Professional Accountants</p>
       </aside>
 
       <main className="flex min-h-screen flex-col bg-canvas lg:items-center lg:justify-center lg:px-8 lg:py-10">

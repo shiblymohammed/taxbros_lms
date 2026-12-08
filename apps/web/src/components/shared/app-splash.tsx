@@ -44,7 +44,7 @@ export function AppSplash() {
           <div className="app-splash__bar">
             <span />
           </div>
-          <p>by Acharya Institute</p>
+          <p>by Acharya Professional Accountants</p>
         </div>
       </div>
       <AppSplashController />
