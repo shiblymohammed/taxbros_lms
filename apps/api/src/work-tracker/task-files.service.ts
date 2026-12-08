@@ -43,6 +43,7 @@ export const ALLOWED_EXTENSIONS = [
 /** Events after which a file of this kind can no longer be removed (it has been handed on) */
 const LOCKED_BY: Record<TaskFileKind, string[]> = {
   REFERENCE: [],
+  WORKING: [],
   SUBMISSION: ['SUBMIT'],
   CORRECTED: [
     'FORWARD',
@@ -55,6 +56,7 @@ const LOCKED_BY: Record<TaskFileKind, string[]> = {
 
 const KIND_LABEL: Record<TaskFileKind, string> = {
   REFERENCE: 'Reference',
+  WORKING: 'Working file',
   SUBMISSION: 'Submission',
   CORRECTED: 'Corrected file',
 };
@@ -63,8 +65,9 @@ const KIND_LABEL: Record<TaskFileKind, string> = {
 export function uploadableKinds(actors: TaskActor[], status: TaskStatus): TaskFileKind[] {
   if (CLOSED_STATUSES.includes(status)) return [];
   const kinds: TaskFileKind[] = [];
-  if (actors.includes('ASSIGNER') || actors.includes('REVIEWER'))
-    kinds.push(TaskFileKind.REFERENCE);
+  if (actors.includes('ASSIGNER') || actors.includes('REVIEWER')) {
+    kinds.push(TaskFileKind.REFERENCE, TaskFileKind.WORKING);
+  }
   if (actors.includes('STUDENT') && STUDENT_QUEUE.includes(status))
     kinds.push(TaskFileKind.SUBMISSION);
   if (

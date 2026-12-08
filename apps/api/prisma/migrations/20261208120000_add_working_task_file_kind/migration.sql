@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "TaskFileKind" ADD VALUE IF NOT EXISTS 'WORKING';

@@ -752,6 +752,7 @@ model TaskEvent {
 
 enum TaskFileKind {
   REFERENCE // instructions / source documents from the assigner or reviewer
+  WORKING // working files / templates from the assigner or reviewer for the student to work on
   SUBMISSION // the student's work
   CORRECTED // the reviewer's or manager's corrected version
 }

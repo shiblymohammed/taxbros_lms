@@ -11,14 +11,19 @@ describe('work tracker files', () => {
     expect(uploadableKinds(['STUDENT'], TaskStatus.MANAGER_REVIEW)).toEqual([]);
   });
 
-  it('lets the reviewer add corrected files during review, and references any time the task is open', () => {
+  it('lets the reviewer add corrected files during review, and references/working files any time the task is open', () => {
     expect(uploadableKinds(['REVIEWER'], TaskStatus.STAFF_REVIEW)).toEqual([
       TaskFileKind.REFERENCE,
+      TaskFileKind.WORKING,
       TaskFileKind.CORRECTED,
     ]);
-    expect(uploadableKinds(['REVIEWER'], TaskStatus.IN_PROGRESS)).toEqual([TaskFileKind.REFERENCE]);
+    expect(uploadableKinds(['REVIEWER'], TaskStatus.IN_PROGRESS)).toEqual([
+      TaskFileKind.REFERENCE,
+      TaskFileKind.WORKING,
+    ]);
     expect(uploadableKinds(['REVIEWER'], TaskStatus.MANAGER_REVIEW)).toEqual([
       TaskFileKind.REFERENCE,
+      TaskFileKind.WORKING,
     ]);
   });
 

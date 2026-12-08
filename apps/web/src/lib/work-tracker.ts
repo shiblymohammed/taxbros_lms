@@ -67,7 +67,7 @@ export interface TaskEvent {
   actorName: string | null;
 }
 
-export type TaskFileKind = 'REFERENCE' | 'SUBMISSION' | 'CORRECTED';
+export type TaskFileKind = 'REFERENCE' | 'WORKING' | 'SUBMISSION' | 'CORRECTED';
 
 export interface TaskFile {
   id: string;
@@ -446,6 +446,7 @@ export const EVENT_LABEL: Record<string, string> = {
 
 export const FILE_KIND_LABEL: Record<TaskFileKind, string> = {
   REFERENCE: 'Reference documents',
+  WORKING: 'Working files',
   SUBMISSION: 'Student submission',
   CORRECTED: 'Corrected files',
 };

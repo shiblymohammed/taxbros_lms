@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -66,9 +73,10 @@ export default function NewTaskPage() {
   const [reviewerId, setReviewerId] = useState(SUPERVISOR_DEFAULT);
   const [saving, setSaving] = useState(false);
   const [refFiles, setRefFiles] = useState<File[]>([]);
+  const [workingFiles, setWorkingFiles] = useState<File[]>([]);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
 
-  const addFiles = (list: FileList | null) => {
+  const addFiles = (list: FileList | null, setter: Dispatch<SetStateAction<File[]>>) => {
     if (!list) return;
     const ok: File[] = [];
     const rejected: string[] = [];
@@ -82,7 +90,7 @@ export default function NewTaskPage() {
         rejected.push(f.name);
       } else ok.push(f);
     }
-    setRefFiles((prev) => [...prev, ...ok].slice(0, 10));
+    setter((prev) => [...prev, ...ok].slice(0, 10));
     setError(rejected.length ? `Skipped (type or size not allowed): ${rejected.join(', ')}` : null);
   };
   const [error, setError] = useState<string | null>(null);
@@ -139,14 +147,18 @@ export default function NewTaskPage() {
         ...(canPickReviewer &&
           reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
       });
-      // Reference documents go up right after the task exists
+      // Reference documents and working files go up right after the task exists
+      const uploads: Array<{ kind: 'REFERENCE' | 'WORKING'; file: File }> = [
+        ...refFiles.map((file) => ({ kind: 'REFERENCE' as const, file })),
+        ...workingFiles.map((file) => ({ kind: 'WORKING' as const, file })),
+      ];
       const failed: string[] = [];
-      for (const [i, f] of refFiles.entries()) {
-        setUploadNote(`Uploading ${i + 1} of ${refFiles.length}: ${f.name}`);
+      for (const [i, item] of uploads.entries()) {
+        setUploadNote(`Uploading ${i + 1} of ${uploads.length}: ${item.file.name}`);
         try {
-          await workTasksApi.uploadFile(task.id, 'REFERENCE', f);
+          await workTasksApi.uploadFile(task.id, item.kind, item.file);
         } catch {
-          failed.push(f.name);
+          failed.push(item.file.name);
         }
       }
       setUploadNote(null);
@@ -314,13 +326,13 @@ export default function NewTaskPage() {
                 multiple
                 accept={FILE_ACCEPT}
                 onChange={(e) => {
-                  addFiles(e.target.files);
+                  addFiles(e.target.files, setRefFiles);
                   e.target.value = '';
                 }}
                 className="h-auto py-2"
               />
               <p className="text-xs text-slate-500">
-                Excel, PDF, Word, CSV or images, up to {MAX_FILE_MB} MB each (10 files at most).
+                Source documents or guidelines (Excel, PDF, Word, CSV or images), up to {MAX_FILE_MB} MB each (10 files at most).
               </p>
               {refFiles.length > 0 && (
                 <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
@@ -334,6 +346,44 @@ export default function NewTaskPage() {
                         type="button"
                         className="text-xs text-red-700 hover:underline"
                         onClick={() => setRefFiles(refFiles.filter((_, j) => j !== i))}
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="working-files">Working files (optional)</Label>
+              <Input
+                id="working-files"
+                type="file"
+                multiple
+                accept={FILE_ACCEPT}
+                onChange={(e) => {
+                  addFiles(e.target.files, setWorkingFiles);
+                  e.target.value = '';
+                }}
+                className="h-auto py-2"
+              />
+              <p className="text-xs text-slate-500">
+                Working sheets, templates or starter files for the student to edit and work on, up to {MAX_FILE_MB} MB each (10 files at most).
+              </p>
+              {workingFiles.length > 0 && (
+                <ul className="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
+                  {workingFiles.map((f, i) => (
+                    <li
+                      key={`${f.name}-${i}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span className="truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        className="text-xs text-red-700 hover:underline"
+                        onClick={() => setWorkingFiles(workingFiles.filter((_, j) => j !== i))}
                         aria-label={`Remove ${f.name}`}
                       >
                         Remove

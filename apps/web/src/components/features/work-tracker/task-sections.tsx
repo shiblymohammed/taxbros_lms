@@ -35,9 +35,10 @@ import {
   type TaskFileKind,
 } from '@/lib/work-tracker';
 
-const KIND_ORDER: TaskFileKind[] = ['REFERENCE', 'SUBMISSION', 'CORRECTED'];
+const KIND_ORDER: TaskFileKind[] = ['REFERENCE', 'WORKING', 'SUBMISSION', 'CORRECTED'];
 const UPLOAD_LABEL: Record<TaskFileKind, string> = {
   REFERENCE: 'Add reference document',
+  WORKING: 'Add working file',
   SUBMISSION: 'Upload my work',
   CORRECTED: 'Upload corrected file',
 };
@@ -179,15 +180,15 @@ export function FilesCard({
                     key={f.id}
                     className={cn(
                       'flex items-center gap-3 p-3',
-                      i > 0 && kind !== 'REFERENCE' && 'bg-slate-50/60'
+                      i > 0 && kind !== 'REFERENCE' && kind !== 'WORKING' && 'bg-slate-50/60'
                     )}
                   >
                     <FileIcon name={f.fileName} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-900">
                         {f.fileName}{' '}
-                        {/* Reference documents are separate files; submissions and corrections are versions */}
-                        {kind !== 'REFERENCE' && (
+                        {/* Reference and working files are separate files; submissions and corrections are versions */}
+                        {kind !== 'REFERENCE' && kind !== 'WORKING' && (
                           <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                             v{f.version}
                             {i === 0 && files.length > 1 ? ' · latest' : ''}
