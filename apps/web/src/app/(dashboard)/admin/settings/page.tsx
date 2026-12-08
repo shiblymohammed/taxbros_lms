@@ -48,6 +48,41 @@ export default function SettingsPage() {
       .catch(() => setMyAddress(null));
   }, []);
 
+  // Fill the institute location from this device's GPS (the administrator stands at the institute)
+  const [locating, setLocating] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const fillThisLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationNote('This browser cannot share its location. Type the latitude and longitude.');
+      return;
+    }
+    setLocating(true);
+    setLocationNote(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        setDraft((p) => ({
+          ...p,
+          attendanceLocation: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+        }));
+        setLocationNote(
+          `Filled in (accurate to about ${Math.round(accuracy)} m). Press Save to keep it.` +
+            (accuracy > 100
+              ? ' That is not very accurate: try again near a window or outdoors, or with GPS on.'
+              : '')
+        );
+        setLocating(false);
+      },
+      () => {
+        setLocationNote(
+          'Location was refused or is unavailable. Allow location for this site, or type the latitude and longitude.'
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 }
+    );
+  };
+
   const timezone = settings?.find((s) => s.key === 'timezone')?.value ?? 'Asia/Kolkata';
   const zones = useMemo(() => timezoneOptions(timezone), [timezone]);
 
@@ -112,9 +147,11 @@ export default function SettingsPage() {
                   <h2 className="text-lg font-bold">Self attendance</h2>
                   <p className="text-sm text-gray-600">
                     Staff check in and out themselves from anywhere, within the staff check-in
-                    hours. Students press Check in when their teacher opens check-in. The institute
-                    Wi-Fi address and location below are only used when &quot;Students must also be
-                    at the institute&quot; is on.
+                    hours. Students press Check in when their teacher opens check-in, or are checked
+                    in as soon as they open the app when &quot;Automatic student check-in&quot; is
+                    on. The institute Wi-Fi address and location below are only used when
+                    &quot;Students must also be at the institute&quot; is on. Set them while you are
+                    at the institute: use the buttons under each box.
                   </p>
                 </div>
               )}
@@ -177,6 +214,18 @@ export default function SettingsPage() {
                             On: only on the institute Wi-Fi or at its location
                           </option>
                         </select>
+                      ) : s.key === 'studentAutoCheckIn' ? (
+                        <select
+                          id={inputId}
+                          value={draft[s.key] ?? 'off'}
+                          onChange={(e) => setDraft((p) => ({ ...p, [s.key]: e.target.value }))}
+                          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        >
+                          <option value="off">Off: students press Check in</option>
+                          <option value="on">
+                            On: students are checked in when they open the app
+                          </option>
+                        </select>
                       ) : (
                         <Input
                           id={inputId}
@@ -228,6 +277,28 @@ export default function SettingsPage() {
                       (only if you are on the institute Wi-Fi now; then Save).
                     </p>
                   )}
+                  {s.key === 'attendanceLocation' && (
+                    <p className="mt-2 text-xs text-gray-600">
+                      <button
+                        type="button"
+                        disabled={locating}
+                        className="-my-1 inline-block px-1 py-1 font-semibold text-brand-strong underline disabled:opacity-60"
+                        onClick={fillThisLocation}
+                      >
+                        {locating ? 'Finding your location…' : "Use this device's location"}
+                      </button>{' '}
+                      (only while you are at the institute; then Save).
+                      {locationNote && <span className="block pt-1">{locationNote}</span>}
+                    </p>
+                  )}
+                  {s.key === 'studentAutoCheckIn' &&
+                    draft.studentAutoCheckIn === 'on' &&
+                    draft.studentNetworkCheck !== 'on' && (
+                      <p className="mt-2 text-xs text-amber-700">
+                        &quot;Students must also be at the institute&quot; is off, so students would
+                        be checked in from anywhere as soon as they open the app.
+                      </p>
+                    )}
                   {errors[s.key] && (
                     <p role="alert" className="mt-2 text-sm text-red-700">
                       {errors[s.key]}

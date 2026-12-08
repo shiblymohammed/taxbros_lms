@@ -41,6 +41,8 @@ export interface ClassCheckInState {
 export interface StudentToday {
   date: string;
   requiresPlace: boolean;
+  /** Check students in as soon as they open the app while check-in is open (setting) */
+  autoCheckIn: boolean;
   usesLocation: boolean;
   classes: Array<{
     registerId: string;

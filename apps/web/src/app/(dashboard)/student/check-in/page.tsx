@@ -7,13 +7,12 @@ import { PageContainer } from '@/components/layout/page-header';
 import { getApiErrorMessage } from '@/lib/lab-validation';
 import { useInstituteTimezone } from '@/lib/institute-time';
 import {
-  apiErrorCode,
   clockTime,
-  currentLocation,
   selfAttendanceApi,
   type StudentCheckInResult,
   type StudentToday,
 } from '@/lib/self-attendance';
+import { studentCheckInHere } from '@/lib/student-check-in';
 import { cn } from '@/lib/utils';
 import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
@@ -88,17 +87,7 @@ function CheckIn() {
     setBusyId(registerId);
     setError(null);
     try {
-      let coords = usesLocation ? await currentLocation() : null;
-      let result: StudentCheckInResult;
-      try {
-        result = await selfAttendanceApi.studentCheckIn(registerId, coords);
-      } catch (err) {
-        if (apiErrorCode(err) !== 'LOCATION_REQUIRED' || coords) throw err;
-        coords = await currentLocation();
-        if (!coords) throw err;
-        result = await selfAttendanceApi.studentCheckIn(registerId, coords);
-      }
-      setDone(result);
+      setDone(await studentCheckInHere(registerId, usesLocation));
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -118,7 +107,9 @@ function CheckIn() {
         <p className="text-sm text-slate-500">
           {checkedIn
             ? 'Your attendance is marked for the classes open now.'
-            : 'When your teacher opens check-in, press Check in for your class.'}
+            : today?.autoCheckIn
+              ? 'When your teacher opens check-in, you are checked in automatically. If that does not work, press Check in.'
+              : 'When your teacher opens check-in, press Check in for your class.'}
         </p>
       </div>
 

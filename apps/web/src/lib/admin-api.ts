@@ -372,6 +372,7 @@ export type SettingKey =
   | 'staffLateAfter'
   | 'studentLateAfterMinutes'
   | 'studentNetworkCheck'
+  | 'studentAutoCheckIn'
   // Work tracker
   | 'maxStudentsPerStaff'
   | 'workEmails'
@@ -399,6 +400,7 @@ export const ATTENDANCE_SETTING_KEYS: SettingKey[] = [
   'staffLateAfter',
   'studentLateAfterMinutes',
   'studentNetworkCheck',
+  'studentAutoCheckIn',
 ];
 
 export interface InstituteSetting {

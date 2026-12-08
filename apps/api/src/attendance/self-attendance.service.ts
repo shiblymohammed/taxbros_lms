@@ -309,6 +309,7 @@ export class SelfAttendanceService {
     return {
       date: today,
       requiresPlace: values.studentNetworkCheck === 'on',
+      autoCheckIn: values.studentAutoCheckIn === 'on',
       usesLocation: values.studentNetworkCheck === 'on' && !!placeRules(values).location,
       classes: mine.map((r) => ({
         registerId: r.id,

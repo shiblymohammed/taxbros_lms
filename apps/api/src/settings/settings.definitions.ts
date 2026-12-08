@@ -91,6 +91,14 @@ export const SETTING_DEFINITIONS = {
     defaultValue: 'off',
     validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
   },
+  studentAutoCheckIn: {
+    label: 'Automatic student check-in',
+    description:
+      '"on": while check-in is open, students are checked in as soon as they open the app, with no button to press (the Check in button stays as a backup). ' +
+      'Use it with "Students must also be at the institute" on, so only students on the institute Wi-Fi or at its location are checked in.',
+    defaultValue: 'off',
+    validate: (v: string) => (v === 'on' || v === 'off' ? null : 'Enter on or off'),
+  },
   maxStudentsPerStaff: {
     label: 'Students per supervisor',
     description:

@@ -20,6 +20,7 @@ import StudentCheckInPage from './page';
 const today = (classes: Partial<StudentToday['classes'][number]>[]): StudentToday => ({
   date: '2026-12-04',
   requiresPlace: false,
+  autoCheckIn: false,
   usesLocation: false,
   classes: classes.map((c, i) => ({
     registerId: `reg-${i + 1}`,
