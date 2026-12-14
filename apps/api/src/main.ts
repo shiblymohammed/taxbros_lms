@@ -5,7 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import helmet from 'helmet';
 import { join } from 'path';
 import { AppLogger } from './common/logging/app-logger.service';
@@ -53,7 +52,7 @@ async function bootstrap() {
   app.setGlobalPrefix(apiPrefix);
 
   // Allow JSON backups up to 25 MB for Super Admin database restore
-  app.use(json({ limit: '25mb' }));
+  app.useBodyParser('json', { limit: '25mb' });
 
   // Enable cookie parsing middleware
   app.use(cookieParser());
