@@ -63,11 +63,40 @@ const ROLE_LABEL: Record<UserRole, string> = {
   STUDENT: 'Student',
 };
 
-const STATUS_STYLE: Record<UserStatus, string> = {
-  ACTIVE: 'bg-green-100 text-green-800',
-  INACTIVE: 'bg-gray-200 text-gray-700',
-  PENDING: 'bg-amber-100 text-amber-800',
+const ROLE_BADGE_STYLE: Record<UserRole, string> = {
+  SUPER_ADMIN: 'border border-teal-200 bg-teal-50 text-teal-800',
+  ADMINISTRATOR: 'border border-indigo-200 bg-indigo-50 text-indigo-800',
+  MANAGER: 'border border-violet-200 bg-violet-50 text-violet-800',
+  STAFF: 'border border-sky-200 bg-sky-50 text-sky-800',
+  STUDENT: 'border border-slate-200 bg-slate-100 text-slate-700',
 };
+
+const AVATAR_STYLE: Record<UserRole, string> = {
+  SUPER_ADMIN: 'bg-[#0f4c5c] text-white',
+  ADMINISTRATOR: 'bg-indigo-100 text-indigo-800',
+  MANAGER: 'bg-violet-100 text-violet-800',
+  STAFF: 'bg-sky-100 text-sky-800',
+  STUDENT: 'bg-teal-50 text-[#0f4c5c] ring-1 ring-inset ring-teal-200/80',
+};
+
+const STATUS_STYLE: Record<UserStatus, string> = {
+  ACTIVE: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
+  INACTIVE: 'border border-slate-200 bg-slate-100 text-slate-600',
+  PENDING: 'border border-amber-200 bg-amber-50 text-amber-800',
+};
+
+const STATUS_DOT: Record<UserStatus, string> = {
+  ACTIVE: 'bg-emerald-500',
+  INACTIVE: 'bg-slate-400',
+  PENDING: 'bg-amber-500',
+};
+
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 type Confirm = { kind: 'deactivate' | 'reset'; user: AdminUser } | null;
 
@@ -438,151 +467,420 @@ export default function UsersPage() {
 
           {loading && users.length === 0 ? (
             <div className="space-y-3" aria-busy="true">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-16 animate-pulse rounded-lg bg-gray-100" />
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-16 animate-pulse rounded-xl bg-slate-100" />
               ))}
             </div>
           ) : users.length === 0 ? (
-            <p className="py-12 text-center text-gray-500">No users match these filters.</p>
+            <div className="rounded-xl border border-dashed border-slate-200 py-14 text-center text-sm text-slate-500">
+              No users match these filters.
+            </div>
           ) : (
-            <ul
-              className={`divide-y rounded-lg border ${loading ? 'tb-refreshing' : ''}`}
-              aria-busy={loading}
-            >
-              {users.map((user) => {
-                const profileId = user.studentProfile?.admissionId ?? user.staffProfile?.staffId;
-                const isSelf = me?.id === user.id;
-                const isSuper = user.role === 'SUPER_ADMIN';
-                const busy = busyId === user.id;
-                return (
-                  <li
-                    key={user.id}
-                    className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
-                  >
-                    <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2 font-medium text-gray-900">
-                        <span className="truncate">{displayName(user)}</span>
-                        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
-                          {ROLE_LABEL[user.role]}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[user.status]}`}
+            <>
+              {/* Desktop Structured Data Table */}
+              <div
+                className={`hidden overflow-x-auto rounded-xl border border-slate-200/90 bg-white md:block ${
+                  loading ? 'tb-refreshing' : ''
+                }`}
+                aria-busy={loading}
+              >
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="px-4 py-3">User</th>
+                      <th className="px-4 py-3">Role</th>
+                      <th className="px-4 py-3">ID &amp; Details</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {users.map((user) => {
+                      const name = displayName(user);
+                      const profileId =
+                        user.studentProfile?.admissionId ?? user.staffProfile?.staffId;
+                      const isSelf = me?.id === user.id;
+                      const isSuper = user.role === 'SUPER_ADMIN';
+                      const busy = busyId === user.id;
+                      const canEdit = !isSuper && !(isStaffUser && isSelf);
+                      const canResetOrToggle = !isSelf && !isSuper;
+                      const canDelete =
+                        !isSelf &&
+                        (user.role === 'STUDENT' || user.role === 'STAFF') &&
+                        manageable.includes(user.role);
+
+                      return (
+                        <tr
+                          key={user.id}
+                          className="transition-colors hover:bg-slate-50/75"
                         >
+                          {/* User Avatar + Name + Email */}
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-3">
+                              <div
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${AVATAR_STYLE[user.role]}`}
+                                aria-hidden="true"
+                              >
+                                {initialsFor(name)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="truncate font-semibold text-slate-900">
+                                    {name}
+                                  </span>
+                                  {isSelf && (
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                      you
+                                    </span>
+                                  )}
+                                  {user.mustChangePassword && (
+                                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+                                      Temp password
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate text-xs text-slate-500">{user.email}</p>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Role Badge */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGE_STYLE[user.role]}`}
+                            >
+                              {ROLE_LABEL[user.role]}
+                            </span>
+                          </td>
+
+                          {/* ID & Department/Designation */}
+                          <td className="px-4 py-3.5">
+                            {profileId ? (
+                              <div className="min-w-0">
+                                <span className="font-mono text-xs font-semibold text-slate-700">
+                                  {profileId}
+                                </span>
+                                {user.staffProfile && (
+                                  <p className="mt-0.5 truncate text-xs text-slate-500">
+                                    {user.staffProfile.designation}, {user.staffProfile.department}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </td>
+
+                          {/* Status Pill */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[user.status]}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[user.status]}`}
+                                aria-hidden="true"
+                              />
+                              {user.status.charAt(0) + user.status.slice(1).toLowerCase()}
+                            </span>
+                          </td>
+
+                          {/* Aligned Right-Hand Actions */}
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {busy && <InlineWave className="mr-1 text-slate-400" />}
+
+                              {/* Slot 1: Edit (fixed width for vertical alignment) */}
+                              {canEdit ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 w-[74px] justify-center gap-1.5 border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setEditing(user);
+                                    setFormOpen(true);
+                                  }}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" /> Edit
+                                </Button>
+                              ) : (
+                                <span className="inline-block w-[74px]" aria-hidden="true" />
+                              )}
+
+                              {/* Slot 2: Profile (Student) OR Permissions (Staff/Manager) — fixed width */}
+                              {user.studentProfile ? (
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 w-[108px] justify-center gap-1.5 border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                >
+                                  <Link href={`/admin/students/${user.studentProfile.id}`}>
+                                    <IdCard className="h-3.5 w-3.5" /> Profile
+                                  </Link>
+                                </Button>
+                              ) : user.staffProfile && !isStaffUser ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 w-[108px] justify-center gap-1.5 border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setPermissionsFor({
+                                      staffProfileId: user.staffProfile!.id,
+                                      name,
+                                    })
+                                  }
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" /> Permissions
+                                </Button>
+                              ) : (
+                                <span className="inline-block w-[108px]" aria-hidden="true" />
+                              )}
+
+                              <span
+                                className="mx-1 h-5 w-px bg-slate-200"
+                                aria-hidden="true"
+                              />
+
+                              {/* Slot 3: Reset Password icon button */}
+                              {canResetOrToggle ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                  disabled={busy}
+                                  title="Reset password"
+                                  aria-label={`Reset password for ${name}`}
+                                  onClick={() => setConfirm({ kind: 'reset', user })}
+                                >
+                                  <KeyRound className="h-4 w-4" />
+                                </Button>
+                              ) : (
+                                <span className="inline-block h-8 w-8" aria-hidden="true" />
+                              )}
+
+                              {/* Slot 4: Deactivate / Activate icon button */}
+                              {canResetOrToggle ? (
+                                user.status === 'ACTIVE' ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+                                    disabled={busy}
+                                    title="Deactivate account"
+                                    aria-label={`Deactivate ${name}`}
+                                    onClick={() => setConfirm({ kind: 'deactivate', user })}
+                                  >
+                                    <UserX className="h-4 w-4" />
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                                    disabled={busy}
+                                    title="Activate account"
+                                    aria-label={`Activate ${name}`}
+                                    onClick={() => activate(user)}
+                                  >
+                                    <UserCheck className="h-4 w-4" />
+                                  </Button>
+                                )
+                              ) : (
+                                <span className="inline-block h-8 w-8" aria-hidden="true" />
+                              )}
+
+                              {/* Slot 5: Permanent Delete icon button (fixed spacer when not deletable) */}
+                              {canDelete ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                  disabled={busy}
+                                  title="Delete user permanently"
+                                  aria-label={`Delete ${name}`}
+                                  onClick={() =>
+                                    setToDelete({
+                                      id: user.id,
+                                      name,
+                                      role: user.role as DeletableUser['role'],
+                                    })
+                                  }
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              ) : (
+                                <span className="inline-block h-8 w-8" aria-hidden="true" />
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked Cards */}
+              <ul
+                className={`divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white md:hidden ${
+                  loading ? 'tb-refreshing' : ''
+                }`}
+                aria-busy={loading}
+              >
+                {users.map((user) => {
+                  const name = displayName(user);
+                  const profileId = user.studentProfile?.admissionId ?? user.staffProfile?.staffId;
+                  const isSelf = me?.id === user.id;
+                  const isSuper = user.role === 'SUPER_ADMIN';
+                  const busy = busyId === user.id;
+                  return (
+                    <li key={user.id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${AVATAR_STYLE[user.role]}`}
+                            aria-hidden="true"
+                          >
+                            {initialsFor(name)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">
+                              {name} {isSelf && <span className="text-xs text-slate-400">(you)</span>}
+                            </p>
+                            <p className="truncate text-xs text-slate-500">{user.email}</p>
+                            {profileId && (
+                              <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                                {profileId}
+                                {user.staffProfile &&
+                                  ` · ${user.staffProfile.designation}, ${user.staffProfile.department}`}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[user.status]}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[user.status]}`}
+                            aria-hidden="true"
+                          />
                           {user.status.charAt(0) + user.status.slice(1).toLowerCase()}
                         </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE_STYLE[user.role]}`}
+                        >
+                          {ROLE_LABEL[user.role]}
+                        </span>
                         {user.mustChangePassword && (
-                          <span className="rounded-full bg-brand-soft/50 px-2 py-0.5 text-xs text-brand-strong">
-                            Must change password
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+                            Temp password
                           </span>
                         )}
-                        {isSelf && <span className="text-xs text-gray-500">(you)</span>}
-                      </p>
-                      <p className="truncate text-sm text-gray-500">
-                        {user.email}
-                        {profileId && ` · ${profileId}`}
-                        {user.staffProfile &&
-                          ` · ${user.staffProfile.designation}, ${user.staffProfile.department}`}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {busy && <InlineWave className="self-center text-gray-400" />}
-                      {!isSuper && !(isStaffUser && isSelf) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          disabled={busy}
-                          onClick={() => {
-                            setEditing(user);
-                            setFormOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-4 w-4" /> Edit
-                        </Button>
-                      )}
-                      {user.studentProfile && (
-                        <Button asChild variant="outline" size="sm" className="gap-1.5">
-                          <Link href={`/admin/students/${user.studentProfile.id}`}>
-                            <IdCard className="h-4 w-4" /> Profile
-                          </Link>
-                        </Button>
-                      )}
-                      {user.staffProfile && !isStaffUser && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          disabled={busy}
-                          onClick={() =>
-                            setPermissionsFor({
-                              staffProfileId: user.staffProfile!.id,
-                              name: displayName(user),
-                            })
-                          }
-                        >
-                          <ShieldCheck className="h-4 w-4" /> Permissions
-                        </Button>
-                      )}
-                      {!isSelf && !isSuper && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5"
-                          disabled={busy}
-                          onClick={() => setConfirm({ kind: 'reset', user })}
-                        >
-                          <KeyRound className="h-4 w-4" /> Reset password
-                        </Button>
-                      )}
-                      {!isSelf &&
-                        !isSuper &&
-                        (user.status === 'ACTIVE' ? (
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {busy && <InlineWave className="self-center text-slate-400" />}
+                        {!isSuper && !(isStaffUser && isSelf) && (
                           <Button
                             variant="outline"
                             size="sm"
-                            className="gap-1.5 text-red-700 hover:text-red-800"
+                            className="h-8 gap-1.5 text-xs"
                             disabled={busy}
-                            onClick={() => setConfirm({ kind: 'deactivate', user })}
+                            onClick={() => {
+                              setEditing(user);
+                              setFormOpen(true);
+                            }}
                           >
-                            <UserX className="h-4 w-4" /> Deactivate
+                            <Pencil className="h-3.5 w-3.5" /> Edit
                           </Button>
-                        ) : (
+                        )}
+                        {user.studentProfile && (
+                          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+                            <Link href={`/admin/students/${user.studentProfile.id}`}>
+                              <IdCard className="h-3.5 w-3.5" /> Profile
+                            </Link>
+                          </Button>
+                        )}
+                        {user.staffProfile && !isStaffUser && (
                           <Button
                             variant="outline"
                             size="sm"
-                            className="gap-1.5"
+                            className="h-8 gap-1.5 text-xs"
                             disabled={busy}
-                            onClick={() => activate(user)}
-                          >
-                            <UserCheck className="h-4 w-4" /> Activate
-                          </Button>
-                        ))}
-                      {/* Permanent delete: students and staff only, by anyone allowed to manage that account type */}
-                      {!isSelf &&
-                        (user.role === 'STUDENT' || user.role === 'STAFF') &&
-                        manageable.includes(user.role) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800"
-                            disabled={busy}
-                            aria-label={`Delete ${displayName(user)}`}
                             onClick={() =>
-                              setToDelete({
-                                id: user.id,
-                                name: displayName(user),
-                                role: user.role as DeletableUser['role'],
+                              setPermissionsFor({
+                                staffProfileId: user.staffProfile!.id,
+                                name,
                               })
                             }
                           >
-                            <Trash2 className="h-4 w-4" /> Delete
+                            <ShieldCheck className="h-3.5 w-3.5" /> Permissions
                           </Button>
                         )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                        {!isSelf && !isSuper && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs"
+                            disabled={busy}
+                            onClick={() => setConfirm({ kind: 'reset', user })}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" /> Reset password
+                          </Button>
+                        )}
+                        {!isSelf &&
+                          !isSuper &&
+                          (user.status === 'ACTIVE' ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1.5 text-xs text-amber-700"
+                              disabled={busy}
+                              onClick={() => setConfirm({ kind: 'deactivate', user })}
+                            >
+                              <UserX className="h-3.5 w-3.5" /> Deactivate
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1.5 text-xs text-emerald-700"
+                              disabled={busy}
+                              onClick={() => activate(user)}
+                            >
+                              <UserCheck className="h-3.5 w-3.5" /> Activate
+                            </Button>
+                          ))}
+                        {!isSelf &&
+                          (user.role === 'STUDENT' || user.role === 'STAFF') &&
+                          manageable.includes(user.role) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 gap-1.5 text-xs text-red-700 hover:bg-red-50"
+                              disabled={busy}
+                              onClick={() =>
+                                setToDelete({
+                                  id: user.id,
+                                  name,
+                                  role: user.role as DeletableUser['role'],
+                                })
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </Button>
+                          )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">

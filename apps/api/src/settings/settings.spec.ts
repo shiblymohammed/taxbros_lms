@@ -135,7 +135,7 @@ describe('SettingsService', () => {
 describe('SettingsController access (R6.4, R6.5)', () => {
   it('gives administrators every setting, and everyone else only the timezone and name', async () => {
     const settings = { findAll: jest.fn().mockResolvedValue([]) };
-    const controller = new SettingsController(settings as any);
+    const controller = new SettingsController(settings as any, {} as any);
     await controller.findAll({ user: { role: UserRole.SUPER_ADMIN } });
     await controller.findAll({ user: { role: UserRole.ADMINISTRATOR } });
     await controller.findAll({ user: { role: UserRole.STAFF } });

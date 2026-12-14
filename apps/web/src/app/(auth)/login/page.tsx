@@ -60,12 +60,20 @@ function LoginForm() {
     return () => window.clearInterval(timer);
   }, [waitUntil]);
 
-  // Already signed in: go straight to the right area
+  // Already signed in: go straight to the right area; otherwise ensure clean form state
+  // (Next.js App Router / Activity cache can preserve `submitting=true` across logout -> /login)
   useEffect(() => {
     const user = getStoredUser();
     if (getAccessToken() && user) {
       router.replace(safeRedirectPath(next, user.role));
+      return;
     }
+    setSubmitting(false);
+    setPassword('');
+    return () => {
+      setSubmitting(false);
+      setPassword('');
+    };
   }, [next, router]);
 
   const onSubmit = async (e: FormEvent) => {

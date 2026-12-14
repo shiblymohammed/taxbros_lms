@@ -414,10 +414,42 @@ export interface InstituteSetting {
   updatedAt: string | null;
 }
 
+export interface RestoreBackupResult {
+  restoredAt: string;
+  counts: Record<string, number>;
+}
+
+export interface CleanupDemoResult {
+  deletedUsers: number;
+  deletedClasses: number;
+  deletedCourses: number;
+  deletedQuizzes: number;
+  deletedTasks: number;
+}
+
 export const settingsApi = {
   list: async (): Promise<InstituteSetting[]> => (await apiClient.get('/settings')).data,
   update: async (key: SettingKey, value: string): Promise<InstituteSetting> =>
     (await apiClient.patch(`/settings/${key}`, { value })).data,
+  downloadBackup: async (): Promise<void> => {
+    const res = await apiClient.get<Blob>('/settings/backup', { responseType: 'blob' });
+    const disposition = res.headers?.['content-disposition'] as string | undefined;
+    const match = disposition?.match(/filename="?([^"]+)"?/);
+    const filename =
+      match?.[1] || `taxbros-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  restoreBackup: async (payload: unknown): Promise<RestoreBackupResult> =>
+    (await apiClient.post('/settings/restore', payload)).data,
+  cleanupDemo: async (): Promise<CleanupDemoResult> =>
+    (await apiClient.post('/settings/cleanup-demo')).data,
 };
 
 /** Every IANA timezone the browser knows, with the institute default first. */

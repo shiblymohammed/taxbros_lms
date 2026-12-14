@@ -1,12 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Save } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { DatabaseBackup, Download, Save, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { getStoredUser } from '@/lib/auth';
 import {
   ATTENDANCE_SETTING_KEYS,
   WORK_TRACKER_SETTING_KEYS,
@@ -28,6 +37,117 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState<SettingKey | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SettingKey, string>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  // Super Admin backup, restore & demo cleanup state
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+  const [backingUp, setBackingUp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [cleaningDemo, setCleaningDemo] = useState(false);
+  const [cleanupDialogOpen, setCleanupDialogOpen] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{
+    fileName: string;
+    exportedAt?: string;
+    counts?: Record<string, number>;
+    payload: unknown;
+  } | null>(null);
+
+  useEffect(() => {
+    setIsSuperAdmin(getStoredUser()?.role === 'SUPER_ADMIN');
+  }, []);
+
+  const handleDownloadBackup = async () => {
+    setBackingUp(true);
+    try {
+      await settingsApi.downloadBackup();
+      toast({
+        title: 'Backup downloaded',
+        description: 'Full database snapshot (.json) saved to your device.',
+      });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Backup failed',
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const handleSelectRestoreFile = async (file: File | undefined) => {
+    if (restoreInputRef.current) restoreInputRef.current.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (parsed?.format !== 'taxbros-lms-backup' || !Array.isArray(parsed?.data?.users)) {
+        toast({
+          variant: 'destructive',
+          title: 'Invalid backup file',
+          description: 'Select a valid .json backup downloaded from TAXBROS LMS.',
+        });
+        return;
+      }
+      setPendingRestore({
+        fileName: file.name,
+        exportedAt: parsed.exportedAt,
+        counts: parsed.counts,
+        payload: parsed,
+      });
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: 'Could not read file',
+        description: 'The selected file is not valid JSON.',
+      });
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore) return;
+    setRestoring(true);
+    try {
+      const res = await settingsApi.restoreBackup(pendingRestore.payload);
+      setPendingRestore(null);
+      toast({
+        title: 'Database restored',
+        description: `Restored ${res.counts.users ?? 0} users, ${res.counts.classes ?? 0} classes, ${res.counts.courses ?? 0} courses, and ${res.counts.workTasks ?? 0} work tasks.`,
+      });
+      // Reload settings in case they changed in the backup
+      const all = await settingsApi.list();
+      setSettings(all);
+      setDraft(Object.fromEntries(all.map((s) => [s.key, s.value])));
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Restore failed',
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const handleConfirmCleanupDemo = async () => {
+    setCleaningDemo(true);
+    try {
+      const res = await settingsApi.cleanupDemo();
+      setCleanupDialogOpen(false);
+      toast({
+        title: 'Demo data cleaned up',
+        description: `Removed ${res.deletedUsers} demo users, ${res.deletedClasses} classes, ${res.deletedCourses} courses, ${res.deletedQuizzes} quizzes, and ${res.deletedTasks} tasks.`,
+      });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Cleanup failed',
+        description: getApiErrorMessage(err),
+      });
+    } finally {
+      setCleaningDemo(false);
+    }
+  };
 
   useEffect(() => {
     settingsApi
@@ -315,6 +435,176 @@ export default function SettingsPage() {
           );
         })}
       </div>
+
+      {/* Super Admin Only: Database Backup, Restore & Demo Data Cleanup */}
+      {isSuperAdmin && (
+        <div className="mt-8 border-t border-slate-200 pt-8">
+          <div className="mb-3">
+            <h2 className="text-base font-semibold text-gray-900">
+              Database backup, restore &amp; maintenance
+            </h2>
+            <p className="text-xs text-gray-500">
+              Super administrator tools for exporting full data snapshots, restoring from a backup,
+              or removing seeded demo records.
+            </p>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <DatabaseBackup className="h-4 w-4 text-[#0f4c5c]" />
+                Backup &amp; Restore
+              </CardTitle>
+              <CardDescription>
+                Export all users, classes, attendance, courses, quizzes, practice labs, work tasks
+                and settings into a single JSON file, or restore a previously saved backup.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <input
+                ref={restoreInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => handleSelectRestoreFile(e.target.files?.[0])}
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  disabled={backingUp || restoring}
+                  className="gap-2"
+                >
+                  {backingUp ? <InlineWave /> : <Download className="h-4 w-4" />}
+                  {backingUp ? 'Preparing backup…' : 'Download backup (.json)'}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => restoreInputRef.current?.click()}
+                  disabled={backingUp || restoring}
+                  className="gap-2"
+                >
+                  <Upload className="h-4 w-4" />
+                  Restore from backup
+                </Button>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-amber-950">Clean up seeded demo data</p>
+                  <p className="mt-0.5 text-xs text-amber-900">
+                    Removes demo accounts (<code>student01..10</code>, <code>staff1..2</code>,{' '}
+                    <code>manager1</code>), demo batches, demo course, and demo quizzes. Keeps your
+                    Super Admin login, real accounts, Practice Labs, Departments, and Settings.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setCleanupDialogOpen(true)}
+                  disabled={cleaningDemo}
+                  className="shrink-0 gap-1.5"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Clean demo data
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Confirm Restore Dialog */}
+          <Dialog
+            open={!!pendingRestore}
+            onOpenChange={(open) => !open && !restoring && setPendingRestore(null)}
+          >
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Restore database from backup?</DialogTitle>
+                <DialogDescription>
+                  This will replace all current database records with the snapshot from{' '}
+                  <strong>{pendingRestore?.fileName}</strong>. Download a fresh backup first if you
+                  want to keep current data.
+                </DialogDescription>
+              </DialogHeader>
+              {pendingRestore?.counts && (
+                <div className="rounded-lg border bg-slate-50 p-3 text-xs text-slate-700">
+                  {pendingRestore.exportedAt && (
+                    <p className="mb-1.5 font-medium text-slate-900">
+                      Exported: {formatDateTime(pendingRestore.exportedAt, timezone)}
+                    </p>
+                  )}
+                  <p>
+                    Users: <strong>{pendingRestore.counts.users ?? 0}</strong> · Classes:{' '}
+                    <strong>{pendingRestore.counts.classes ?? 0}</strong> · Courses:{' '}
+                    <strong>{pendingRestore.counts.courses ?? 0}</strong> · Work tasks:{' '}
+                    <strong>{pendingRestore.counts.workTasks ?? 0}</strong>
+                  </p>
+                </div>
+              )}
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button
+                  variant="outline"
+                  onClick={() => setPendingRestore(null)}
+                  disabled={restoring}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={handleConfirmRestore}
+                  disabled={restoring}
+                  className="gap-2"
+                >
+                  {restoring && <InlineWave />}
+                  {restoring ? 'Restoring…' : 'Replace & Restore'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Confirm Demo Cleanup Dialog */}
+          <Dialog
+            open={cleanupDialogOpen}
+            onOpenChange={(open) => !open && !cleaningDemo && setCleanupDialogOpen(false)}
+          >
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Remove all seeded demo data?</DialogTitle>
+                <DialogDescription>
+                  This permanently deletes the demo <code>@taxbros.test</code> student, staff and
+                  manager accounts, demo batches, demo course, and demo quizzes. Your{' '}
+                  <strong>superadmin@taxbros.test</strong> account, any real accounts you created,
+                  Practice Labs, Departments, and Institute Settings will be kept.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button
+                  variant="outline"
+                  onClick={() => setCleanupDialogOpen(false)}
+                  disabled={cleaningDemo}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={handleConfirmCleanupDemo}
+                  disabled={cleaningDemo}
+                  className="gap-2"
+                >
+                  {cleaningDemo && <InlineWave />}
+                  {cleaningDemo ? 'Cleaning…' : 'Delete demo data'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+      )}
     </div>
   );
 }
