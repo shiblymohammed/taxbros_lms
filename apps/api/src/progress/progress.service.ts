@@ -520,38 +520,52 @@ export class ProgressService {
     requestingUserId: string,
     requestingUserRole: UserRole,
   ) {
-    // Verify the course exists
-    const course = await this.prisma.course.findUnique({
-      where: { id: courseId },
-      include: {
-        modules: {
-          orderBy: { displayOrder: 'asc' },
-          include: {
-            lessons: {
-              where: { status: 'PUBLISHED' },
-              orderBy: { displayOrder: 'asc' },
+    // Everything below is read at once (each read is a round trip to a remote database); the
+    // checks then run in the same order as before, so the same errors come back
+    const [course, student, enrollment, progressRecords, learningOrder] = await Promise.all([
+      this.prisma.course.findUnique({
+        where: { id: courseId },
+        include: {
+          modules: {
+            orderBy: { displayOrder: 'asc' },
+            include: {
+              lessons: {
+                where: { status: 'PUBLISHED' },
+                orderBy: { displayOrder: 'asc' },
+              },
             },
           },
         },
-      },
-    });
+      }),
+      this.prisma.student.findUnique({
+        where: { id: studentId },
+        select: { user: { select: { id: true } } },
+      }),
+      this.prisma.courseEnrollment.findUnique({
+        where: {
+          studentId_courseId: {
+            studentId: studentId,
+            courseId: courseId,
+          },
+        },
+      }),
+      // This student's progress on the course's published lessons
+      this.prisma.lessonProgress.findMany({
+        where: {
+          studentId: studentId,
+          lesson: { status: 'PUBLISHED', module: { courseId } },
+        },
+      }),
+      // Learning order: which lessons and quizzes are open for this student
+      this.access.forCourse(studentId, courseId),
+    ]);
 
+    // Verify the course exists
     if (!course) {
       throw new NotFoundException(`Course with ID ${courseId} not found`);
     }
 
     // Verify the student exists
-    const student = await this.prisma.student.findUnique({
-      where: { id: studentId },
-      include: {
-        user: {
-          select: {
-            id: true,
-          },
-        },
-      },
-    });
-
     if (!student) {
       throw new NotFoundException(`Student with ID ${studentId} not found`);
     }
@@ -567,41 +581,18 @@ export class ProgressService {
     }
 
     // Verify student is enrolled in the course
-    const enrollment = await this.prisma.courseEnrollment.findUnique({
-      where: {
-        studentId_courseId: {
-          studentId: studentId,
-          courseId: courseId,
-        },
-      },
-    });
-
     if (!enrollment) {
       throw new ForbiddenException(
         `Student is not enrolled in course "${course.title}"`,
       );
     }
 
-    // Get all lesson IDs from the course
-    const lessonIds = course.modules.flatMap((module) =>
-      module.lessons.map((lesson) => lesson.id),
-    );
-
-    // Get all progress records for this student and these lessons
-    const progressRecords = await this.prisma.lessonProgress.findMany({
-      where: {
-        studentId: studentId,
-        lessonId: { in: lessonIds },
-      },
-    });
-
     // Create a map for quick lookup
     const progressMap = new Map(
       progressRecords.map((p) => [p.lessonId, p]),
     );
 
-    // Learning order: which lessons and quizzes are open for this student
-    const { access, quizzes } = await this.access.forCourse(studentId, course.id);
+    const { access, quizzes } = learningOrder;
 
     // Build response with all lessons and their progress
     const result = course.modules.flatMap((module) =>
@@ -667,28 +658,14 @@ export class ProgressService {
     requestingUserId: string,
     requestingUserRole: UserRole,
   ) {
-    // Verify the student exists
-    const student = await this.prisma.student.findUnique({
-      where: { id: studentId },
-      select: { userId: true, firstName: true, lastName: true },
-    });
-
-    if (!student) {
-      throw new NotFoundException(`Student with ID ${studentId} not found`);
-    }
-
-    // Authorization: students can only view their own progress
-    if (
-      requestingUserRole === UserRole.STUDENT &&
-      student.userId !== requestingUserId
-    ) {
-      throw new ForbiddenException(
-        'You can only view your own progress',
-      );
-    }
-
-    // Course enrollments (with published lessons) and all lesson progress, loaded together
-    const [enrollments, allProgress] = await Promise.all([
+    // The student, their course enrollments (with published lessons) and all lesson progress,
+    // read together (one wait on the remote database instead of two); the checks below decide
+    // whether any of it is returned
+    const [student, enrollments, allProgress] = await Promise.all([
+      this.prisma.student.findUnique({
+        where: { id: studentId },
+        select: { userId: true, firstName: true, lastName: true },
+      }),
       this.prisma.courseEnrollment.findMany({
         where: {
           studentId: studentId,
@@ -718,6 +695,21 @@ export class ProgressService {
         },
       }),
     ]);
+
+    // Verify the student exists
+    if (!student) {
+      throw new NotFoundException(`Student with ID ${studentId} not found`);
+    }
+
+    // Authorization: students can only view their own progress
+    if (
+      requestingUserRole === UserRole.STUDENT &&
+      student.userId !== requestingUserId
+    ) {
+      throw new ForbiddenException(
+        'You can only view your own progress',
+      );
+    }
 
     const progressMap = new Map(
       allProgress.map((p) => [p.lessonId, p]),

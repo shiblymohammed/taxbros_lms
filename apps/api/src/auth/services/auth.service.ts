@@ -53,6 +53,8 @@ export interface LoginResponse {
     email: string;
     role: string;
     mustChangePassword: boolean;
+    /** Student profile id (null for staff and administrators) */
+    studentId: string | null;
   };
 }
 
@@ -87,13 +89,9 @@ export class AuthService {
    */
   async login(email: string, password: string): Promise<LoginResponse> {
     const limited = !signInLimitOff();
-    // Find user by email
+    // Find user by email (the profiles are not needed to sign in: one query, not three)
     const user = await this.prisma.user.findUnique({
       where: { email },
-      include: {
-        studentProfile: true,
-        staffProfile: true,
-      },
     });
 
     if (!user) {
@@ -140,15 +138,6 @@ export class AuthService {
       throw wait > 0 ? waitError(wait) : wrongPasswordError(next.count);
     }
 
-    // Update last login time and start the wrong-password count again
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastLoginAt: new Date(),
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      },
-    });
 
     // Create JWT payload
     const payload: JwtPayload = {
@@ -160,8 +149,23 @@ export class AuthService {
     // Generate access token (15 minutes)
     const accessToken = this.jwtTokenService.generateAccessToken(payload);
 
-    // Generate and store refresh token (7 days)
-    const { token: refreshToken } = await this.refreshTokenService.createRefreshToken(user.id);
+    // Update last login time and start the wrong-password count again, and store the refresh
+    // token (7 days); independent writes, so they run together (one round trip, not two)
+    // The student profile id is read at the same time: the app needs it for its first screen
+    const [, { token: refreshToken }, studentProfile] = await Promise.all([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          lastLoginAt: new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      }),
+      this.refreshTokenService.createRefreshToken(user.id),
+      user.role === 'STUDENT'
+        ? this.prisma.student.findUnique({ where: { userId: user.id }, select: { id: true } })
+        : Promise.resolve(null),
+    ]);
 
     return {
       accessToken,
@@ -171,6 +175,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         mustChangePassword: user.mustChangePassword,
+        studentId: studentProfile?.id ?? null,
       },
     };
   }

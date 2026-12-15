@@ -31,7 +31,10 @@ const STUDENT_ID_KEY = 'studentId';
  * student profile.
  */
 export async function getMyStudentId(): Promise<string | null> {
-  const userId = getStoredUser()?.id;
+  const stored = getStoredUser();
+  const userId = stored?.id;
+  // Sent with the sign-in answer, so the first screen after signing in needn't ask for it
+  if (stored?.studentId) return stored.studentId;
   const cached = typeof window !== 'undefined' ? sessionStorage.getItem(STUDENT_ID_KEY) : null;
   if (userId && cached?.startsWith(`${userId}:`)) return cached.slice(userId.length + 1);
   const { data: me } = await apiClient.get<{ id?: string; studentId: string | null }>('/auth/me');

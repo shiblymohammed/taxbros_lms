@@ -24,6 +24,8 @@ export interface SessionUser {
   lastName?: string | null;
   /** Staff job title, e.g. "Senior Faculty" */
   designation?: string | null;
+  /** Student profile id, sent with the sign-in answer (null for staff and administrators) */
+  studentId?: string | null;
 }
 
 /** "Anita Menon", or a readable form of the email for accounts without a profile (administrators). */

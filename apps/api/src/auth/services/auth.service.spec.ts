@@ -43,6 +43,9 @@ describe('AuthService', () => {
         return { count: free ? 1 : 0 };
       }),
     },
+    student: {
+      findUnique: jest.fn(async () => ({ id: 'test-student-id' })),
+    },
   };
   const jwt = { generateAccessToken: jest.fn().mockReturnValue('mock-access-token') };
   const refreshTokens = {
@@ -114,6 +117,7 @@ describe('AuthService', () => {
           email: mockUser.email,
           role: 'STUDENT',
           mustChangePassword: false,
+          studentId: 'test-student-id',
         },
       });
       expect(prisma.user.update).toHaveBeenLastCalledWith({

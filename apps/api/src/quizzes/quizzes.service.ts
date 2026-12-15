@@ -199,6 +199,22 @@ export class QuizzesService {
         })
       : Promise.resolve([] as Array<{ courseId: string }>);
 
+    // Learning-order state of each enrolled course, started as soon as the enrolments are known
+    // so it loads while the quizzes do (only the courses with after-video quizzes are used below).
+    // Errors surface where a course's state is awaited; the no-op catch only stops an early
+    // failure elsewhere from leaving these promises unobserved.
+    const accessLoads = enrolmentsLoad.then(
+      (rows) =>
+        new Map(
+          rows.map((row) => {
+            const load = this.access.forCourse(studentId!, row.courseId);
+            load.catch(() => undefined);
+            return [row.courseId, load] as const;
+          })
+        )
+    );
+    accessLoads.catch(() => undefined);
+
     const quizzes = await this.prisma.quiz.findMany({
       where,
       include: {
@@ -228,11 +244,15 @@ export class QuizzesService {
     const gatedCourses = [
       ...new Set(mine.filter(isAfterVideoQuiz).map((q) => q.owningCourseId as string)),
     ];
+    const started = await accessLoads;
     const accessByCourse = new Map(
       await Promise.all(
         gatedCourses.map(
           async (courseId) =>
-            [courseId, (await this.access.forCourse(studentId!, courseId)).access] as const
+            [
+              courseId,
+              (await (started.get(courseId) ?? this.access.forCourse(studentId!, courseId))).access,
+            ] as const
         )
       )
     );
@@ -884,22 +904,30 @@ export class QuizzesService {
    */
   /** All attempts of one student, newest first, in the same shape as getQuizAttempts. */
   async getStudentAttempts(studentId: string) {
-    const attempts = await this.prisma.quizAttempt.findMany({
-      where: { studentId },
-      orderBy: { submittedAt: 'desc' },
-      select: {
-        id: true,
-        quizId: true,
-        studentId: true,
-        score: true,
-        passed: true,
-        startedAt: true,
-        submittedAt: true,
-        quiz: { select: { title: true, totalMarks: true } },
-        student: { select: { firstName: true, lastName: true, admissionId: true } },
-      },
-    });
-    return attempts.map((a) => ({
+    // Every attempt belongs to this one student: read the name once, alongside the attempts
+    // (Prisma would otherwise run a third query after them, one more wait on the database)
+    const [attempts, student] = await Promise.all([
+      this.prisma.quizAttempt.findMany({
+        where: { studentId },
+        orderBy: { submittedAt: 'desc' },
+        select: {
+          id: true,
+          quizId: true,
+          studentId: true,
+          score: true,
+          passed: true,
+          startedAt: true,
+          submittedAt: true,
+          quiz: { select: { title: true, totalMarks: true } },
+        },
+      }),
+      this.prisma.student.findUnique({
+        where: { id: studentId },
+        select: { firstName: true, lastName: true, admissionId: true },
+      }),
+    ]);
+    if (attempts.length && !student) return [];
+    return attempts.map((a) => ({ ...a, student: student! })).map((a) => ({
       id: a.id,
       quizId: a.quizId,
       quizTitle: a.quiz.title,
