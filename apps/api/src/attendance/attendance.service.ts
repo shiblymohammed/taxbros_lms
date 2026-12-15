@@ -89,6 +89,33 @@ export class AttendanceService {
           class: true,
         },
       });
+    } else if (
+      register.status === RegisterStatus.DRAFT &&
+      register.attendanceRecords.length === 0 &&
+      ((register.rosterSnapshot as string[]) ?? []).length === 0
+    ) {
+      // If a DRAFT register was opened before any students were enrolled (empty roster),
+      // populate it with the class's current ACTIVE enrollments so it doesn't stay stuck empty.
+      const enrollments = await this.prisma.classEnrollment.findMany({
+        where: {
+          classId: dto.classId,
+          status: 'ACTIVE',
+        },
+        select: {
+          studentId: true,
+        },
+      });
+      if (Array.isArray(enrollments) && enrollments.length > 0) {
+        const currentIds = enrollments.map((e) => e.studentId);
+        register = await this.prisma.studentAttendanceRegister.update({
+          where: { id: register.id },
+          data: { rosterSnapshot: currentIds },
+          include: {
+            attendanceRecords: true,
+            class: true,
+          },
+        });
+      }
     }
 
     // Get student details for all IDs in frozen roster
