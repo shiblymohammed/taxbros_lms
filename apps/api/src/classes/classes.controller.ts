@@ -11,7 +11,10 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Request,
+  ForbiddenException,
 } from '@nestjs/common';
+import { StaffAccessService } from '../auth/staff-access.service';
 import { ClassesService } from './classes.service';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
@@ -48,7 +51,24 @@ import { StaffPermissionType } from '@prisma/client';
 @Controller('classes')
 @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
 export class ClassesController {
-  constructor(private readonly classesService: ClassesService) {}
+  constructor(
+    private readonly classesService: ClassesService,
+    private readonly access: StaffAccessService
+  ) {}
+
+  /**
+   * Classes a staff member may see; null means every class. Staff (role STAFF) see the classes
+   * they teach, unless they manage classes (Manage classes permission). Others see every class.
+   */
+  private async visibleClassIds(user: {
+    userId: string;
+    role: UserRole;
+    staffId?: string | null;
+  }): Promise<string[] | null> {
+    if (user.role !== UserRole.STAFF) return null;
+    if (await this.access.has(user, StaffPermissionType.MANAGE_CLASSES)) return null;
+    return this.classesService.taughtClassIds(user.staffId);
+  }
 
   /**
    * Create a new class
@@ -81,8 +101,9 @@ export class ClassesController {
    */
   @Get()
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
-  findAll(@Query() query: QueryClassDto) {
-    return this.classesService.findAll(query);
+  async findAll(@Query() query: QueryClassDto, @Request() req: any) {
+    const ids = await this.visibleClassIds(req.user);
+    return this.classesService.findAll(query, ids ?? undefined);
   }
 
   /**
@@ -97,7 +118,13 @@ export class ClassesController {
    */
   @Get(':id')
   @Roles(UserRole.ADMINISTRATOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
-  findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string, @Request() req: any) {
+    const ids = await this.visibleClassIds(req.user);
+    if (ids && !ids.includes(id)) {
+      throw new ForbiddenException(
+        'You can see the classes you teach. Ask an administrator to assign you.'
+      );
+    }
     return this.classesService.findOne(id);
   }
 

@@ -122,13 +122,22 @@ export interface GstChallanRecord {
   cin: string;
   createdDate: string;
   paidDate?: string;
-  status: 'Paid' | 'Pending';
+  /** Saved: draft kept with SAVE. Pending: generated (CPIN issued), not yet paid. */
+  status: 'Paid' | 'Pending' | 'Saved';
   paymentMode: 'E-Payment (Net Banking / UPI)' | 'Over the Counter (OTC)' | 'NEFT / RTGS';
   bankName: string;
   tax: GstTaxHeads;
   interest: GstTaxHeads;
   fee: GstTaxHeads;
   totalAmount: number;
+  /** Fields added with the full challan flow; older saved sessions may lack them. */
+  penalty?: GstTaxHeads;
+  other?: GstTaxHeads;
+  reason?: string;
+  generatedAt?: string;
+  expiryDate?: string;
+  ePaymentMode?: 'Net Banking' | 'UPI' | 'Credit / Debit Card';
+  brn?: string;
 }
 
 export interface GstEwayBillRecord {
@@ -196,7 +205,7 @@ export interface GstFullPortalState {
 }
 
 export const DEMO_KERALA_TAXPAYER: GstTaxpayerProfile = {
-  gstin: '32PRACT1698N1Z5',
+  gstin: '32PRACT1698N1ZL',
   legalName: 'ARJUN NAIR',
   tradeName: 'MALABAR SPICE & TECH TRADERS',
   pan: 'PRACT1698N',
@@ -224,7 +233,7 @@ export const DEMO_SEARCHABLE_TAXPAYERS: Array<
     hsnList: ['0904 - Pepper & Malabar Spices', '8471 - Computer Hardware', '998314 - IT Consulting'],
   },
   {
-    gstin: '32DEMO08812K1Z2',
+    gstin: '32DEMO08812K1ZS',
     legalName: 'COCHIN PACKAGING INDUSTRIES PVT LTD',
     tradeName: 'COCHIN PACKAGING INDUSTRIES (DEMO)',
     pan: 'DEMO08812K',
@@ -242,7 +251,7 @@ export const DEMO_SEARCHABLE_TAXPAYERS: Array<
     hsnList: ['4819 - Corrugated Cartons & Boxes', '3923 - Packaging Containers'],
   },
   {
-    gstin: '29TEST05544B1Z9',
+    gstin: '29TEST05544B1Z3',
     legalName: 'BENGALURU CLOUD COMPONENTS PVT LTD',
     tradeName: 'BENGALURU CLOUD COMPONENTS (DEMO)',
     pan: 'TEST05544B',
@@ -640,7 +649,7 @@ export const DEFAULT_GST_FULL_PORTAL_STATE: GstFullPortalState = {
     gstr1B2b: [
       {
         id: 'b2b-1',
-        receiverGstin: '32DEMO08812K1Z2',
+        receiverGstin: '32DEMO08812K1ZS',
         receiverName: 'COCHIN PACKAGING INDUSTRIES PVT LTD',
         invoiceNo: 'MST/25-26/0142',
         invoiceDate: '12/03/2026',
@@ -655,7 +664,7 @@ export const DEFAULT_GST_FULL_PORTAL_STATE: GstFullPortalState = {
       },
       {
         id: 'b2b-2',
-        receiverGstin: '29TEST05544B1Z9',
+        receiverGstin: '29TEST05544B1Z3',
         receiverName: 'BENGALURU CLOUD COMPONENTS PVT LTD',
         invoiceNo: 'MST/25-26/0148',
         invoiceDate: '21/03/2026',
@@ -714,7 +723,7 @@ export const DEFAULT_GST_FULL_PORTAL_STATE: GstFullPortalState = {
     gstr2bInvoices: [
       {
         id: '2b-1',
-        supplierGstin: '32DEMO08812K1Z2',
+        supplierGstin: '32DEMO08812K1ZS',
         supplierName: 'COCHIN PACKAGING INDUSTRIES PVT LTD',
         invoiceNo: 'CPI/25-26/0884',
         invoiceDate: '08/03/2026',
@@ -728,7 +737,7 @@ export const DEFAULT_GST_FULL_PORTAL_STATE: GstFullPortalState = {
       },
       {
         id: '2b-2',
-        supplierGstin: '29TEST05544B1Z9',
+        supplierGstin: '29TEST05544B1Z3',
         supplierName: 'BENGALURU CLOUD COMPONENTS PVT LTD',
         invoiceNo: 'BCC/25-26/1102',
         invoiceDate: '15/03/2026',

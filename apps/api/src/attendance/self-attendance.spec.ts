@@ -159,6 +159,7 @@ describe('SelfAttendanceService', () => {
       expect(prisma.studentAttendance.create.mock.calls[0][0].data.source).toBe(
         AttendanceSource.SELF_QR
       );
+      expect(prisma.studentAttendance.create.mock.calls[0][0].data.checkInAt).toEqual(now);
     });
 
     it('marks Late after the set minutes', async () => {
@@ -214,13 +215,11 @@ describe('SelfAttendanceService', () => {
         source: 'MARKED',
         markedAt: at('10:00'),
       };
-      prisma.studentAttendance.findUnique
-        .mockResolvedValueOnce(autoAbsent)
-        .mockResolvedValueOnce({
-          ...autoAbsent,
-          status: AttendanceStatus.LATE,
-          markedAt: at('10:30'),
-        });
+      prisma.studentAttendance.findUnique.mockResolvedValueOnce(autoAbsent).mockResolvedValueOnce({
+        ...autoAbsent,
+        status: AttendanceStatus.LATE,
+        markedAt: at('10:30'),
+      });
       const r = await service.studentCheckIn(student, reg1, '', null, at('10:30'));
       expect(r).toMatchObject({ status: AttendanceStatus.LATE, alreadyMarked: false });
       const call = prisma.studentAttendance.updateMany.mock.calls[0][0];
@@ -283,6 +282,111 @@ describe('SelfAttendanceService', () => {
       ).resolves.toMatchObject({
         status: AttendanceStatus.PRESENT,
       });
+    });
+  });
+
+  describe('student check-out', () => {
+    const todayRegister = {
+      id: 'reg-1',
+      attendanceDate: new Date('2026-11-26'),
+      class: { name: 'GST Batch A' },
+    };
+    const mark = (over: Record<string, unknown> = {}) => ({
+      id: 'att-1',
+      status: AttendanceStatus.PRESENT,
+      source: AttendanceSource.SELF_QR,
+      markedAt: at('09:05'),
+      checkInAt: at('09:05'),
+      checkOutAt: null,
+      ...over,
+    });
+    const reg1 = { registerId: 'reg-1' };
+
+    it('records the check-out time after a check-in, even once check-in is closed', async () => {
+      prisma.studentAttendanceRegister.findUnique.mockResolvedValue(todayRegister);
+      prisma.studentAttendance.findUnique.mockResolvedValue(mark());
+      const now = at('16:30');
+      const r = await service.studentCheckOut(student, reg1, now);
+      expect(r).toMatchObject({ checkInAt: at('09:05'), checkOutAt: now });
+      expect(prisma.studentAttendance.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'att-1',
+          checkOutAt: null,
+          status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
+        },
+        data: { checkOutAt: now },
+      });
+    });
+
+    it('refuses without a check-in, or when marked Absent', async () => {
+      prisma.studentAttendanceRegister.findUnique.mockResolvedValue(todayRegister);
+      prisma.studentAttendance.findUnique.mockResolvedValue(null);
+      await expect(service.studentCheckOut(student, reg1, at('16:30'))).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+      prisma.studentAttendance.findUnique.mockResolvedValue(
+        mark({ status: AttendanceStatus.ABSENT, checkInAt: null })
+      );
+      await expect(service.studentCheckOut(student, reg1, at('16:30'))).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+      expect(prisma.studentAttendance.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a second check-out', async () => {
+      prisma.studentAttendanceRegister.findUnique.mockResolvedValue(todayRegister);
+      prisma.studentAttendance.findUnique.mockResolvedValue(mark({ checkOutAt: at('16:00') }));
+      await expect(service.studentCheckOut(student, reg1, at('16:30'))).rejects.toBeInstanceOf(
+        ConflictException
+      );
+      expect(prisma.studentAttendance.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses when two check-outs race and the other one won', async () => {
+      prisma.studentAttendanceRegister.findUnique.mockResolvedValue(todayRegister);
+      prisma.studentAttendance.findUnique.mockResolvedValue(mark());
+      prisma.studentAttendance.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.studentCheckOut(student, reg1, at('16:30'))).rejects.toBeInstanceOf(
+        ConflictException
+      );
+    });
+
+    it("refuses a register that is not today's", async () => {
+      prisma.studentAttendanceRegister.findUnique.mockResolvedValue({
+        ...todayRegister,
+        attendanceDate: new Date('2026-11-25'),
+      });
+      prisma.studentAttendance.findUnique.mockResolvedValue(mark());
+      await expect(service.studentCheckOut(student, reg1, at('16:30'))).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('shows check-in and check-out times and whether Check Out is offered', async () => {
+      prisma.studentAttendanceRegister.findMany.mockResolvedValue([
+        {
+          id: 'reg-1',
+          rosterSnapshot: ['stu-1'],
+          selfCheckInOpenedAt: at('09:00'),
+          selfCheckInClosedAt: at('10:00'),
+          class: { name: 'GST Batch A' },
+          attendanceRecords: [mark()],
+        },
+        {
+          id: 'reg-2',
+          rosterSnapshot: ['stu-1'],
+          selfCheckInOpenedAt: at('09:00'),
+          selfCheckInClosedAt: null,
+          class: { name: 'Income Tax B' },
+          // Checked in before check-in times were stored: the time is in markedAt
+          attendanceRecords: [mark({ checkInAt: null, checkOutAt: at('15:00') })],
+        },
+      ]);
+      const today = await service.studentToday(student, at('16:00'));
+      expect(today.classes.map((c) => [c.checkInAt, c.checkOutAt, c.canCheckOut])).toEqual([
+        [at('09:05'), null, true],
+        [at('09:05'), at('15:00'), false],
+      ]);
     });
   });
 

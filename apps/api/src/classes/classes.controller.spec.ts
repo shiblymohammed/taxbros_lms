@@ -1,8 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ClassesController } from './classes.controller';
 import { ClassesService } from './classes.service';
-import { ClassStatus, EnrollmentStatus } from '@prisma/client';
+import { ForbiddenException } from '@nestjs/common';
+import { ClassStatus, EnrollmentStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { StaffAccessService } from '../auth/staff-access.service';
 
 describe('ClassesController', () => {
   let controller: ClassesController;
@@ -15,7 +17,11 @@ describe('ClassesController', () => {
     update: jest.fn(),
     enrollStudent: jest.fn(),
     unenrollStudent: jest.fn(),
+    taughtClassIds: jest.fn(),
   };
+  const mockAccess = { has: jest.fn() };
+  const admin = { user: { userId: 'u-admin', role: UserRole.ADMINISTRATOR } };
+  const teacher = { user: { userId: 'u-t', role: UserRole.STAFF, staffId: 'staff-t' } };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -26,6 +32,7 @@ describe('ClassesController', () => {
           provide: ClassesService,
           useValue: mockClassesService,
         },
+        { provide: StaffAccessService, useValue: mockAccess },
       ],
     }).compile();
 
@@ -90,10 +97,10 @@ describe('ClassesController', () => {
 
       mockClassesService.findAll.mockResolvedValue(mockResponse);
 
-      const result = await controller.findAll(query);
+      const result = await controller.findAll(query, admin);
 
       expect(result).toEqual(mockResponse);
-      expect(service.findAll).toHaveBeenCalledWith(query);
+      expect(service.findAll).toHaveBeenCalledWith(query, undefined);
     });
 
     it('should filter by status when provided', async () => {
@@ -109,9 +116,31 @@ describe('ClassesController', () => {
         },
       });
 
-      await controller.findAll(query);
+      await controller.findAll(query, admin);
 
-      expect(service.findAll).toHaveBeenCalledWith(query);
+      expect(service.findAll).toHaveBeenCalledWith(query, undefined);
+    });
+
+    it('lists only the classes a staff member teaches', async () => {
+      const query = { page: 1, limit: 10 };
+      mockAccess.has.mockResolvedValue(false);
+      mockClassesService.taughtClassIds.mockResolvedValue(['class-a']);
+      mockClassesService.findAll.mockResolvedValue({ data: [], meta: {} });
+
+      await controller.findAll(query, teacher);
+
+      expect(mockClassesService.taughtClassIds).toHaveBeenCalledWith('staff-t');
+      expect(service.findAll).toHaveBeenCalledWith(query, ['class-a']);
+    });
+
+    it('lists every class for staff who manage classes', async () => {
+      const query = { page: 1, limit: 10 };
+      mockAccess.has.mockResolvedValue(true);
+      mockClassesService.findAll.mockResolvedValue({ data: [], meta: {} });
+
+      await controller.findAll(query, teacher);
+
+      expect(service.findAll).toHaveBeenCalledWith(query, undefined);
     });
   });
 
@@ -162,10 +191,20 @@ describe('ClassesController', () => {
 
       mockClassesService.findOne.mockResolvedValue(mockClass);
 
-      const result = await controller.findOne(classId);
+      const result = await controller.findOne(classId, admin);
 
       expect(result).toEqual(mockClass);
       expect(service.findOne).toHaveBeenCalledWith(classId);
+    });
+
+    it("refuses a class the staff member doesn't teach", async () => {
+      mockAccess.has.mockResolvedValue(false);
+      mockClassesService.taughtClassIds.mockResolvedValue(['class-a']);
+
+      await expect(controller.findOne('class-b', teacher)).rejects.toBeInstanceOf(
+        ForbiddenException
+      );
+      expect(service.findOne).not.toHaveBeenCalled();
     });
   });
 

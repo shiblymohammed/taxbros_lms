@@ -32,6 +32,9 @@ const today = (
     status: null,
     markedAt: null,
     selfMarked: false,
+    checkInAt: null,
+    checkOutAt: null,
+    canCheckOut: false,
     ...c,
   })),
 });

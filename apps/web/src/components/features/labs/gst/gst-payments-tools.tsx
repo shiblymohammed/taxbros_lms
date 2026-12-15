@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
+import { Check, CreditCard, Globe2, Landmark, Smartphone, Wallet } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
   DEMO_SEARCHABLE_TAXPAYERS,
@@ -11,25 +12,192 @@ import {
   type GstTaxHeads,
 } from './gst-portal-types';
 import type { GstPortalModuleTarget } from './gst-dashboard-ledgers';
+import { rupeesInWords, validateGstin } from './gst-validation';
+import {
+  GstAlert,
+  GstButton,
+  GstDetailGrid,
+  GstMandatoryNote,
+  GstPageHeading,
+  GstRadioOption,
+  GstRedDot,
+  GstSectionTitle,
+  gstInputClass,
+  gstInputErrorClass,
+  gstTableClass,
+  gstTdClass,
+  gstThClass,
+} from './gst-portal-ui';
 
-function parseNum(raw: string): number {
-  const cleaned = raw.replace(/[^0-9]/g, '');
+// -----------------------------------------------------------------------------
+// Helpers
+// -----------------------------------------------------------------------------
+
+const ZERO_HEADS: GstTaxHeads = { igst: 0, cgst: 0, sgst: 0, cess: 0 };
+/** Over-the-counter challans may not exceed this amount per tax period (as on the real portal). */
+const OTC_LIMIT = 10000;
+const DEMO_OTP = '123456';
+
+type DepositColumn = 'tax' | 'interest' | 'penalty' | 'fee' | 'other';
+const DEPOSIT_COLUMNS: { key: DepositColumn; label: string }[] = [
+  { key: 'tax', label: 'Tax ( ₹)' },
+  { key: 'interest', label: 'Interest ( ₹)' },
+  { key: 'penalty', label: 'Penalty ( ₹)' },
+  { key: 'fee', label: 'Fees ( ₹)' },
+  { key: 'other', label: 'Other ( ₹)' },
+];
+
+type ModeKey = 'E-Payment' | 'Over The Counter' | 'NEFT/RTGS';
+const MODE_TO_RECORD: Record<ModeKey, GstChallanRecord['paymentMode']> = {
+  'E-Payment': 'E-Payment (Net Banking / UPI)',
+  'Over The Counter': 'Over the Counter (OTC)',
+  'NEFT/RTGS': 'NEFT / RTGS',
+};
+const RECORD_TO_MODE: Record<GstChallanRecord['paymentMode'], ModeKey> = {
+  'E-Payment (Net Banking / UPI)': 'E-Payment',
+  'Over the Counter (OTC)': 'Over The Counter',
+  'NEFT / RTGS': 'NEFT/RTGS',
+};
+
+const PRACTICE_BANKS = [
+  'Practice Bank A (Demo)',
+  'Practice Bank B (Demo)',
+  'Practice Co-operative Bank (Demo)',
+  'Practice Payments Bank (Demo)',
+];
+
+function parseAmount(raw: string): number {
+  const cleaned = raw.replace(/[^0-9]/g, '').slice(0, 11);
   return cleaned ? Number(cleaned) : 0;
 }
 
-function generateDemoCpin(): string {
-  return `260432${String(Math.floor(10000000 + Math.random() * 90000000))}`;
+function pad(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+function formatDate(d: Date) {
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function formatDateTime(d: Date) {
+  return `${formatDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** CPIN: 14 digits = YY + MM + state code + 8-digit running number. */
+function generateCpin(stateCode: string): string {
+  const now = new Date();
+  const yy = String(now.getFullYear()).slice(2);
+  return `${yy}${pad(now.getMonth() + 1)}${stateCode}${String(
+    Math.floor(10000000 + Math.random() * 90000000),
+  )}`;
+}
+
+/** CIN: CPIN followed by a 4-letter bank code. */
+function generateCin(cpin: string): string {
+  return `${cpin}PRAC`;
+}
+
+function generateBrn(): string {
+  return `PRB${String(Math.floor(1000000000 + Math.random() * 9000000000))}`;
 }
 
 let challanSeq = 700;
 function nextChallanId(): string {
   challanSeq += 1;
-  return `ch-${challanSeq}`;
+  return `ch-${Date.now()}-${challanSeq}`;
+}
+
+function headsOf(record: GstChallanRecord, column: DepositColumn): GstTaxHeads {
+  if (column === 'penalty') return record.penalty ?? ZERO_HEADS;
+  if (column === 'other') return record.other ?? ZERO_HEADS;
+  return record[column];
+}
+
+function maskedEmail(username: string) {
+  return `${username.slice(0, 2).toUpperCase()}XXXXXXX@XXXXXX.IN`;
+}
+
+function taxpayerDetails(portal: GstFullPortalState) {
+  const p = portal.profile;
+  return [
+    { label: 'GSTIN/Other Id', value: <span className="font-mono">{p.gstin}</span> },
+    { label: 'Email Address', value: maskedEmail(p.username) },
+    { label: 'Mobile Number', value: '9XXXXX0001' },
+    { label: 'Name', value: p.legalName },
+    { label: 'Address', value: p.address },
+  ];
+}
+
+/** Read-only "Details of Deposit" table, as on the generated challan and the receipt. */
+function DepositSummaryTable({
+  record,
+  stateName,
+}: {
+  record: GstChallanRecord;
+  stateName: string;
+}) {
+  const rows: { key: keyof GstTaxHeads; label: string }[] = [
+    { key: 'cgst', label: 'CGST(0005)' },
+    { key: 'igst', label: 'IGST(0008)' },
+    { key: 'cess', label: 'CESS(0009)' },
+    { key: 'sgst', label: `${stateName} SGST(0006)` },
+  ];
+  return (
+    <div className="overflow-x-auto">
+      <table className={gstTableClass}>
+        <thead>
+          <tr>
+            <th className={gstThClass} />
+            {DEPOSIT_COLUMNS.map((c) => (
+              <th key={c.key} className={gstThClass}>
+                {c.label}
+              </th>
+            ))}
+            <th className={gstThClass}>Total ( ₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const total = DEPOSIT_COLUMNS.reduce(
+              (sum, c) => sum + headsOf(record, c.key)[row.key],
+              0,
+            );
+            return (
+              <tr key={row.key}>
+                <td className={`${gstTdClass} font-bold`}>{row.label}</td>
+                {DEPOSIT_COLUMNS.map((c) => (
+                  <td key={c.key} className={`${gstTdClass} text-right`}>
+                    {headsOf(record, c.key)[row.key].toLocaleString('en-IN')}
+                  </td>
+                ))}
+                <td className={`${gstTdClass} text-right`}>{total.toLocaleString('en-IN')}</td>
+              </tr>
+            );
+          })}
+          <tr>
+            <td className={`${gstTdClass} font-bold`}>Total Challan Amount:</td>
+            <td colSpan={6} className={`${gstTdClass} font-bold`}>
+              ₹ {record.totalAmount.toLocaleString('en-IN')} /-
+            </td>
+          </tr>
+          <tr>
+            <td className={`${gstTdClass} font-bold`}>Total Challan Amount (In Words):</td>
+            <td colSpan={6} className={`${gstTdClass} font-bold`}>
+              {rupeesInWords(record.totalAmount)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 // =============================================================================
-// 1. REAL GST.GOV.IN CREATE CHALLAN (FORM GST PMT-06) (`create-challan`)
+// 1. CREATE CHALLAN (FORM GST PMT-06): Reason → Create → Generated → Bank → Receipt
 // =============================================================================
+
+type ChallanStep = 'reason' | 'create' | 'generated' | 'bank' | 'receipt';
+
 export function GstCreateChallanView({
   portal,
   prefillTax,
@@ -44,309 +212,766 @@ export function GstCreateChallanView({
   onNavigate: (target: GstPortalModuleTarget) => void;
 }) {
   const { toast } = useToast();
-  const [tax, setTax] = useState<GstTaxHeads>(
-    prefillTax ?? { igst: 0, cgst: 0, sgst: 0, cess: 0 },
-  );
-  const [interest, setInterest] = useState<GstTaxHeads>({ igst: 0, cgst: 0, sgst: 0, cess: 0 });
-  const [fee, setFee] = useState<GstTaxHeads>({ igst: 0, cgst: 0, sgst: 0, cess: 0 });
-  const [paymentMode, setPaymentMode] = useState<GstChallanRecord['paymentMode']>(
-    'E-Payment (Net Banking / UPI)',
-  );
-  const [bankName, setBankName] = useState('Federal Bank (Demo — Kochi)');
-  const [generatedCpin, setGeneratedCpin] = useState('');
-  const [lastPaidChallan, setLastPaidChallan] = useState<GstChallanRecord | null>(null);
+  const isQuarterly = portal.profile.filingFrequency !== 'Monthly';
+  const stateName = portal.profile.stateName;
 
-  const rowTotal = (head: keyof GstTaxHeads) => tax[head] + interest[head] + fee[head];
-  const grandTotal = sumTaxHeads(tax) + sumTaxHeads(interest) + sumTaxHeads(fee);
+  const [step, setStep] = useState<ChallanStep>(prefillTax ? 'create' : 'reason');
+  const [reason, setReason] = useState<'quarterly' | 'other'>('other');
+  const [reasonText, setReasonText] = useState(
+    prefillTax ? 'GSTR-3B liability (shortfall in cash)' : 'Any other payment',
+  );
+  const [deposit, setDeposit] = useState<Record<DepositColumn, GstTaxHeads>>({
+    tax: prefillTax ?? ZERO_HEADS,
+    interest: ZERO_HEADS,
+    penalty: ZERO_HEADS,
+    fee: ZERO_HEADS,
+    other: ZERO_HEADS,
+  });
+  const [mode, setMode] = useState<ModeKey | null>(null);
+  const [remitBank, setRemitBank] = useState(PRACTICE_BANKS[0]);
+  const [challan, setChallan] = useState<GstChallanRecord | null>(null);
+  const [ePayMode, setEPayMode] = useState<GstChallanRecord['ePaymentMode'] | null>(null);
+  const [payBank, setPayBank] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpError, setOtpError] = useState('');
 
-  const handleGenerateCpin = () => {
+  const heads: { key: keyof GstTaxHeads; label: string }[] = [
+    { key: 'cgst', label: 'CGST(0005)' },
+    { key: 'igst', label: 'IGST(0008)' },
+    { key: 'cess', label: 'CESS(0009)' },
+    { key: 'sgst', label: `${stateName} SGST(0006)` },
+  ];
+
+  const rowTotal = (head: keyof GstTaxHeads) =>
+    DEPOSIT_COLUMNS.reduce((sum, c) => sum + deposit[c.key][head], 0);
+  const grandTotal = DEPOSIT_COLUMNS.reduce((sum, c) => sum + sumTaxHeads(deposit[c.key]), 0);
+  const otcBlocked = mode === 'Over The Counter' && grandTotal > OTC_LIMIT;
+  const canGenerate = grandTotal > 0 && mode !== null && !otcBlocked;
+
+  const buildRecord = (status: GstChallanRecord['status']): GstChallanRecord => {
+    const now = new Date();
+    const expiry = new Date(now.getTime() + 15 * 86400000);
+    const cpin = generateCpin(portal.profile.stateCode);
+    return {
+      id: nextChallanId(),
+      cpin,
+      cin: '',
+      createdDate: formatDate(now),
+      generatedAt: formatDateTime(now),
+      expiryDate: formatDate(expiry),
+      status,
+      paymentMode: MODE_TO_RECORD[mode ?? 'E-Payment'],
+      bankName: mode === 'E-Payment' ? '' : remitBank,
+      reason: reasonText,
+      tax: { ...deposit.tax },
+      interest: { ...deposit.interest },
+      penalty: { ...deposit.penalty },
+      fee: { ...deposit.fee },
+      other: { ...deposit.other },
+      totalAmount: grandTotal,
+    };
+  };
+
+  const resetForm = () => {
+    setDeposit({
+      tax: ZERO_HEADS,
+      interest: ZERO_HEADS,
+      penalty: ZERO_HEADS,
+      fee: ZERO_HEADS,
+      other: ZERO_HEADS,
+    });
+    setMode(null);
+    setEPayMode(null);
+    setPayBank('');
+    setAgreed(false);
+    setOtp('');
+    setOtpError('');
+    onClearPrefill();
+  };
+
+  const handleSave = () => {
     if (grandTotal <= 0) {
-      toast({
-        title: 'Enter Challan Amount',
-        description: 'Enter at least one non-zero Tax, Interest, or Fee amount.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Enter challan amount', variant: 'destructive' });
       return;
     }
-    const cpin = generateDemoCpin();
-    setGeneratedCpin(cpin);
+    const record = { ...buildRecord('Saved'), cpin: '' };
+    onChangePortal((prev) => ({ ...prev, challans: [record, ...prev.challans] }));
     toast({
-      title: 'CPIN Generated (PMT-06)',
-      description: `CPIN ${cpin} generated for ${formatGstRupee(grandTotal)}.`,
+      title: 'Challan saved',
+      description: 'You can find it under Services > Payments > Challan History.',
     });
   };
 
-  const handleCompleteDemoPayment = () => {
-    const cpin = generatedCpin || generateDemoCpin();
-    const cin = `${cpin}FDRL`;
-    const today = new Date().toLocaleDateString('en-GB');
-    const netCredit: GstTaxHeads = {
-      igst: rowTotal('igst'),
-      cgst: rowTotal('cgst'),
-      sgst: rowTotal('sgst'),
-      cess: rowTotal('cess'),
-    };
-    const record: GstChallanRecord = {
-      id: nextChallanId(),
-      cpin,
-      cin,
-      createdDate: today,
-      paidDate: today,
-      status: 'Paid',
-      paymentMode,
-      bankName,
-      tax: { ...tax },
-      interest: { ...interest },
-      fee: { ...fee },
-      totalAmount: grandTotal,
-    };
+  const handleGenerate = () => {
+    if (!canGenerate) return;
+    const record = buildRecord('Pending');
+    onChangePortal((prev) => ({ ...prev, challans: [record, ...prev.challans] }));
+    setChallan(record);
+    setStep('generated');
+    window.scrollTo({ top: 0 });
+  };
 
+  const handleMakePayment = () => {
+    if (!challan || !ePayMode || !payBank || !agreed) return;
+    setOtp('');
+    setOtpError('');
+    setStep('bank');
+    window.scrollTo({ top: 0 });
+  };
+
+  const completePayment = (record: GstChallanRecord, bank: string) => {
+    const today = formatDate(new Date());
+    const paid: GstChallanRecord = {
+      ...record,
+      status: 'Paid',
+      cin: generateCin(record.cpin),
+      brn: generateBrn(),
+      paidDate: today,
+      bankName: bank,
+      ePaymentMode: record.paymentMode === 'E-Payment (Net Banking / UPI)' ? ePayMode ?? undefined : undefined,
+    };
+    const credit: GstTaxHeads = {
+      igst: DEPOSIT_COLUMNS.reduce((s, c) => s + headsOf(record, c.key).igst, 0),
+      cgst: DEPOSIT_COLUMNS.reduce((s, c) => s + headsOf(record, c.key).cgst, 0),
+      sgst: DEPOSIT_COLUMNS.reduce((s, c) => s + headsOf(record, c.key).sgst, 0),
+      cess: DEPOSIT_COLUMNS.reduce((s, c) => s + headsOf(record, c.key).cess, 0),
+    };
     onChangePortal((prev) => ({
       ...prev,
       cashLedger: {
-        igst: prev.cashLedger.igst + netCredit.igst,
-        cgst: prev.cashLedger.cgst + netCredit.cgst,
-        sgst: prev.cashLedger.sgst + netCredit.sgst,
-        cess: prev.cashLedger.cess + netCredit.cess,
+        igst: prev.cashLedger.igst + credit.igst,
+        cgst: prev.cashLedger.cgst + credit.cgst,
+        sgst: prev.cashLedger.sgst + credit.sgst,
+        cess: prev.cashLedger.cess + credit.cess,
       },
       cashTransactions: [
         {
           id: `cash-${record.id}`,
           date: today,
-          refNo: `CPIN${cpin}`,
-          description: `PMT-06 Challan Deposit via ${bankName}`,
+          refNo: `CPIN${record.cpin}`,
+          description: `PMT-06 Challan Deposit (CIN ${paid.cin})`,
           type: 'Credit',
-          ...netCredit,
+          ...credit,
         },
         ...prev.cashTransactions,
       ],
-      challans: [record, ...prev.challans],
+      challans: prev.challans.map((c) => (c.id === record.id ? paid : c)),
     }));
-
-    setLastPaidChallan(record);
-    setTax({ igst: 0, cgst: 0, sgst: 0, cess: 0 });
-    setInterest({ igst: 0, cgst: 0, sgst: 0, cess: 0 });
-    setFee({ igst: 0, cgst: 0, sgst: 0, cess: 0 });
-    setGeneratedCpin('');
-    onClearPrefill();
-    toast({
-      title: 'Payment Successful — Cash Ledger Credited',
-      description: `CIN ${cin} generated. ${formatGstRupee(grandTotal)} credited.`,
-    });
+    setChallan(paid);
+    setStep('receipt');
+    window.scrollTo({ top: 0 });
   };
 
-  return (
-    <div className="space-y-4 text-[13px] text-[#222222]">
-      <div className="border border-[#d6d6d6] bg-white">
-        <div className="bg-[#2c4e86] px-4 py-2.5 text-[14px] font-semibold text-white">
-          Create Challan (Form GST PMT-06) — GSTIN: {portal.profile.gstin}
+  const handleBankPay = () => {
+    if (!challan) return;
+    if (otp.trim() !== DEMO_OTP) {
+      setOtpError(`Enter the practice OTP ${DEMO_OTP} to authorise the payment.`);
+      return;
+    }
+    completePayment(challan, payBank);
+  };
+
+  // ---- Step: Reason for Challan --------------------------------------------
+  if (step === 'reason') {
+    return (
+      <div className="mx-auto max-w-[760px] pb-6 text-[14px] text-[#212121]">
+        <GstPageHeading right={<GstMandatoryNote />}>Reason For Challan</GstPageHeading>
+        <p className="mb-2">
+          Reason
+          <GstRedDot />
+        </p>
+        <div className="flex flex-col gap-2">
+          <GstRadioOption
+            name="challan-reason"
+            checked={reason === 'quarterly'}
+            onChange={() => setReason('quarterly')}
+            disabled={!isQuarterly}
+            label="Monthly payment for quarterly return"
+          />
+          <GstRadioOption
+            name="challan-reason"
+            checked={reason === 'other'}
+            onChange={() => setReason('other')}
+            label="Any other payment"
+          />
         </div>
-
-        <div className="space-y-4 p-4">
-          {lastPaidChallan && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#d6e9c6] bg-[#dff0d8] px-4 py-3 text-[12px] text-[#3c763d]">
-              <div>
-                <strong>Payment Successful!</strong> CPIN: <span className="font-mono">{lastPaidChallan.cpin}</span> | CIN:{' '}
-                <span className="font-mono">{lastPaidChallan.cin}</span> | Amount:{' '}
-                <strong>{formatGstRupee(lastPaidChallan.totalAmount)}</strong>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="h-[30px] rounded-[2px] border border-[#3c763d] bg-white px-3 text-[11px] font-semibold uppercase text-[#3c763d]"
-                >
-                  PRINT RECEIPT
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('gstr-3b')}
-                  className="h-[30px] rounded-[2px] bg-[#14315d] px-3 text-[11px] font-semibold uppercase text-white"
-                >
-                  GO TO GSTR-3B
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
-              <thead>
-                <tr className="bg-[#f2f4f8]">
-                  <th className="border border-[#d6d6d6] px-3 py-2 text-left">Tax Head</th>
-                  <th className="border border-[#d6d6d6] px-3 py-2 text-left">Tax (₹)</th>
-                  <th className="border border-[#d6d6d6] px-3 py-2 text-left">Interest (₹)</th>
-                  <th className="border border-[#d6d6d6] px-3 py-2 text-left">Fee (₹)</th>
-                  <th className="border border-[#d6d6d6] px-3 py-2 text-right">Total (₹)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(
-                  [
-                    { key: 'cgst', label: 'CGST (0005)' },
-                    { key: 'igst', label: 'IGST (0008)' },
-                    { key: 'cess', label: 'CESS (0009)' },
-                    { key: 'sgst', label: 'Kerala SGST (0006)' },
-                  ] as const
-                ).map((row) => (
-                  <tr key={row.key}>
-                    <td className="border border-[#d6d6d6] px-3 py-2 font-semibold">{row.label}</td>
-                    <td className="border border-[#d6d6d6] px-3 py-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={tax[row.key] || ''}
-                        onChange={(e) =>
-                          setTax((p) => ({ ...p, [row.key]: parseNum(e.target.value) }))
-                        }
-                        placeholder="0"
-                        className="h-[30px] w-28 rounded-[2px] border border-[#cccccc] px-2 text-right"
-                      />
-                    </td>
-                    <td className="border border-[#d6d6d6] px-3 py-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={interest[row.key] || ''}
-                        onChange={(e) =>
-                          setInterest((p) => ({ ...p, [row.key]: parseNum(e.target.value) }))
-                        }
-                        placeholder="0"
-                        className="h-[30px] w-28 rounded-[2px] border border-[#cccccc] px-2 text-right"
-                      />
-                    </td>
-                    <td className="border border-[#d6d6d6] px-3 py-1.5">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={fee[row.key] || ''}
-                        onChange={(e) =>
-                          setFee((p) => ({ ...p, [row.key]: parseNum(e.target.value) }))
-                        }
-                        placeholder="0"
-                        className="h-[30px] w-28 rounded-[2px] border border-[#cccccc] px-2 text-right"
-                      />
-                    </td>
-                    <td className="border border-[#d6d6d6] px-3 py-2 text-right font-semibold">
-                      {formatGstRupee(rowTotal(row.key))}
-                    </td>
-                  </tr>
-                ))}
-                <tr className="bg-[#edf4fc] font-bold">
-                  <td colSpan={4} className="border border-[#d6d6d6] px-3 py-2">
-                    Total Challan Amount
-                  </td>
-                  <td className="border border-[#d6d6d6] px-3 py-2 text-right text-[#14315d]">
-                    {formatGstRupee(grandTotal)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 text-[12px] sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-semibold">Payment Modes</label>
-              <select
-                value={paymentMode}
-                onChange={(e) =>
-                  setPaymentMode(e.target.value as GstChallanRecord['paymentMode'])
-                }
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
-              >
-                <option value="E-Payment (Net Banking / UPI)">E-Payment (Net Banking / UPI)</option>
-                <option value="Over the Counter (OTC)">Over the Counter (OTC)</option>
-                <option value="NEFT / RTGS">NEFT / RTGS</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Preferred Bank</label>
-              <select
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
-              >
-                <option value="Federal Bank (Demo — Kochi)">Federal Bank (Demo — Kochi)</option>
-                <option value="State Bank of India (Demo)">State Bank of India (Demo)</option>
-                <option value="South Indian Bank (Demo)">South Indian Bank (Demo)</option>
-                <option value="HDFC Bank (Demo)">HDFC Bank (Demo)</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#e5e5e5] pt-3">
-            {!generatedCpin ? (
-              <button
-                type="button"
-                onClick={handleGenerateCpin}
-                className="h-[36px] rounded-[2px] bg-[#14315d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-              >
-                GENERATE CHALLAN
-              </button>
-            ) : (
-              <>
-                <span className="border border-[#bce8f1] bg-[#d9edf7] px-3 py-1.5 font-mono text-[12px] font-semibold text-[#31708f]">
-                  CPIN: {generatedCpin}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCompleteDemoPayment}
-                  className="h-[36px] rounded-[2px] bg-[#1b7a3d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#145e2e]"
-                >
-                  MAKE PAYMENT ({formatGstRupee(grandTotal)})
-                </button>
-              </>
-            )}
-          </div>
+        {!isQuarterly && (
+          <p className="mt-3 text-[13px] text-[#616161]">
+            <span className="font-bold">Note:</span> Your filing preference is Monthly, so you
+            cannot generate a challan with the reason &ldquo;Monthly payment for quarterly
+            return&rdquo;.
+          </p>
+        )}
+        <div className="mt-6 flex flex-wrap justify-between gap-3">
+          <GstButton variant="default" onClick={() => onNavigate('challan-history')}>
+            Challan History
+          </GstButton>
+          <GstButton
+            onClick={() => {
+              setReasonText(
+                reason === 'quarterly' ? 'Monthly payment for quarterly return' : 'Any other payment',
+              );
+              setStep('create');
+            }}
+          >
+            Proceed
+          </GstButton>
         </div>
       </div>
+    );
+  }
 
-      {/* Challan History */}
-      <div className="border border-[#d6d6d6] bg-white">
-        <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
-          Challan History
-        </div>
-        <div className="overflow-x-auto p-3">
-          <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
+  // ---- Step: Create Challan ------------------------------------------------
+  if (step === 'create') {
+    return (
+      <div className="pb-6 text-[14px] text-[#212121]">
+        <GstSectionTitle>Details of Taxpayer</GstSectionTitle>
+        <GstDetailGrid items={taxpayerDetails(portal)} />
+
+        <GstSectionTitle action={{ label: 'Edit Reason', onClick: () => setStep('reason') }}>
+          Reason For Challan
+        </GstSectionTitle>
+        <GstDetailGrid items={[{ label: 'Reason', value: reasonText }]} columns={2} />
+
+        <GstSectionTitle>Details of Deposit</GstSectionTitle>
+        <div className="mt-3 overflow-x-auto">
+          <table className={gstTableClass}>
             <thead>
-              <tr className="bg-[#f2f4f8]">
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">CPIN</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">CIN</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Date</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Bank</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-right">Amount (₹)</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Status</th>
+              <tr>
+                <th className={gstThClass} />
+                {DEPOSIT_COLUMNS.map((c) => (
+                  <th key={c.key} className={gstThClass}>
+                    {c.label}
+                  </th>
+                ))}
+                <th className={gstThClass}>Total ( ₹)</th>
               </tr>
             </thead>
             <tbody>
-              {portal.challans.map((ch) => (
-                <tr key={ch.id}>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5 font-mono text-[#1f5d9c]">
-                    {ch.cpin}
-                  </td>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5 font-mono">{ch.cin}</td>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5">
-                    {ch.paidDate ?? ch.createdDate}
-                  </td>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5">{ch.bankName}</td>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5 text-right font-semibold">
-                    {formatGstRupee(ch.totalAmount)}
-                  </td>
-                  <td className="border border-[#d6d6d6] px-3 py-1.5 font-semibold text-[#1b7a3d]">
-                    {ch.status}
+              {heads.map((row) => (
+                <tr key={row.key}>
+                  <td className={`${gstTdClass} w-[110px] font-bold`}>{row.label}</td>
+                  {DEPOSIT_COLUMNS.map((c) => (
+                    <td key={c.key} className={gstTdClass}>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label={`${row.label} ${c.label}`}
+                        value={deposit[c.key][row.key] || ''}
+                        onChange={(e) => {
+                          const value = parseAmount(e.target.value);
+                          setDeposit((prev) => ({
+                            ...prev,
+                            [c.key]: { ...prev[c.key], [row.key]: value },
+                          }));
+                        }}
+                        className={`${gstInputClass} min-w-[80px] text-right`}
+                      />
+                    </td>
+                  ))}
+                  <td className={gstTdClass}>
+                    <input
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      aria-label={`${row.label} total`}
+                      value={rowTotal(row.key).toLocaleString('en-IN')}
+                      className={`${gstInputClass} min-w-[90px] bg-[#EEEEEE] text-right`}
+                    />
                   </td>
                 </tr>
               ))}
+              <tr>
+                <td className={`${gstTdClass} font-bold`}>Total Challan Amount:</td>
+                <td colSpan={6} className={`${gstTdClass} font-bold`}>
+                  ₹ {grandTotal.toLocaleString('en-IN')} /-
+                </td>
+              </tr>
+              <tr>
+                <td className={`${gstTdClass} font-bold`}>Total Challan Amount (In Words):</td>
+                <td colSpan={6} className={`${gstTdClass} font-bold`}>
+                  {rupeesInWords(grandTotal)}
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
+
+        <div className="mt-6">
+          <p className="mb-2 text-[16px] text-[#0B1E59]">
+            Payment Modes
+            <GstRedDot />
+          </p>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <ul className="w-full max-w-[220px] border border-[#CCCCCC] bg-[#F5F5F5] text-[14px]">
+              {(
+                [
+                  { key: 'E-Payment', icon: CreditCard },
+                  { key: 'Over The Counter', icon: Wallet },
+                  { key: 'NEFT/RTGS', icon: Globe2 },
+                ] as const
+              ).map((item) => (
+                <li key={item.key} className="border-b border-[#DDDDDD] last:border-b-0">
+                  <button
+                    type="button"
+                    aria-pressed={mode === item.key}
+                    onClick={() => setMode(item.key)}
+                    className={`flex w-full items-center justify-between px-3 py-2 text-left ${
+                      mode === item.key ? 'bg-white' : 'hover:bg-white'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <item.icon className="h-3.5 w-3.5" />
+                      {item.key}
+                    </span>
+                    {mode === item.key && <Check className="h-4 w-4" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {mode && mode !== 'E-Payment' && !otcBlocked && (
+              <div className="w-full max-w-[360px]">
+                <label htmlFor="challan-remit-bank" className="mb-[5px] inline-block">
+                  {mode === 'Over The Counter' ? 'Name of Bank' : 'Remitting Bank'}
+                  <GstRedDot />
+                </label>
+                <select
+                  id="challan-remit-bank"
+                  value={remitBank}
+                  onChange={(e) => setRemitBank(e.target.value)}
+                  className={gstInputClass}
+                >
+                  {PRACTICE_BANKS.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          {otcBlocked && (
+            <p className="mt-2 max-w-[260px] border border-[#E50000] p-1.5 text-[12px] text-[#E50000]">
+              This payment mode is not available for Challans exceeding Rs. 10,000/-. Please make
+              payment using other payment modes.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <GstButton onClick={() => setStep('reason')}>Edit Reason</GstButton>
+          <GstButton variant="default" onClick={handleSave} disabled={grandTotal <= 0}>
+            Save
+          </GstButton>
+          <GstButton onClick={handleGenerate} disabled={!canGenerate}>
+            Generate Challan
+          </GstButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (!challan) return null;
+
+  const isEPayment = challan.paymentMode === 'E-Payment (Net Banking / UPI)';
+
+  // ---- Step: Practice bank page -------------------------------------------
+  if (step === 'bank') {
+    return (
+      <div className="mx-auto max-w-[620px] pb-8 text-[14px] text-[#212121]">
+        <div className="border border-[#CCCCCC] bg-white">
+          <div className="flex items-center justify-between bg-[#3A3A3A] px-4 py-3 text-white">
+            <span className="inline-flex items-center gap-2 font-bold">
+              <Landmark className="h-5 w-5" />
+              {payBank}
+            </span>
+            <span className="rounded-[3px] bg-[#f5c26b] px-2 py-0.5 text-[11px] font-bold uppercase text-[#3A3A3A]">
+              Practice bank page
+            </span>
+          </div>
+          <div className="space-y-4 p-5">
+            <GstAlert tone="warning">
+              This is a pretend bank page for training. No money moves and no real bank is
+              contacted.
+            </GstAlert>
+            <GstDetailGrid
+              columns={2}
+              items={[
+                { label: 'Merchant', value: 'GST Practice Portal' },
+                { label: 'Payment Mode', value: ePayMode },
+                { label: 'CPIN', value: <span className="font-mono">{challan.cpin}</span> },
+                { label: 'Amount', value: formatGstRupee(challan.totalAmount) },
+              ]}
+            />
+            <div>
+              <label htmlFor="bank-otp" className="mb-[5px] inline-block">
+                Enter OTP sent to your registered mobile
+                <GstRedDot />
+              </label>
+              <input
+                id="bank-otp"
+                inputMode="numeric"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => {
+                  setOtp(e.target.value.replace(/\D/g, ''));
+                  setOtpError('');
+                }}
+                placeholder={`Practice OTP: ${DEMO_OTP}`}
+                className={`${gstInputClass} max-w-[220px] font-mono ${otpError ? gstInputErrorClass : ''}`}
+              />
+              {otpError && <p className="mt-1 text-[12px] text-[#A94442]">{otpError}</p>}
+            </div>
+            <div className="flex justify-end gap-2">
+              <GstButton
+                variant="default"
+                onClick={() => {
+                  setStep('generated');
+                  toast({
+                    title: 'Payment cancelled',
+                    description: 'The challan is still valid until its expiry date.',
+                  });
+                }}
+              >
+                Cancel
+              </GstButton>
+              <GstButton onClick={handleBankPay}>Pay {formatGstRupee(challan.totalAmount)}</GstButton>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- Step: Generated challan / Payment receipt ---------------------------
+  const isReceipt = step === 'receipt';
+
+  return (
+    <div className="pb-6 text-[14px] text-[#212121]">
+      {isReceipt ? (
+        <GstAlert tone="success">
+          <strong>Payment successful.</strong> Your Electronic Cash Ledger has been credited.
+        </GstAlert>
+      ) : (
+        <GstAlert tone="success">
+          <strong>Challan successfully generated.</strong>
+        </GstAlert>
+      )}
+
+      <GstSectionTitle>{isReceipt ? 'Payment Receipt' : 'GST Challan'}</GstSectionTitle>
+      <GstDetailGrid
+        items={[
+          { label: 'CPIN', value: <span className="font-mono">{challan.cpin}</span> },
+          { label: 'Challan Generation Date', value: challan.generatedAt ?? challan.createdDate },
+          ...(isReceipt
+            ? [
+                { label: 'CIN', value: <span className="font-mono">{challan.cin}</span> },
+                { label: 'Bank Reference Number (BRN)', value: <span className="font-mono">{challan.brn}</span> },
+                { label: 'Payment Date', value: challan.paidDate ?? '' },
+                { label: 'Bank Name', value: challan.bankName },
+                {
+                  label: 'Mode of Payment',
+                  value: challan.ePaymentMode
+                    ? `E-Payment (${challan.ePaymentMode})`
+                    : RECORD_TO_MODE[challan.paymentMode],
+                },
+              ]
+            : [
+                { label: 'Challan Expiry Date', value: challan.expiryDate ?? '' },
+                { label: 'Mode of Payment :-', value: RECORD_TO_MODE[challan.paymentMode] },
+              ]),
+        ]}
+      />
+
+      <GstSectionTitle>Details Of Taxpayer</GstSectionTitle>
+      <GstDetailGrid items={taxpayerDetails(portal)} />
+
+      <GstSectionTitle>Reason For Challan</GstSectionTitle>
+      <GstDetailGrid items={[{ label: 'Reason', value: challan.reason ?? 'Any other payment' }]} columns={2} />
+
+      <GstSectionTitle>Details of Deposit</GstSectionTitle>
+      <div className="mt-3">
+        <DepositSummaryTable record={challan} stateName={stateName} />
+      </div>
+
+      {!isReceipt && isEPayment && (
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-[220px_1fr]">
+          <div>
+            <p className="mb-2 text-[14px]">
+              Select Mode of E-Payment
+              <GstRedDot />
+            </p>
+            <ul className="border border-[#CCCCCC] bg-[#F5F5F5]">
+              {(
+                [
+                  { key: 'Net Banking', icon: Landmark },
+                  { key: 'UPI', icon: Smartphone },
+                  { key: 'Credit / Debit Card', icon: CreditCard },
+                ] as const
+              ).map((item) => (
+                <li key={item.key} className="border-b border-[#DDDDDD] last:border-b-0">
+                  <button
+                    type="button"
+                    aria-pressed={ePayMode === item.key}
+                    onClick={() => {
+                      setEPayMode(item.key);
+                      setPayBank('');
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-2 text-left ${
+                      ePayMode === item.key ? 'bg-white' : 'hover:bg-white'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <item.icon className="h-3.5 w-3.5" />
+                      {item.key}
+                    </span>
+                    {ePayMode === item.key && <Check className="h-4 w-4" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {ePayMode && (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="epay-bank" className="mb-[5px] inline-block">
+                  {ePayMode === 'Net Banking'
+                    ? 'Select Bank'
+                    : ePayMode === 'UPI'
+                      ? 'Select UPI Payment Gateway'
+                      : 'Select Payment Gateway'}
+                  <GstRedDot />
+                </label>
+                <select
+                  id="epay-bank"
+                  value={payBank}
+                  onChange={(e) => setPayBank(e.target.value)}
+                  className={`${gstInputClass} max-w-[360px]`}
+                >
+                  <option value="">Select</option>
+                  {PRACTICE_BANKS.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-start gap-2 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                I agree to the Terms and Conditions of the bank / payment gateway (practice).
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isReceipt && !isEPayment && (
+        <div className="mt-6">
+          <GstAlert tone="info">
+            {challan.paymentMode === 'Over the Counter (OTC)'
+              ? `Print this challan and pay it at ${challan.bankName} by cash, cheque or demand draft before ${challan.expiryDate}.`
+              : `Print this challan and give the mandate form to ${challan.bankName} to remit by NEFT/RTGS before ${challan.expiryDate}.`}{' '}
+            For practice, use the button below to pretend the bank has received the payment.
+          </GstAlert>
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <GstButton variant="default" onClick={() => window.print()}>
+          Download
+        </GstButton>
+        {!isReceipt && isEPayment && (
+          <GstButton onClick={handleMakePayment} disabled={!ePayMode || !payBank || !agreed}>
+            Make Payment
+          </GstButton>
+        )}
+        {!isReceipt && !isEPayment && (
+          <GstButton onClick={() => completePayment(challan, challan.bankName)}>
+            Simulate Bank Remittance
+          </GstButton>
+        )}
+        {isReceipt && (
+          <>
+            <GstButton variant="default" onClick={() => onNavigate('ledgers')}>
+              View Cash Ledger
+            </GstButton>
+            <GstButton
+              onClick={() => {
+                resetForm();
+                setChallan(null);
+                setStep('reason');
+              }}
+            >
+              Create New Challan
+            </GstButton>
+          </>
+        )}
+      </div>
+
+      <div className="mt-5 space-y-1 text-[13px] text-[#212121]">
+        <p>
+          <span className="font-bold">ⓘ</span> Challan generated will automatically expire after
+          15 days from the date of generation if no payment is made against it.
+        </p>
+        <p>
+          <span className="font-bold">ⓘ</span> If an amount is deducted from your bank account
+          but not reflected in the Electronic Cash Ledger, you may raise a grievance (GST PMT-07).
+        </p>
       </div>
     </div>
   );
 }
 
 // =============================================================================
-// 2. REAL GST.GOV.IN TRACK APPLICATION STATUS (`track-status`)
+// 2. CHALLAN HISTORY (`challan-history`)
+// =============================================================================
+export function GstChallanHistoryView({
+  portal,
+  onNavigate,
+}: {
+  portal: GstFullPortalState;
+  onNavigate: (target: GstPortalModuleTarget) => void;
+}) {
+  const [by, setBy] = useState<'cpin' | 'all'>('all');
+  const [cpinInput, setCpinInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+  const [opened, setOpened] = useState<string | null>(null);
+
+  const rows = useMemo(
+    () =>
+      portal.challans.filter((c) =>
+        by === 'cpin' && query ? c.cpin === query : true,
+      ),
+    [portal.challans, by, query],
+  );
+
+  const statusLabel = (c: GstChallanRecord) => {
+    if (c.status === 'Paid') return 'PAID';
+    if (c.status === 'Saved') return 'SAVED';
+    return 'NOT PAID';
+  };
+
+  return (
+    <div className="pb-6 text-[14px] text-[#212121]">
+      <GstPageHeading right={<GstMandatoryNote />}>Challan History</GstPageHeading>
+      <div className="flex flex-wrap gap-6">
+        <GstRadioOption name="challan-search" checked={by === 'all'} onChange={() => setBy('all')} label="All challans" />
+        <GstRadioOption name="challan-search" checked={by === 'cpin'} onChange={() => setBy('cpin')} label="Search By CPIN" />
+      </div>
+      {by === 'cpin' && (
+        <div className="mt-3 flex max-w-[520px] flex-wrap items-start gap-2">
+          <div className="min-w-[240px] flex-1">
+            <label htmlFor="history-cpin" className="mb-[5px] inline-block">
+              CPIN
+              <GstRedDot />
+            </label>
+            <input
+              id="history-cpin"
+              inputMode="numeric"
+              maxLength={14}
+              value={cpinInput}
+              onChange={(e) => {
+                setCpinInput(e.target.value.replace(/\D/g, ''));
+                setError('');
+              }}
+              placeholder="Enter CPIN"
+              className={`${gstInputClass} font-mono ${error ? gstInputErrorClass : ''}`}
+            />
+            {error && <p className="mt-1 text-[12px] text-[#A94442]">{error}</p>}
+          </div>
+          <GstButton
+            className="mt-[25px]"
+            onClick={() => {
+              if (cpinInput.length !== 14) {
+                setError('CPIN must be of 14 digits.');
+                return;
+              }
+              setQuery(cpinInput);
+            }}
+          >
+            Search
+          </GstButton>
+        </div>
+      )}
+
+      <div className="mt-5 overflow-x-auto">
+        <table className={gstTableClass}>
+          <thead>
+            <tr>
+              <th className={gstThClass}>CPIN</th>
+              <th className={gstThClass}>Created On</th>
+              <th className={gstThClass}>Amount (₹)</th>
+              <th className={gstThClass}>Mode</th>
+              <th className={gstThClass}>Challan Status</th>
+              <th className={gstThClass}>Deposit Date</th>
+              <th className={gstThClass}>CIN</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className={`${gstTdClass} text-center text-[#616161]`}>
+                  No records found.
+                </td>
+              </tr>
+            ) : (
+              rows.map((c) => (
+                <Fragment key={c.id}>
+                  <tr>
+                    <td className={`${gstTdClass} font-mono`}>
+                      {c.cpin ? (
+                        <button
+                          type="button"
+                          onClick={() => setOpened(opened === c.id ? null : c.id)}
+                          className="text-[#337AB7] hover:underline"
+                        >
+                          {c.cpin}
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className={gstTdClass}>{c.createdDate}</td>
+                    <td className={`${gstTdClass} text-right`}>{c.totalAmount.toLocaleString('en-IN')}</td>
+                    <td className={gstTdClass}>{RECORD_TO_MODE[c.paymentMode]}</td>
+                    <td
+                      className={`${gstTdClass} font-bold ${
+                        c.status === 'Paid' ? 'text-[#3C763D]' : 'text-[#A94442]'
+                      }`}
+                    >
+                      {statusLabel(c)}
+                    </td>
+                    <td className={gstTdClass}>{c.paidDate ?? '—'}</td>
+                    <td className={`${gstTdClass} font-mono`}>{c.cin || '—'}</td>
+                  </tr>
+                  {opened === c.id && (
+                    <tr>
+                      <td colSpan={7} className={`${gstTdClass} bg-[#FAFAFA]`}>
+                        <DepositSummaryTable record={c} stateName={portal.profile.stateName} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-5 flex justify-end">
+        <GstButton onClick={() => onNavigate('create-challan')}>Create Challan</GstButton>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// 3. TRACK APPLICATION STATUS (`track-status`)
 // =============================================================================
 export function GstTrackApplicationView({
   portal,
@@ -361,205 +986,263 @@ export function GstTrackApplicationView({
       arn: r.arn,
       formType: `${r.returnType} (${r.period})`,
       date: r.filedDate,
-      status: 'Filed & Processed',
+      status: 'Filed',
     })),
   ];
 
-  const [arnInput, setArnInput] = useState(allArns[0]?.arn ?? 'AA3202260081421');
-  const [searchedArn, setSearchedArn] = useState(allArns[0]?.arn ?? 'AA3202260081421');
-  const match = allArns.find((item) => item.arn.toUpperCase() === searchedArn.trim().toUpperCase());
+  const [by, setBy] = useState<'arn' | 'srn'>('arn');
+  const [arnInput, setArnInput] = useState('');
+  const [error, setError] = useState('');
+  const [searched, setSearched] = useState<string | null>(null);
+  const match = searched
+    ? allArns.find((item) => item.arn.toUpperCase() === searched.toUpperCase())
+    : undefined;
+
+  const handleSearch = () => {
+    const value = arnInput.trim().toUpperCase();
+    if (!value) {
+      setError(by === 'arn' ? 'ARN is mandatory.' : 'SRN/FRN is mandatory.');
+      return;
+    }
+    if (by === 'arn' && !/^[A-Z]{2}[0-9]{2}[0-9]{4}[0-9A-Z]{7}$/.test(value)) {
+      setError('Enter a valid ARN (15 characters, e.g. AA3203260012345).');
+      return;
+    }
+    setError('');
+    setSearched(value);
+  };
 
   return (
-    <div className="border border-[#d6d6d6] bg-white text-[13px] text-[#222222]">
-      <div className="bg-[#2c4e86] px-4 py-2.5 text-[14px] font-semibold text-white">
-        Track Application Status
+    <div className="pb-6 text-[14px] text-[#212121]">
+      <GstPageHeading right={<GstMandatoryNote />}>Track Application Status</GstPageHeading>
+      <div className="flex gap-6">
+        <GstRadioOption name="track-by" checked={by === 'arn'} onChange={() => setBy('arn')} label="ARN" />
+        <GstRadioOption name="track-by" checked={by === 'srn'} onChange={() => setBy('srn')} label="SRN/FRN" />
       </div>
 
-      <div className="space-y-4 p-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="text"
-            maxLength={15}
-            value={arnInput}
-            onChange={(e) => setArnInput(e.target.value.toUpperCase())}
-            placeholder="Enter ARN (15 characters)"
-            className="h-[36px] w-full max-w-sm rounded-[2px] border border-[#cccccc] px-3 font-mono text-[13px]"
-          />
-          <button
-            type="button"
-            onClick={() => setSearchedArn(arnInput)}
-            className="h-[36px] rounded-[2px] bg-[#14315d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-          >
-            SEARCH
-          </button>
-        </div>
+      <div className="mt-4 max-w-[540px]">
+        <label htmlFor="track-arn" className="mb-[5px] inline-block">
+          {by === 'arn' ? 'ARN' : 'SRN/FRN'}
+          <GstRedDot />
+        </label>
+        <input
+          id="track-arn"
+          maxLength={15}
+          value={arnInput}
+          onChange={(e) => {
+            setArnInput(e.target.value.toUpperCase());
+            setError('');
+          }}
+          placeholder={by === 'arn' ? 'Enter ARN' : 'Enter SRN/FRN'}
+          className={`${gstInputClass} font-mono ${error ? gstInputErrorClass : ''}`}
+        />
+        {error && <p className="mt-1 text-[12px] text-[#A94442]">{error}</p>}
+      </div>
+      <GstButton className="mt-4" onClick={handleSearch}>
+        Search
+      </GstButton>
 
-        {allArns.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-            <span className="text-[#555555]">Session ARNs:</span>
-            {allArns.slice(0, 4).map((a) => (
+      {allArns.length > 0 && (
+        <p className="mt-4 text-[12px] text-[#616161]">
+          Practice ARNs from this session:{' '}
+          {allArns.slice(0, 4).map((a, i) => (
+            <Fragment key={`${a.arn}-${a.formType}`}>
+              {i > 0 && ', '}
               <button
-                key={`${a.arn}-${a.formType}`}
                 type="button"
                 onClick={() => {
+                  setBy('arn');
                   setArnInput(a.arn);
-                  setSearchedArn(a.arn);
+                  setError('');
+                  setSearched(a.arn);
                 }}
-                className="border border-[#cccccc] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[#1f5d9c] hover:underline"
+                className="font-mono text-[#337AB7] hover:underline"
               >
                 {a.arn}
               </button>
-            ))}
-          </div>
-        )}
+            </Fragment>
+          ))}
+        </p>
+      )}
 
-        {match ? (
-          <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
-            <thead>
-              <tr className="bg-[#f2f4f8]">
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">ARN</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Form No. / Description</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Submission Date</th>
-                <th className="border border-[#d6d6d6] px-3 py-2 text-left">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="border border-[#d6d6d6] px-3 py-2 font-mono font-semibold text-[#1f5d9c]">
-                  {match.arn}
-                </td>
-                <td className="border border-[#d6d6d6] px-3 py-2">{match.formType}</td>
-                <td className="border border-[#d6d6d6] px-3 py-2">{match.date}</td>
-                <td className="border border-[#d6d6d6] px-3 py-2 font-semibold text-[#1b7a3d]">
-                  {match.status}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        ) : (
-          <div className="border border-[#faebcc] bg-[#fcf8e3] px-4 py-3 text-[12px] text-[#8a6d3b]">
-            No records found for ARN <span className="font-mono font-semibold">{searchedArn}</span>.
-          </div>
-        )}
-      </div>
+      {searched && (
+        <div className="mt-6">
+          {match ? (
+            <table className={gstTableClass}>
+              <thead>
+                <tr>
+                  <th className={gstThClass}>ARN</th>
+                  <th className={gstThClass}>Form No.</th>
+                  <th className={gstThClass}>Form Description</th>
+                  <th className={gstThClass}>Submission Date</th>
+                  <th className={gstThClass}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className={`${gstTdClass} font-mono`}>{match.arn}</td>
+                  <td className={gstTdClass}>{match.formType.split(' (')[0]}</td>
+                  <td className={gstTdClass}>{match.formType}</td>
+                  <td className={gstTdClass}>{match.date}</td>
+                  <td className={`${gstTdClass} font-bold`}>{match.status}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <GstAlert tone="danger">
+              No record found for the {by === 'arn' ? 'ARN' : 'SRN/FRN'}{' '}
+              <span className="font-mono">{searched}</span>.
+            </GstAlert>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 // =============================================================================
-// 3. REAL GST.GOV.IN SEARCH TAXPAYER BY GSTIN/UIN (`search-taxpayer`)
+// 4. SEARCH TAXPAYER BY GSTIN/UIN (`search-taxpayer`)
 // =============================================================================
-export function GstSearchTaxpayerView({ portal }: { portal: GstFullPortalState }) {
-  const [gstinInput, setGstinInput] = useState(portal.profile.gstin);
-  const [searchedGstin, setSearchedGstin] = useState(portal.profile.gstin);
+export function GstSearchTaxpayerView({ portal: _portal }: { portal: GstFullPortalState }) {
+  const [gstinInput, setGstinInput] = useState('');
+  const [error, setError] = useState('');
+  const [searched, setSearched] = useState<string | null>(null);
 
-  const found = DEMO_SEARCHABLE_TAXPAYERS.find(
-    (t) => t.gstin.toUpperCase() === searchedGstin.trim().toUpperCase(),
-  );
+  const found = searched
+    ? DEMO_SEARCHABLE_TAXPAYERS.find((t) => t.gstin === searched)
+    : undefined;
+
+  const handleSearch = () => {
+    const value = gstinInput.trim().toUpperCase();
+    const problem = validateGstin(value);
+    if (problem) {
+      setError(problem);
+      setSearched(null);
+      return;
+    }
+    setError('');
+    setSearched(value);
+  };
 
   return (
-    <div className="border border-[#d6d6d6] bg-white text-[13px] text-[#222222]">
-      <div className="bg-[#2c4e86] px-4 py-2.5 text-[14px] font-semibold text-white">
-        Search Taxpayer — Search by GSTIN / UIN
+    <div className="pb-6 text-[14px] text-[#212121]">
+      <GstPageHeading right={<GstMandatoryNote />}>Search Taxpayer</GstPageHeading>
+      <div className="max-w-[540px]">
+        <label htmlFor="search-gstin" className="mb-[10px] inline-block">
+          GSTIN/UIN of the Taxpayer
+          <GstRedDot />
+        </label>
+        <input
+          id="search-gstin"
+          maxLength={15}
+          value={gstinInput}
+          onChange={(e) => {
+            setGstinInput(e.target.value.toUpperCase());
+            setError('');
+          }}
+          placeholder="Enter GSTIN/UIN of the Taxpayer"
+          className={`${gstInputClass} font-mono ${error ? gstInputErrorClass : ''}`}
+        />
+        {error && <p className="mt-1 text-[12px] text-[#A94442]">{error}</p>}
       </div>
+      <GstButton className="mt-6" onClick={handleSearch}>
+        Search
+      </GstButton>
 
-      <div className="space-y-4 p-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="text"
-            maxLength={15}
-            value={gstinInput}
-            onChange={(e) => setGstinInput(e.target.value.toUpperCase())}
-            placeholder="Enter GSTIN / UIN (15 characters)"
-            className="h-[36px] w-full max-w-sm rounded-[2px] border border-[#cccccc] px-3 font-mono text-[13px]"
-          />
-          <button
-            type="button"
-            onClick={() => setSearchedGstin(gstinInput)}
-            className="h-[36px] rounded-[2px] bg-[#14315d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-          >
-            SEARCH
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-          <span className="text-[#555555]">Demo GSTINs:</span>
-          {DEMO_SEARCHABLE_TAXPAYERS.map((t) => (
+      <p className="mt-4 text-[12px] text-[#616161]">
+        Practice GSTINs:{' '}
+        {DEMO_SEARCHABLE_TAXPAYERS.map((t, i) => (
+          <Fragment key={t.gstin}>
+            {i > 0 && ', '}
             <button
-              key={t.gstin}
               type="button"
               onClick={() => {
                 setGstinInput(t.gstin);
-                setSearchedGstin(t.gstin);
+                setError('');
+                setSearched(t.gstin);
               }}
-              className="border border-[#cccccc] bg-[#f7f9fc] px-2 py-0.5 font-mono text-[#1f5d9c] hover:underline"
+              className="font-mono text-[#337AB7] hover:underline"
             >
-              {t.gstin} ({t.stateName})
+              {t.gstin}
             </button>
-          ))}
-        </div>
+          </Fragment>
+        ))}
+      </p>
 
-        {found ? (
-          <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
+      {searched && !found && (
+        <div className="mt-6">
+          <GstAlert tone="danger">
+            No records found for the GSTIN/UIN <span className="font-mono">{searched}</span>.
+          </GstAlert>
+        </div>
+      )}
+
+      {found && (
+        <div className="mt-8">
+          <h2 className="mb-3 text-[18px] font-medium text-[#0B1E59]">
+            Search Result based on GSTIN/UIN : <span className="font-mono">{found.gstin}</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
+            {[
+              { label: 'Legal Name of Business', value: found.legalName },
+              { label: 'Trade Name', value: found.tradeName },
+              { label: 'Effective Date of registration', value: found.registrationDate },
+              { label: 'Constitution of Business', value: found.constitution },
+              { label: 'GSTIN / UIN Status', value: found.status },
+              { label: 'Taxpayer Type', value: found.taxpayerType },
+              {
+                label: 'Administrative Office',
+                value: `State - ${found.stateName}, District - ${found.district}`,
+              },
+              { label: 'Other Office', value: 'Centre - Practice Commissionerate' },
+              { label: 'Principal Place of Business', value: found.address },
+            ].map((item) => (
+              <div key={item.label}>
+                <p>
+                  <strong>{item.label}</strong>
+                </p>
+                <p className="mt-1">{item.value}</p>
+              </div>
+            ))}
+          </div>
+
+          <h3 className="mt-6 text-[16px] font-medium text-[#0B1E59]">
+            Nature of Business Activities
+          </h3>
+          <ol className="mt-2 list-decimal pl-6">
+            <li>Wholesale Business</li>
+            <li>Retail Business</li>
+          </ol>
+
+          <h3 className="mt-6 text-[18px] font-medium text-[#0B1E59]">
+            Dealing In Goods and Services
+          </h3>
+          <table className={`${gstTableClass} mt-2`}>
+            <thead>
+              <tr>
+                <th className={gstThClass}>Goods</th>
+                <th className={gstThClass}>Services</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr>
-                <td className="w-1/4 border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Legal Name of Business
-                </td>
-                <td className="w-1/4 border border-[#d6d6d6] px-3 py-2">{found.legalName}</td>
-                <td className="w-1/4 border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Trade Name
-                </td>
-                <td className="w-1/4 border border-[#d6d6d6] px-3 py-2">{found.tradeName}</td>
-              </tr>
-              <tr>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Effective Date of Registration
-                </td>
-                <td className="border border-[#d6d6d6] px-3 py-2">{found.registrationDate}</td>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  GSTIN / UIN Status
-                </td>
-                <td className="border border-[#d6d6d6] px-3 py-2 font-semibold text-[#1b7a3d]">
-                  {found.status}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Constitution of Business
-                </td>
-                <td className="border border-[#d6d6d6] px-3 py-2">{found.constitution}</td>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  State Jurisdiction
-                </td>
-                <td className="border border-[#d6d6d6] px-3 py-2">
-                  {found.district}, {found.stateName} ({found.stateCode})
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Principal Place of Business
-                </td>
-                <td colSpan={3} className="border border-[#d6d6d6] px-3 py-2">
-                  {found.address}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-[#d6d6d6] bg-[#f2f4f8] px-3 py-2 font-semibold">
-                  Dealing in Goods / Services
-                </td>
-                <td colSpan={3} className="border border-[#d6d6d6] px-3 py-2">
-                  {found.hsnList.join(' | ')}
-                </td>
-              </tr>
+              {(() => {
+                const goods = found.hsnList.filter((h) => !h.startsWith('99'));
+                const services = found.hsnList.filter((h) => h.startsWith('99'));
+                const count = Math.max(goods.length, services.length, 1);
+                return Array.from({ length: count }, (_, i) => (
+                  <tr key={i}>
+                    <td className={gstTdClass}>{goods[i] ?? (i === 0 ? 'NA' : '')}</td>
+                    <td className={gstTdClass}>{services[i] ?? (i === 0 ? 'NA' : '')}</td>
+                  </tr>
+                ));
+              })()}
             </tbody>
           </table>
-        ) : (
-          <div className="border border-[#faebcc] bg-[#fcf8e3] px-4 py-3 text-[12px] text-[#8a6d3b]">
-            No taxpayer details found for GSTIN <span className="font-mono font-semibold">{searchedGstin}</span>.
-          </div>
-        )}
-      </div>
+          <p className="mt-2 text-[13px]">
+            <strong>HSN:</strong> Harmonized System of Nomenclature of Goods and Services
+          </p>
+        </div>
+      )}
     </div>
   );
 }

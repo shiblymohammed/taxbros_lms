@@ -18,7 +18,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { SelfAttendanceService } from './self-attendance.service';
 import { ClassAccessService } from './class-access.service';
-import { LocationDto, StudentCheckInDto } from './dto/self-check-in.dto';
+import { LocationDto, StudentCheckInDto, StudentCheckOutDto } from './dto/self-check-in.dto';
 import { normalizeIp, type Coordinates } from './self-check';
 
 const coordsOf = (dto: LocationDto): Coordinates | null =>
@@ -129,5 +129,13 @@ export class SelfAttendanceController {
       ipOf(req),
       coordsOf(dto)
     );
+  }
+
+  @Post('self/student/check-out')
+  @Roles(UserRole.STUDENT)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Check out of today's class after checking in (student)" })
+  studentCheckOut(@Body() dto: StudentCheckOutDto, @Request() req: any) {
+    return this.selfAttendance.studentCheckOut(req.user, { registerId: dto.registerId });
   }
 }

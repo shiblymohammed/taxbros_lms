@@ -1,3 +1,4 @@
+import { StaffAccessService } from '../auth/staff-access.service';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AttendanceStatus as S, StaffPermissionType as P, UserRole } from '@prisma/client';
 import { absentStreak, clockOf, recent, resolveRange, totals } from './attendance-insights';
@@ -64,27 +65,46 @@ describe('AttendanceInsightsService access', () => {
     today: jest.fn(async () => '2026-12-05'),
     values: jest.fn(async () => ({})),
   };
-  const access: any = { permissionsOf: jest.fn(), has: jest.fn(), assertCanViewStudent: jest.fn() };
+  const access: any = {
+    permissionsOf: jest.fn(),
+    has: jest.fn(),
+    assertCanSeeStudentReport: jest.fn(),
+    // The real rule (it needs no database)
+    studentReportScope: (u: any) => StaffAccessService.prototype.studentReportScope.call({}, u),
+  };
   const service = new AttendanceInsightsService(prisma, settings, access, {} as any);
   const teacher = { userId: 'u-t', role: UserRole.STAFF, staffId: 'staff-t' };
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('limits staff without View reports to the students they teach or supervise', async () => {
+  it('limits staff to the students in the classes they teach', async () => {
     access.permissionsOf.mockResolvedValue([P.MARK_ATTENDANCE]);
     access.has.mockResolvedValue(false);
     const r = await service.students(teacher, {});
     expect(r.scope).toBe('mine');
     expect(r.canNotify).toBe(false);
-    expect(JSON.stringify(prisma.student.findMany.mock.calls[0][0].where)).toContain('staff-t');
+    const where = JSON.stringify(prisma.student.findMany.mock.calls[0][0].where);
+    expect(where).toContain('staff-t');
+    expect(where).toContain('ACTIVE');
+    expect(where).not.toContain('primarySupervisorId');
   });
 
-  it('opens every student to View reports, and to administrators', async () => {
-    access.permissionsOf.mockResolvedValue([P.VIEW_REPORTS]);
-    expect((await service.students(teacher, {})).scope).toBe('all');
+  it('keeps staff to their own students even with View reports or Manage students', async () => {
+    access.permissionsOf.mockResolvedValue([P.VIEW_REPORTS, P.MANAGE_STUDENTS]);
+    access.has.mockResolvedValue(true);
+    const r = await service.students(teacher, {});
+    expect(r.scope).toBe('mine');
+    expect(r.canNotify).toBe(true);
+  });
+
+  it('opens every student to administrators and managers', async () => {
     expect((await service.students({ userId: 'a', role: UserRole.ADMINISTRATOR }, {})).scope).toBe(
       'all'
     );
+    expect(
+      (await service.students({ userId: 'm', role: UserRole.MANAGER, staffId: 'staff-m' }, {}))
+        .scope
+    ).toBe('all');
   });
 
   it('refuses students and bad dates', async () => {

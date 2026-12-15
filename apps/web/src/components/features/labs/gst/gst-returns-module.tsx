@@ -17,6 +17,7 @@ import {
   type Gstr1B2cSummaryRow,
 } from './gst-portal-types';
 import type { GstPortalModuleTarget } from './gst-dashboard-ledgers';
+import { validateGstin } from './gst-validation';
 
 let gstRowCounter = 300;
 function nextRowId(prefix: string): string {
@@ -452,7 +453,16 @@ export function GstGstr1EditorView({
   const isFiled = ret.gstr1Status === 'Filed';
 
   const handleAddB2b = () => {
-    if (!b2bDraft.receiverGstin.trim() || !b2bDraft.invoiceNo.trim() || b2bDraft.taxableValue <= 0) {
+    const receiverGstinError = validateGstin(b2bDraft.receiverGstin);
+    if (receiverGstinError) {
+      toast({
+        title: 'Invalid Receiver GSTIN',
+        description: `${receiverGstinError} Tip: use a GSTIN from Search Taxpayer.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!b2bDraft.invoiceNo.trim() || b2bDraft.taxableValue <= 0) {
       toast({
         title: 'Incomplete Invoice',
         description: 'Enter Receiver GSTIN, Invoice Number, and Taxable Value > 0.',
@@ -829,7 +839,7 @@ export function GstGstr1EditorView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
                 <thead>
-                  <tr className="bg-[#f2f4f8]">
+                  <tr className="bg-[#F5F5F5]">
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">Receiver GSTIN</th>
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">Invoice No. &amp; Date</th>
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">POS</th>
@@ -1049,7 +1059,7 @@ export function GstGstr1EditorView({
                 <button
                   type="button"
                   onClick={handleAddB2c}
-                  className="h-[34px] rounded-[2px] bg-[#14315d] px-4 font-semibold uppercase text-white hover:bg-[#0e2447]"
+                  className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 uppercase text-white hover:bg-[#204070]"
                 >
                   SAVE
                 </button>
@@ -1161,7 +1171,7 @@ export function GstGstr1EditorView({
               <button
                 type="button"
                 onClick={handleFileGstr1WithEvc}
-                className="h-[34px] rounded-[2px] bg-[#14315d] px-5 font-semibold uppercase text-white hover:bg-[#0e2447]"
+                className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 uppercase text-white hover:bg-[#204070]"
               >
                 VALIDATE OTP &amp; FILE
               </button>
@@ -1456,6 +1466,10 @@ export function GstGstr3bEditorView({
           Status: <strong>{ret.gstr3bStatus}</strong>
           {ret.gstr3bArn && <span className="ml-2 font-mono">| ARN: {ret.gstr3bArn}</span>}
         </div>
+        <div>FY - {ret.financialYear}</div>
+        <div>Return Period - {ret.periodLabel}</div>
+        <div>Due Date - 20/04/2026</div>
+        {ret.gstr3bArn && <div className="sm:col-span-3">ARN - {ret.gstr3bArn}</div>}
       </div>
 
       {/* Official gst.gov.in GSTR-3B 6-Tile Card Grid */}
@@ -1621,9 +1635,9 @@ export function GstGstr3bEditorView({
       </div>
 
       {/* Table 6.1 Payment of Tax Matrix */}
-      <div className="border border-[#d6d6d6] bg-white">
-        <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
-          6.1 Payment of Tax (Section 49A / Rule 88A ITC &amp; Cash Offset)
+      <div className="border border-[#DDDDDD] bg-white">
+        <div className="bg-[#173B6C] px-4 py-2.5 text-[14px] font-bold text-white">
+          6.1 Payment of Tax
         </div>
         <div className="space-y-4 p-4">
           <div className="overflow-x-auto">
@@ -1720,7 +1734,7 @@ export function GstGstr3bEditorView({
             <button
               type="button"
               onClick={onBackToReturns}
-              className="h-[34px] rounded-[2px] border border-[#999999] bg-white px-5 text-[12px] font-semibold uppercase text-[#333333]"
+              className="h-[34px] rounded-none border border-[#CCCCCC] bg-white px-5 text-[13px] uppercase text-[#333333] hover:bg-[#E6E6E6]"
             >
               BACK
             </button>
@@ -1728,7 +1742,7 @@ export function GstGstr3bEditorView({
               <button
                 type="button"
                 onClick={() => setShowEvc(true)}
-                className="h-[34px] rounded-[2px] bg-[#14315d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
+                className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 text-[13px] uppercase text-white hover:bg-[#204070]"
               >
                 MAKE PAYMENT / POST CREDIT TO LEDGER
               </button>

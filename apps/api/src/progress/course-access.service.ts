@@ -31,38 +31,46 @@ export class CourseAccessService {
 
   /** What is open for this student in this course, plus the state of every published quiz in it. */
   async forCourse(studentId: string, courseId: string): Promise<CourseAccessResult> {
-    const modules = await this.prisma.courseModule.findMany({
-      where: { courseId },
-      orderBy: { displayOrder: 'asc' },
-      include: { lessons: { where: { status: LessonStatus.PUBLISHED }, orderBy: { displayOrder: 'asc' }, select: { id: true, title: true } } },
-    });
-    const lessonIds = modules.flatMap((m) => m.lessons.map((l) => l.id));
-
-    const [progress, quizzes] = await Promise.all([
+    // Two rounds of reads instead of four (the database is remote, every read is a round trip):
+    // the modules with their lessons and the completed lessons, then the quizzes and attempts.
+    const [modules, progress] = await Promise.all([
+      this.prisma.courseModule.findMany({
+        where: { courseId },
+        orderBy: { displayOrder: 'asc' },
+        include: { lessons: { where: { status: LessonStatus.PUBLISHED }, orderBy: { displayOrder: 'asc' }, select: { id: true, title: true } } },
+      }),
+      // Completed lessons among the course's published lessons
       this.prisma.lessonProgress.findMany({
-        where: { studentId, lessonId: { in: lessonIds }, status: LessonProgressStatus.COMPLETED },
+        where: {
+          studentId,
+          status: LessonProgressStatus.COMPLETED,
+          lesson: { status: LessonStatus.PUBLISHED, module: { courseId } },
+        },
         select: { lessonId: true },
       }),
+    ]);
+    const lessonIds = modules.flatMap((m) => m.lessons.map((l) => l.id));
+
+    const quizWhere = {
+      status: QuizStatus.PUBLISHED,
+      OR: [
+        { attachmentType: QuizAttachmentType.COURSE, courseId },
+        { attachmentType: QuizAttachmentType.MODULE, moduleId: { in: modules.map((m) => m.id) } },
+        { attachmentType: QuizAttachmentType.LESSON, lessonId: { in: lessonIds } },
+      ],
+    };
+    const [quizzes, attempts] = await Promise.all([
       this.prisma.quiz.findMany({
-        where: {
-          status: QuizStatus.PUBLISHED,
-          OR: [
-            { attachmentType: QuizAttachmentType.COURSE, courseId },
-            { attachmentType: QuizAttachmentType.MODULE, moduleId: { in: modules.map((m) => m.id) } },
-            { attachmentType: QuizAttachmentType.LESSON, lessonId: { in: lessonIds } },
-          ],
-        },
+        where: quizWhere,
         orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
         select: { id: true, title: true, attachmentType: true, lessonId: true, moduleId: true, passMark: true, totalMarks: true },
       }),
+      // This student's attempts at those same quizzes
+      this.prisma.quizAttempt.findMany({
+        where: { studentId, quiz: quizWhere },
+        select: { quizId: true, score: true, passed: true },
+      }),
     ]);
-
-    const attempts = quizzes.length
-      ? await this.prisma.quizAttempt.findMany({
-          where: { studentId, quizId: { in: quizzes.map((q) => q.id) } },
-          select: { quizId: true, score: true, passed: true },
-        })
-      : [];
 
     const completed = new Set(progress.map((p) => p.lessonId));
     const states: CourseQuizState[] = quizzes.map((q) => {

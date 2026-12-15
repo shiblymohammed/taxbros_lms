@@ -195,39 +195,6 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
         </div>
       )}
 
-      {task.availableActions.length > 0 && (
-        <div className="mt-5 flex flex-wrap gap-2">
-          {primary.map((a) => (
-            <Button
-              key={a}
-              onClick={() => onAction(a)}
-              disabled={busy || (a === 'SUBMIT' && !task.hasSubmissionFile)}
-              title={
-                a === 'SUBMIT' && !task.hasSubmissionFile ? 'Upload your work first' : undefined
-              }
-            >
-              {ACTION_META[a].label}
-            </Button>
-          ))}
-          {others.map((a) => (
-            <Button
-              key={a}
-              variant="outline"
-              onClick={() => onAction(a)}
-              disabled={busy}
-              className={cn(ACTION_META[a].tone === 'danger' && 'text-red-700 hover:text-red-800')}
-            >
-              {ACTION_META[a].label}
-            </Button>
-          ))}
-        </div>
-      )}
-      {task.availableActions.includes('SUBMIT') && !task.hasSubmissionFile && (
-        <p className="mt-2 text-xs text-slate-500">
-          Upload your work under Files before submitting.
-        </p>
-      )}
-
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-6">
           <Card>
@@ -242,6 +209,46 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
           </Card>
 
           <FilesCard task={task} onChanged={() => load()} />
+
+          {/* After Files: upload the work, then submit (or review) right below it */}
+          {task.availableActions.length > 0 && (
+            <section aria-label="Task actions">
+              <div className="flex flex-wrap gap-2">
+                {primary.map((a) => (
+                  <Button
+                    key={a}
+                    onClick={() => onAction(a)}
+                    disabled={busy || (a === 'SUBMIT' && !task.hasSubmissionFile)}
+                    title={
+                      a === 'SUBMIT' && !task.hasSubmissionFile
+                        ? 'Upload your work first'
+                        : undefined
+                    }
+                  >
+                    {ACTION_META[a].label}
+                  </Button>
+                ))}
+                {others.map((a) => (
+                  <Button
+                    key={a}
+                    variant="outline"
+                    onClick={() => onAction(a)}
+                    disabled={busy}
+                    className={cn(
+                      ACTION_META[a].tone === 'danger' && 'text-red-700 hover:text-red-800'
+                    )}
+                  >
+                    {ACTION_META[a].label}
+                  </Button>
+                ))}
+              </div>
+              {task.availableActions.includes('SUBMIT') && !task.hasSubmissionFile && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Upload your work under Files above before submitting.
+                </p>
+              )}
+            </section>
+          )}
           <ReviewsCard task={task} />
 
           {task.canUpdateProgress && (

@@ -1,6 +1,6 @@
 import { isStaffLike } from './role-helpers';
 import { ForbiddenException, Global, Injectable, Module } from '@nestjs/common';
-import { StaffPermissionType, UserRole } from '@prisma/client';
+import { EnrollmentStatus, Prisma, StaffPermissionType, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** The parts of the signed-in user (from JwtStrategy) that access checks need. */
@@ -160,6 +160,44 @@ export class StaffAccessService {
     throw new ForbiddenException(
       `Access denied. You can view students you teach or supervise, or with permission: ${permissions.join(' or ')}`
     );
+  }
+
+  /**
+   * Students whose attendance and reports this user may see; null means everyone.
+   * Staff (role STAFF) see only students actively enrolled in the classes they teach
+   * (Classes → Teachers), whatever permissions they hold. Administrators, managers and other
+   * roles see everyone.
+   */
+  studentReportScope(user: AccessUser): Prisma.StudentWhereInput | null {
+    if (user.role !== UserRole.STAFF) return null;
+    return {
+      classEnrollments: {
+        some: {
+          status: EnrollmentStatus.ACTIVE,
+          // A staff account without a profile teaches nothing
+          class: { teachers: { some: { staffId: user.staffId ?? '00000000-0000-0000-0000-000000000000' } } },
+        },
+      },
+    };
+  }
+
+  /** Throws 403 unless the user may see this student's attendance (see studentReportScope). */
+  async assertCanSeeStudentReport(
+    user: AccessUser & { studentId?: string | null },
+    studentId: string
+  ): Promise<void> {
+    if (user.role === UserRole.STUDENT) {
+      if (user.studentId === studentId) return;
+      throw new ForbiddenException('You can only view your own records');
+    }
+    const scope = this.studentReportScope(user);
+    if (!scope) return;
+    const visible = await this.prisma.student.count({ where: { id: studentId, ...scope } });
+    if (visible === 0) {
+      throw new ForbiddenException(
+        'You can see the attendance of students in the classes you teach. Ask an administrator to assign you to the class.'
+      );
+    }
   }
 
   /** Same check, starting from a Student or Staff profile ID. */

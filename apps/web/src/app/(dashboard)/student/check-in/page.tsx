@@ -11,6 +11,7 @@ import {
   Clock,
   LayoutDashboard,
   LogIn,
+  LogOut,
   MapPin,
   RefreshCw,
   ShieldCheck,
@@ -24,6 +25,7 @@ import {
   clockTime,
   selfAttendanceApi,
   type StudentCheckInResult,
+  type StudentCheckOutResult,
   type StudentToday,
 } from '@/lib/self-attendance';
 import { studentCheckInHere } from '@/lib/student-check-in';
@@ -78,6 +80,7 @@ function CheckIn() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<StudentCheckInResult | null>(null);
   const [nowTime, setNowTime] = useState(() => new Date().toISOString());
+  const [doneOut, setDoneOut] = useState<StudentCheckOutResult | null>(null);
 
   const load = useCallback(async (showSpinner = false) => {
     if (showSpinner) {
@@ -123,6 +126,7 @@ function CheckIn() {
     setError(null);
     try {
       setDone(await studentCheckInHere(registerId, usesLocation));
+      setDoneOut(null);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -130,6 +134,31 @@ function CheckIn() {
       await load();
     }
   };
+
+  const checkOut = async (registerId: string) => {
+    setBusyId(registerId);
+    setError(null);
+    try {
+      setDoneOut(await selfAttendanceApi.studentCheckOut(registerId));
+      setDone(null);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setBusyId(null);
+      await load();
+    }
+  };
+
+  /** "Checked in 9:05 am · Checked out 4:30 pm" */
+  const timesOf = (c: StudentToday['classes'][number]) =>
+    [
+      c.checkInAt
+        ? `Checked in ${clockTime(c.checkInAt, timeZone)}`
+        : `Marked by teacher · ${clockTime(c.markedAt, timeZone)}`,
+      c.checkOutAt && `Checked out ${clockTime(c.checkOutAt, timeZone)}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   const classes = today?.classes ?? [];
   const waiting = classes.filter((c) => c.open && !c.status);
@@ -271,6 +300,25 @@ function CheckIn() {
             </section>
           )}
 
+          {doneOut && (
+            <section
+              role="status"
+              className="flex items-start gap-3.5 rounded-2xl border border-sky-200 bg-sky-50/90 p-5 shadow-xs"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                <LogOut className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-bold text-sky-950">You are checked out</p>
+                <p className="mt-0.5 text-sm text-sky-800">
+                  {doneOut.className}
+                  {doneOut.checkInAt ? ` · In ${clockTime(doneOut.checkInAt, timeZone)}` : ''} · Out{' '}
+                  {clockTime(doneOut.checkOutAt, timeZone)}
+                </p>
+              </div>
+            </section>
+          )}
+
           {error && (
             <p
               role="alert"
@@ -351,7 +399,7 @@ function CheckIn() {
                           </span>
                           <span className="mt-0.5 block text-xs text-slate-500">
                             {c.status
-                              ? `${c.selfMarked ? 'Checked in' : 'Marked by teacher'} · ${clockTime(c.markedAt, timeZone)}`
+                              ? timesOf(c)
                               : c.open
                                 ? 'Check-in is open now'
                                 : 'Check-in not open yet'}
@@ -359,16 +407,34 @@ function CheckIn() {
                         </span>
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-end">
+                      <div className="flex shrink-0 items-center justify-end gap-2">
                         {c.status ? (
-                          <span
-                            className={cn(
-                              'rounded-full px-3 py-1 text-xs font-semibold',
-                              STATUS_STYLE[c.status]
+                          <>
+                            <span
+                              className={cn(
+                                'rounded-full px-3 py-1 text-xs font-semibold',
+                                STATUS_STYLE[c.status]
+                              )}
+                            >
+                              {statusLabel(c.status)}
+                            </span>
+                            {c.canCheckOut && (
+                              <Button
+                                variant="outline"
+                                className="h-10 gap-2 px-4"
+                                onClick={() => checkOut(c.registerId)}
+                                disabled={busyId !== null}
+                                aria-label={`Check out of ${c.className}`}
+                              >
+                                {busyId === c.registerId ? (
+                                  <InlineWave />
+                                ) : (
+                                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                                )}
+                                Check out
+                              </Button>
                             )}
-                          >
-                            {statusLabel(c.status)}
-                          </span>
+                          </>
                         ) : c.open ? (
                           <Button
                             className="h-10 w-full gap-2 px-5 sm:w-auto"

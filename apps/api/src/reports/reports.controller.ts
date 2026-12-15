@@ -106,9 +106,9 @@ export class ReportsController {
     @Query() query: MonthlyStudentAttendanceQueryDto,
     @Request() req: any
   ) {
-    // Staff see their own classes only
-    const own = await this.classAccess.teachableClassIds(req.user);
-    if (own && query.classId) await this.classAccess.assertCanTeach(req.user, query.classId);
+    // Staff see the classes they teach only; administrators and managers see every class
+    const own = await this.classAccess.viewableClassIds(req.user);
+    if (own && query.classId) await this.classAccess.assertCanView(req.user, query.classId);
     return this.reportsService.getMonthlyStudentAttendanceReport(query, own ?? undefined);
   }
 
@@ -186,11 +186,8 @@ export class ReportsController {
     @Query('status') status?: AttendanceStatus,
     @Request() req?: any
   ) {
-    // Students see only their own; staff need View reports or Manage students, or teach/supervise them
-    await this.access.assertCanViewStudent(req.user, studentId, [
-      StaffPermissionType.VIEW_REPORTS,
-      StaffPermissionType.MANAGE_STUDENTS,
-    ]);
+    // Students see only their own; staff only students in the classes they teach
+    await this.access.assertCanSeeStudentReport(req.user, studentId);
 
     return this.reportsService.getStudentAttendanceHistory(studentId, {
       dateFrom,

@@ -28,6 +28,25 @@ export class ClassAccessService {
     return rows.map((r) => r.classId);
   }
 
+  /**
+   * Classes whose attendance and reports the user may see; null means every class. Only staff
+   * (role STAFF) are limited, to the classes they teach. Administrators and managers see all.
+   */
+  async viewableClassIds(user: AttendanceUser): Promise<string[] | null> {
+    if (user.role !== UserRole.STAFF) return null;
+    return this.teachableClassIds(user);
+  }
+
+  async assertCanView(user: AttendanceUser, classId: string): Promise<void> {
+    const ids = await this.viewableClassIds(user);
+    if (ids && !ids.includes(classId)) {
+      throw new ForbiddenException({
+        code: 'NOT_YOUR_CLASS',
+        message: 'You can see the classes you teach. Ask an administrator to assign you.',
+      });
+    }
+  }
+
   async assertCanTeach(user: AttendanceUser, classId: string): Promise<void> {
     const ids = await this.teachableClassIds(user);
     if (ids && !ids.includes(classId)) {

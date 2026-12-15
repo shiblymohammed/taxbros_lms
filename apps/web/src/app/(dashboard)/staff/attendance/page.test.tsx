@@ -112,6 +112,60 @@ describe('ClassRegisterPage (Task 22, T2)', () => {
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Register saved' }));
   });
 
+  it("shows each student's check-in and check-out times", async () => {
+    vi.mocked(registersApi.open).mockResolvedValue(
+      makeRegister({
+        students: [
+          {
+            studentId: 's1',
+            admissionId: 'TB-001',
+            firstName: 'Aarav',
+            lastName: 'Pillai',
+            status: AttendanceStatus.PRESENT,
+            checkInAt: '2026-11-21T04:00:00Z',
+            checkOutAt: '2026-11-21T11:00:00Z',
+          },
+          {
+            studentId: 's2',
+            admissionId: 'TB-002',
+            firstName: 'Diya',
+            lastName: 'Thomas',
+            status: AttendanceStatus.LATE,
+            checkInAt: '2026-11-21T04:30:00Z',
+            checkOutAt: null,
+          },
+        ],
+      })
+    );
+    // The admission number and the times are in one line (the times in their own span)
+    const line = (re: RegExp) => (_: string, el: Element | null) =>
+      el?.tagName === 'P' && re.test(el.textContent ?? '');
+    render(<ClassRegisterPage />);
+    expect(
+      await screen.findByText(
+        line(/^TB-001 · In \d+:\d\d [ap]m · Out \d+:\d\d [ap]m$/i),
+        {},
+        { timeout: 5000 }
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(line(/^TB-002 · In \d+:\d\d [ap]m · not checked out$/i))
+    ).toBeInTheDocument();
+  });
+
+  it('opens the class and date from an attendance tracker link', async () => {
+    window.history.replaceState(null, '', '/staff/attendance?class=class-1&date=2026-11-20');
+    try {
+      vi.mocked(registersApi.open).mockResolvedValue(makeRegister());
+      render(<ClassRegisterPage />);
+      await screen.findByText('Aarav Pillai', {}, { timeout: 5000 });
+      expect(registersApi.open).toHaveBeenCalledWith('class-1', '2026-11-20');
+      expect(registersApi.open).toHaveBeenCalledTimes(1);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('sends only the corrected row when a saved register is changed', async () => {
     vi.mocked(registersApi.open).mockResolvedValue(
       makeRegister({

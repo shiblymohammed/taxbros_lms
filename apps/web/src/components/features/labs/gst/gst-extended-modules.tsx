@@ -19,6 +19,7 @@ import {
   type GstFullPortalState,
   type GstServiceApplicationRecord,
 } from './gst-portal-types';
+import { validateGstin } from './gst-validation';
 
 let extCounter = 900;
 function nextExtId(prefix: string): string {
@@ -91,6 +92,16 @@ export function GstEwayBillView({
       toast({
         title: 'Vehicle Number Required (Part B)',
         description: 'Enter Vehicle Registration Number (e.g., KL07CT4821) for Road transport.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const recipientGstinError = recipientGstin.trim() ? validateGstin(recipientGstin) : null;
+    if (recipientGstinError) {
+      toast({
+        title: 'Invalid Bill To GSTIN',
+        description: `${recipientGstinError} Leave it blank for an unregistered person (URP).`,
         variant: 'destructive',
       });
       return;
@@ -213,7 +224,7 @@ export function GstEwayBillView({
                 maxLength={15}
                 value={recipientGstin}
                 onChange={(e) => setRecipientGstin(e.target.value.toUpperCase())}
-                placeholder="32DEMO08812K1Z2"
+                placeholder="32DEMO08812K1ZS"
                 className="h-9 w-full rounded border border-[#9ca3af] px-3 font-mono"
               />
             </div>
@@ -405,7 +416,16 @@ export function GstEinvoiceView({
 
   const handleGenerateIrn = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!invoiceNo.trim() || buyerGstin.trim().length !== 15 || taxableValue <= 0) {
+    const buyerGstinError = validateGstin(buyerGstin);
+    if (buyerGstinError) {
+      toast({
+        title: 'Invalid Buyer GSTIN',
+        description: buyerGstinError,
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!invoiceNo.trim() || taxableValue <= 0) {
       toast({
         title: 'Invalid B2B e-Invoice Data',
         description: 'Enter Invoice No., valid 15-character Buyer GSTIN, and Taxable Value > 0.',
@@ -499,7 +519,7 @@ export function GstEinvoiceView({
               maxLength={15}
               value={buyerGstin}
               onChange={(e) => setBuyerGstin(e.target.value.toUpperCase())}
-              placeholder="32DEMO08812K1Z2"
+              placeholder="32DEMO08812K1ZS"
               className="h-9 w-full rounded border border-[#9ca3af] px-3 font-mono"
             />
           </div>

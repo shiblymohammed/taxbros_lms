@@ -5,7 +5,7 @@ import { MarkStudentAttendanceDto } from './dto/mark-student-attendance.dto';
 import { OpenRegisterDto } from './dto/open-register.dto';
 import { GetStaffAttendanceQueryDto } from './dto/get-staff-attendance-query.dto';
 import { AttendanceSource, AttendanceStatus, RegisterStatus } from '@prisma/client';
-import { AUTO_ABSENT_REMARK } from './self-check';
+import { AUTO_ABSENT_REMARK, checkInTime } from './self-check';
 
 /**
  * Attendance Service
@@ -31,57 +31,51 @@ export class AttendanceService {
    * @returns Register with student roster and attendance status
    */
   async openRegister(dto: OpenRegisterDto) {
-    // Validate class exists
-    const classEntity = await this.prisma.class.findUnique({
-      where: { id: dto.classId },
-    });
-
-    if (!classEntity) {
-      throw new NotFoundException(`Class with ID ${dto.classId} not found`);
-    }
-
     // Parse date
     const attendanceDate = new Date(dto.attendanceDate);
     if (isNaN(attendanceDate.getTime())) {
       throw new BadRequestException('Invalid date format. Use YYYY-MM-DD');
     }
 
-    // Check if register already exists
-    let register = await this.prisma.studentAttendanceRegister.findUnique({
-      where: {
-        classId_attendanceDate: {
-          classId: dto.classId,
-          attendanceDate: attendanceDate,
+    // Class, existing register and current enrolments in one round trip
+    const [classEntity, existing, enrollments] = await Promise.all([
+      this.prisma.class.findUnique({ where: { id: dto.classId }, select: { id: true } }),
+      this.prisma.studentAttendanceRegister.findUnique({
+        where: {
+          classId_attendanceDate: {
+            classId: dto.classId,
+            attendanceDate: attendanceDate,
+          },
         },
-      },
-      include: {
-        attendanceRecords: true,
-        class: true,
-      },
-    });
-
-    // If register doesn't exist, create it with frozen roster
-    if (!register) {
-      // Get active enrollments for this class
-      const enrollments = await this.prisma.classEnrollment.findMany({
+        include: {
+          attendanceRecords: true,
+          class: true,
+        },
+      }),
+      // Students actively enrolled by the end of that day
+      this.prisma.classEnrollment.findMany({
         where: {
           classId: dto.classId,
           status: 'ACTIVE',
+          enrolledAt: { lt: new Date(attendanceDate.getTime() + 86_400_000) },
         },
-        select: {
-          studentId: true,
-        },
-      });
+        orderBy: { enrolledAt: 'asc' },
+        select: { studentId: true },
+      }),
+    ]);
 
-      // Extract student IDs as frozen roster snapshot
-      const rosterSnapshot = enrollments.map((e) => e.studentId);
+    if (!classEntity) {
+      throw new NotFoundException(`Class with ID ${dto.classId} not found`);
+    }
 
-      // Create register with frozen roster
+    let register = existing;
+    if (!register) {
+      // First opening: the roster is everyone actively enrolled
       register = await this.prisma.studentAttendanceRegister.create({
         data: {
           classId: dto.classId,
           attendanceDate: attendanceDate,
-          rosterSnapshot: rosterSnapshot,
+          rosterSnapshot: enrollments.map((e) => e.studentId),
           status: RegisterStatus.DRAFT,
         },
         include: {
@@ -89,32 +83,19 @@ export class AttendanceService {
           class: true,
         },
       });
-    } else if (
-      register.status === RegisterStatus.DRAFT &&
-      register.attendanceRecords.length === 0 &&
-      ((register.rosterSnapshot as string[]) ?? []).length === 0
-    ) {
-      // If a DRAFT register was opened before any students were enrolled (empty roster),
-      // populate it with the class's current ACTIVE enrollments so it doesn't stay stuck empty.
-      const enrollments = await this.prisma.classEnrollment.findMany({
-        where: {
-          classId: dto.classId,
-          status: 'ACTIVE',
-        },
-        select: {
-          studentId: true,
-        },
-      });
-      if (Array.isArray(enrollments) && enrollments.length > 0) {
-        const currentIds = enrollments.map((e) => e.studentId);
-        register = await this.prisma.studentAttendanceRegister.update({
+    } else {
+      // Students enrolled after the register was first opened join it. Nobody is removed, so a
+      // student who has since left keeps their marks on the days they were in the class.
+      const roster = register.rosterSnapshot as string[];
+      const onRoster = new Set(roster);
+      const joined = enrollments.map((e) => e.studentId).filter((id) => !onRoster.has(id));
+      if (joined.length > 0) {
+        const updated = await this.prisma.studentAttendanceRegister.update({
           where: { id: register.id },
-          data: { rosterSnapshot: currentIds },
-          include: {
-            attendanceRecords: true,
-            class: true,
-          },
+          data: { rosterSnapshot: [...roster, ...joined] },
+          select: { rosterSnapshot: true, updatedAt: true },
         });
+        register = { ...register, ...updated };
       }
     }
 
@@ -137,11 +118,12 @@ export class AttendanceService {
 
     // Create a map of student ID to student details
     const studentMap = new Map(students.map((s) => [s.id, s]));
+    const records = new Map(register.attendanceRecords.map((a) => [a.studentId, a]));
 
     // Build response with attendance status
     const studentsWithAttendance = studentIds.map((studentId) => {
       const student = studentMap.get(studentId);
-      const attendance = register.attendanceRecords.find((a) => a.studentId === studentId);
+      const attendance = records.get(studentId);
 
       return {
         studentId: studentId,
@@ -151,6 +133,8 @@ export class AttendanceService {
         status: attendance?.status,
         remarks: attendance?.remarks,
         markedAt: attendance?.markedAt,
+        checkInAt: attendance ? checkInTime(attendance) : null,
+        checkOutAt: attendance?.checkOutAt ?? null,
       };
     });
 

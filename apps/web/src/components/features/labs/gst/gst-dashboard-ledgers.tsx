@@ -8,6 +8,7 @@ import {
   sumTaxHeads,
   type GstFullPortalState,
 } from './gst-portal-types';
+import { GstDetailGrid, GstPageHeading } from './gst-portal-ui';
 
 export type GstPortalModuleTarget =
   | 'taxpayer-welcome'
@@ -17,6 +18,8 @@ export type GstPortalModuleTarget =
   | 'gstr-2b'
   | 'gstr-3b'
   | 'create-challan'
+  | 'challan-history'
+  | 'taxpayer-profile'
   | 'ledgers'
   | 'eway-bill'
   | 'e-invoice'
@@ -72,95 +75,126 @@ export function GstTaxpayerLoginView({
     onLoginSuccess();
   };
 
-  return (
-    <div className="mx-auto max-w-[525px] border border-[#d6d6d6] bg-white">
-      <div className="flex items-center justify-between border-b border-[#e0e0e0] px-6 py-4">
-        <h1 className="text-[18px] font-medium text-[#212121]">Login</h1>
-        <span className="text-[12px] text-[#555555]">
-          <span className="mr-1 inline-block h-[6px] w-[6px] rounded-full bg-[#e50000]" />
-          Indicates mandatory fields
-        </span>
-      </div>
+  const inputClass =
+    'h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] shadow-[inset_0_1px_1px_rgba(0,0,0,0.075)] placeholder:text-[#999999] focus:border-[#66AFE9] focus:outline-none focus:shadow-[inset_0_1px_1px_rgba(0,0,0,0.075),0_0_8px_rgba(102,175,233,0.6)]';
 
-      <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5 text-[14px] text-[#212121]">
+  return (
+    <div className="mx-auto max-w-[555px] px-[15px] pb-10 text-[14px] text-[#212121]">
+      <h1 className="mb-2.5 border-b border-[#eeeeee] pb-2 text-[18px] font-medium">Login</h1>
+      <p className="mb-2 flex items-center justify-end text-[12px] text-[#212121]">
+        <span className="mr-1 inline-block h-[6px] w-[6px] rounded-full bg-[#e50000]" />
+        indicates mandatory fields
+      </p>
+
+      <form onSubmit={handleSubmit} noValidate className="space-y-[15px]">
         <div>
-          <label className="mb-1 block font-medium text-[#333333]">
+          <label htmlFor="gst-login-username" className="mb-[5px] inline-block">
             Username
             <RedDot />
           </label>
           <input
+            id="gst-login-username"
             type="text"
+            maxLength={15}
+            autoComplete="off"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Enter Username"
-            className="h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] focus:border-[#66AFE9] focus:outline-none"
+            className={inputClass}
           />
         </div>
 
         <div>
-          <label className="mb-1 block font-medium text-[#333333]">
+          <label htmlFor="gst-login-password" className="mb-[5px] inline-block">
             Password
             <RedDot />
           </label>
           <input
+            id="gst-login-password"
             type="password"
+            maxLength={15}
+            autoComplete="off"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter Password"
-            className="h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] focus:border-[#66AFE9] focus:outline-none"
+            className={inputClass}
           />
         </div>
 
         <div>
-          <label className="mb-1 block font-medium text-[#333333]">
+          <label htmlFor="gst-login-captcha" className="mb-[5px] inline-block">
             Type the characters you see in the image below
             <RedDot />
           </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex h-[42px] w-[156px] items-center justify-center border border-[#333333] bg-[#dcdcdc] font-mono text-[22px] font-bold tracking-[0.2em] text-[#111111] select-none">
+          <input
+            id="gst-login-captcha"
+            type="text"
+            maxLength={6}
+            autoComplete="off"
+            value={captchaInput}
+            onChange={(e) => {
+              setCaptchaInput(e.target.value);
+              if (error) setError('');
+            }}
+            placeholder="Enter Characters shown below"
+            className={inputClass}
+          />
+          <div className="mt-2.5 flex items-center gap-2">
+            <div className="flex h-[42px] w-[156px] select-none items-center justify-center border border-[#cccccc] bg-[repeating-linear-gradient(135deg,#f2f2f2_0,#f2f2f2_6px,#e6e6e6_6px,#e6e6e6_12px)] font-mono text-[22px] font-bold italic tracking-[0.2em] text-[#333333]">
               {captchaCode}
             </div>
             <button
               type="button"
               onClick={onRefreshCaptcha}
               title="Refresh Captcha"
-              className="flex h-[42px] w-[36px] items-center justify-center border border-[#999999] bg-[#f4f4f4] text-[#222222] hover:bg-[#e6e6e6]"
+              aria-label="Refresh Captcha"
+              className="flex h-[34px] w-[34px] items-center justify-center text-[#2C4E86] hover:text-[#0B1E59]"
             >
               <RefreshCw className="h-4 w-4" />
             </button>
-            <input
-              type="text"
-              maxLength={6}
-              value={captchaInput}
-              onChange={(e) => {
-                setCaptchaInput(e.target.value);
-                if (error) setError('');
-              }}
-              placeholder="Enter characters"
-              className="h-[42px] flex-1 min-w-[140px] rounded-[2px] border border-[#cccccc] px-3 font-mono text-[14px] focus:border-[#1f5d9c] focus:outline-none"
-            />
           </div>
         </div>
 
-        {error && <p className="text-[12px] text-[#cc0000]">{error}</p>}
+        {error && <p className="text-[12px] text-[#a94442]">{error}</p>}
 
-        <button
-          type="submit"
-          className="h-[34px] w-full rounded-none border border-[#264373] bg-[#2C4E86] px-[25px] text-[14px] font-normal uppercase text-white hover:bg-[#1e3f75]"
-        >
-          LOGIN
-        </button>
+        <div className="pt-[5px]">
+          <button
+            type="submit"
+            className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-[25px] text-[14px] uppercase text-white hover:bg-[#204070]"
+          >
+            Login
+          </button>
+        </div>
 
-        <div className="flex items-center justify-between border-t border-[#eeeeee] pt-3 text-[12px]">
+        <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={onGoToRegister}
+            onClick={() =>
+              setError('Practice portal: any username works. Enter one of your choice to log in.')
+            }
             className="text-[#337ab7] hover:underline"
           >
-            First time login / New Registration?
+            Forgot Username
           </button>
-          <span className="text-[#666666]">Practice Mode</span>
+          <button
+            type="button"
+            onClick={() =>
+              setError('Practice portal: any password works. Enter one of your choice to log in.')
+            }
+            className="text-[#337ab7] hover:underline"
+          >
+            Forgot Password
+          </button>
         </div>
+
+        <p className="text-[14px] text-[#616161]">
+          <strong className="text-[#212121]">First time login:</strong> If you are a new taxpayer,
+          click{' '}
+          <button type="button" onClick={onGoToRegister} className="text-[#337ab7] underline">
+            here
+          </button>{' '}
+          to register.
+        </p>
       </form>
     </div>
   );
@@ -1220,6 +1254,125 @@ export function GstLedgersView({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// =============================================================================
+// MY PROFILE (`taxpayer-profile`): the sample business's registration details
+// =============================================================================
+export function GstTaxpayerProfileView({
+  portal,
+  onNavigate,
+}: {
+  portal: GstFullPortalState;
+  onNavigate: (target: GstPortalModuleTarget) => void;
+}) {
+  const p = portal.profile;
+  const [section, setSection] = useState<'registration' | 'business' | 'contact'>('registration');
+  const menu = [
+    { key: 'registration', label: 'Registration Details' },
+    { key: 'business', label: 'Place and Nature of Business' },
+    { key: 'contact', label: 'Authorized Signatory & Contacts' },
+  ] as const;
+
+  return (
+    <div className="pb-6 text-[14px] text-[#212121]">
+      <GstPageHeading>My Profile</GstPageHeading>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[240px_1fr]">
+        <ul className="h-fit border border-[#DDDDDD] bg-[#F5F5F5]">
+          {menu.map((item) => (
+            <li key={item.key} className="border-b border-[#DDDDDD] last:border-b-0">
+              <button
+                type="button"
+                aria-current={section === item.key}
+                onClick={() => setSection(item.key)}
+                className={`w-full px-3 py-2.5 text-left ${
+                  section === item.key
+                    ? 'bg-[#2C4E86] text-white'
+                    : 'text-[#0B1E59] hover:bg-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div>
+          <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 border border-[#DDDDDD] px-3 py-2">
+            <span>
+              GSTIN: <strong className="font-mono">{p.gstin}</strong>
+            </span>
+            <span>
+              Status: <strong className="text-[#3C763D]">Active</strong>
+            </span>
+            <span className="text-[12px] text-[#616161]">Practice taxpayer · fictional data</span>
+          </div>
+
+          {section === 'registration' && (
+            <GstDetailGrid
+              items={[
+                { label: 'Legal Name of Business', value: p.legalName },
+                { label: 'Trade Name', value: p.tradeName },
+                { label: 'PAN', value: <span className="font-mono">{p.pan}</span> },
+                { label: 'Constitution of Business', value: p.constitution },
+                { label: 'Taxpayer Type', value: p.taxpayerType },
+                { label: 'Effective Date of Registration', value: p.registrationDate },
+                { label: 'Return Filing Frequency', value: p.filingFrequency },
+                { label: 'State Jurisdiction', value: `${p.stateName} (${p.stateCode}) - ${p.district}` },
+                { label: 'Centre Jurisdiction', value: 'Practice Commissionerate, Range-I' },
+              ]}
+            />
+          )}
+
+          {section === 'business' && (
+            <>
+              <GstDetailGrid
+                columns={2}
+                items={[
+                  { label: 'Principal Place of Business', value: p.address },
+                  { label: 'Nature of Possession of Premises', value: 'Own' },
+                  { label: 'Nature of Business Activities', value: 'Wholesale Business, Retail Business' },
+                  { label: 'Additional Places of Business', value: 'NA' },
+                ]}
+              />
+            </>
+          )}
+
+          {section === 'contact' && (
+            <GstDetailGrid
+              columns={2}
+              items={[
+                { label: 'Primary Authorized Signatory', value: p.authorizedSignatory },
+                { label: 'Username', value: <span className="font-mono">{p.username}</span> },
+                { label: 'Registered Mobile Number', value: '9XXXXX0001' },
+                {
+                  label: 'Registered Email Address',
+                  value: `${p.username.slice(0, 2).toUpperCase()}XXXXXXX@XXXXXX.IN`,
+                },
+              ]}
+            />
+          )}
+
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('reg-services')}
+              className="h-[34px] rounded-none border border-[#CCCCCC] bg-white px-[25px] text-[14px] uppercase text-[#333333] hover:bg-[#E6E6E6]"
+            >
+              Amend Registration
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('taxpayer-dashboard')}
+              className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-[25px] text-[14px] uppercase text-white hover:bg-[#204070]"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

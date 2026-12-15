@@ -312,6 +312,9 @@ model StudentAttendance {
   markedBy   String
   markedAt   DateTime         @default(now())
   source     AttendanceSource @default(MARKED)
+  // Student self check-in and check-out times (kept when a teacher corrects the mark)
+  checkInAt  DateTime?
+  checkOutAt DateTime?
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 

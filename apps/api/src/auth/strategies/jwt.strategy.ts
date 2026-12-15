@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { UserRole, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sessionUserCache } from '../../prisma/session-user-cache';
 
 /** One row of the per-request user lookup (user joined with its student and staff profile). */
 interface SessionRow {
@@ -70,16 +71,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     // Load the user and both profiles in ONE query. This runs on every authenticated request;
     // `findUnique` with `include` sends one query per relation (three round trips to the database).
-    const rows = await this.prisma.$queryRaw<SessionRow[]>`
-      SELECT u."id", u."email", u."role"::text AS "role", u."status"::text AS "status", u."mustChangePassword",
-             s."id" AS "studentId", s."firstName" AS "studentFirstName", s."lastName" AS "studentLastName",
-             st."id" AS "staffId", st."firstName" AS "staffFirstName", st."lastName" AS "staffLastName"
-      FROM "users" u
-      LEFT JOIN "students" s ON s."userId" = u."id"
-      LEFT JOIN "staff" st ON st."userId" = u."id"
-      WHERE u."id" = ${userId}
-      LIMIT 1`;
-    const row = rows[0];
+    // The row is shared by parallel requests and kept briefly; any write to a user, student or
+    // staff row clears it at once (see prisma/session-user-cache.ts).
+    const row = (await sessionUserCache.get(userId, async () => {
+      const rows = await this.prisma.$queryRaw<SessionRow[]>`
+        SELECT u."id", u."email", u."role"::text AS "role", u."status"::text AS "status", u."mustChangePassword",
+               s."id" AS "studentId", s."firstName" AS "studentFirstName", s."lastName" AS "studentLastName",
+               st."id" AS "staffId", st."firstName" AS "staffFirstName", st."lastName" AS "staffLastName"
+        FROM "users" u
+        LEFT JOIN "students" s ON s."userId" = u."id"
+        LEFT JOIN "staff" st ON st."userId" = u."id"
+        WHERE u."id" = ${userId}
+        LIMIT 1`;
+      return rows[0];
+    })) as SessionRow | undefined;
     const user = row && {
       id: row.id,
       email: row.email,
