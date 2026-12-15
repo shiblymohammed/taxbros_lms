@@ -17,6 +17,7 @@ import {
   type Gstr1B2cSummaryRow,
 } from './gst-portal-types';
 import type { GstPortalModuleTarget } from './gst-dashboard-ledgers';
+import { validateGstin } from './gst-validation';
 
 let gstRowCounter = 300;
 function nextRowId(prefix: string): string {
@@ -55,212 +56,168 @@ export function GstReturnsDashboardView({
   onNavigate: (target: GstPortalModuleTarget) => void;
 }) {
   const ret = portal.activeReturnPeriod;
-  const g1 = computeGstr1Totals(ret);
-  const g2b = computeGstr2bEligibleItc(ret);
+  const [searched, setSearched] = useState(true);
+  const selectClass =
+    'h-[34px] w-full rounded-none border border-[#CCCCCC] bg-white px-3 text-[14px] text-[#555555] focus:border-[#66AFE9] focus:outline-none';
+  const tileButton =
+    'h-[30px] rounded-none border border-[#264373] bg-[#2C4E86] px-4 text-[13px] uppercase text-white hover:bg-[#204070]';
+
+  const statusLine = (status: string, due: string, arn?: string) => (
+    <div className="space-y-1 text-center text-[13px]">
+      {status === 'Filed' ? (
+        <p>
+          <span className="font-bold">Status- </span>
+          <span className="font-bold text-[#17A2B8]">Filed</span>
+        </p>
+      ) : (
+        <p>
+          <span>Due Date - </span>
+          <span className="font-bold text-[#17A2B8]">{due}</span>
+        </p>
+      )}
+      {arn && <p className="font-mono text-[11px] text-[#616161]">ARN: {arn}</p>}
+    </div>
+  );
+
+  const tiles: {
+    title: string;
+    form: string;
+    body: React.ReactNode;
+    buttons: { label: string; onClick: () => void }[];
+  }[] = [
+    {
+      title: 'Details of outward supplies of goods or services',
+      form: 'GSTR1',
+      body: statusLine(ret.gstr1Status, '11/04/2026', ret.gstr1Arn),
+      buttons:
+        ret.gstr1Status === 'Filed'
+          ? [{ label: 'View', onClick: () => onNavigate('gstr-1') }]
+          : [{ label: 'Prepare Online', onClick: () => onNavigate('gstr-1') }],
+    },
+    {
+      title: 'Auto - drafted ITC Statement for the month',
+      form: 'GSTR2B',
+      body: null,
+      buttons: [{ label: 'View', onClick: () => onNavigate('gstr-2b') }],
+    },
+    {
+      title: 'Monthly Return',
+      form: 'GSTR-3B',
+      body: statusLine(ret.gstr3bStatus, '20/04/2026', ret.gstr3bArn),
+      buttons:
+        ret.gstr3bStatus === 'Filed'
+          ? [{ label: 'View', onClick: () => onNavigate('gstr-3b') }]
+          : [{ label: 'Prepare Online', onClick: () => onNavigate('gstr-3b') }],
+    },
+  ];
 
   return (
-    <div className="space-y-4 text-[13px] text-[#222222]">
-      {/* Exact gst.gov.in File Returns Search Strip */}
-      <div className="border border-[#d6d6d6] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#2c4e86] px-4 py-2.5 text-white">
-          <h1 className="text-[14px] font-semibold">File Returns</h1>
-          <span className="text-[11px]">
-            <span className="mr-1 inline-block h-[6px] w-[6px] rounded-full bg-[#ff6666]" />
-            indicates mandatory fields
-          </span>
-        </div>
+    <div className="pb-6 text-[14px] text-[#212121]">
+      <h1 className="mb-2.5 text-[18px] font-medium text-[#212121]">File Returns</h1>
+      <div className="bg-[#FDF8E3] px-2 py-1 text-right text-[12px] text-[#8A6D3B]">
+        GSTR-2B for {ret.periodLabel} has been generated
+      </div>
+      <p className="mt-2 flex items-center justify-end text-[12px]">
+        <span className="mr-1 inline-block h-[6px] w-[6px] rounded-full bg-[#E50000]" />
+        Indicates Mandatory Fields
+      </p>
 
-        <div className="grid grid-cols-1 items-end gap-4 p-4 text-[12px] sm:grid-cols-4">
-          <div>
-            <label className="mb-1 block font-semibold">
-              Financial Year
-              <RedDot />
-            </label>
-            <select
-              value={ret.financialYear}
-              onChange={(e) =>
-                onChangePortal((prev) => ({
-                  ...prev,
-                  activeReturnPeriod: { ...prev.activeReturnPeriod, financialYear: e.target.value },
-                }))
-              }
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
-            >
-              <option value="2025-26">2025-26</option>
-              <option value="2026-27">2026-27</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block font-semibold">
-              Quarter
-              <RedDot />
-            </label>
-            <select
-              defaultValue="Quarter 4 (Jan - Mar)"
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
-            >
-              <option>Quarter 4 (Jan - Mar)</option>
-              <option>Quarter 3 (Oct - Dec)</option>
-              <option>Quarter 2 (Jul - Sep)</option>
-              <option>Quarter 1 (Apr - Jun)</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block font-semibold">
-              Period
-              <RedDot />
-            </label>
-            <select
-              value={ret.periodLabel}
-              onChange={(e) =>
-                onChangePortal((prev) => ({
-                  ...prev,
-                  activeReturnPeriod: { ...prev.activeReturnPeriod, periodLabel: e.target.value },
-                }))
-              }
-              className="h-[34px] w-full rounded-[2px] border border-[#cccccc] bg-white px-2.5"
-            >
-              <option value="March 2026">March 2026</option>
-              <option value="April 2026">April 2026</option>
-              <option value="May 2026">May 2026</option>
-            </select>
-          </div>
-          <div>
-            <button
-              type="button"
-              className="h-[34px] w-full rounded-[2px] bg-[#14315d] px-4 text-[12px] font-semibold uppercase tracking-wide text-white hover:bg-[#0e2447]"
-            >
-              SEARCH
-            </button>
-          </div>
+      <div className="mt-1 grid grid-cols-1 items-end gap-4 sm:grid-cols-4">
+        <div>
+          <label htmlFor="ret-fy" className="mb-[5px] inline-block">
+            Financial Year
+            <RedDot />
+          </label>
+          <select
+            id="ret-fy"
+            value={ret.financialYear}
+            onChange={(e) =>
+              onChangePortal((prev) => ({
+                ...prev,
+                activeReturnPeriod: { ...prev.activeReturnPeriod, financialYear: e.target.value },
+              }))
+            }
+            className={selectClass}
+          >
+            <option value="2025-26">2025-26</option>
+            <option value="2026-27">2026-27</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="ret-quarter" className="mb-[5px] inline-block">
+            Quarter
+            <RedDot />
+          </label>
+          <select id="ret-quarter" defaultValue="Quarter 4 (Jan - Mar)" className={selectClass}>
+            <option>Quarter 4 (Jan - Mar)</option>
+            <option>Quarter 3 (Oct - Dec)</option>
+            <option>Quarter 2 (Jul - Sep)</option>
+            <option>Quarter 1 (Apr - Jun)</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="ret-period" className="mb-[5px] inline-block">
+            Period
+            <RedDot />
+          </label>
+          <select
+            id="ret-period"
+            value={ret.periodLabel}
+            onChange={(e) =>
+              onChangePortal((prev) => ({
+                ...prev,
+                activeReturnPeriod: { ...prev.activeReturnPeriod, periodLabel: e.target.value },
+              }))
+            }
+            className={selectClass}
+          >
+            <option value="March 2026">March 2026</option>
+            <option value="April 2026">April 2026</option>
+            <option value="May 2026">May 2026</option>
+          </select>
+        </div>
+        <div>
+          <button
+            type="button"
+            onClick={() => setSearched(true)}
+            className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-[25px] text-[14px] uppercase text-white hover:bg-[#204070]"
+          >
+            Search
+          </button>
         </div>
       </div>
 
-      {/* Exact gst.gov.in 3-Column Return Tiles */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* GSTR-1 Tile */}
-        <div className="flex flex-col justify-between border border-[#c5d0de] bg-white">
-          <div className="bg-[#1f4478] px-4 py-3 text-center text-white">
-            <div className="text-[11.5px] leading-snug text-white/90">
-              Details of outward supplies of goods or services
-            </div>
-            <div className="mt-1 text-[16px] font-bold">GSTR-1</div>
+      {searched && (
+        <>
+          <div className="mt-6 flex items-start gap-2 border border-[#BCE8F1] bg-[#D9EDF7] px-[15px] py-[10px] text-[13px] text-[#31708F]">
+            <span className="font-bold">ⓘ</span>
+            You have selected to file the return on {portal.profile.filingFrequency.toLowerCase()}{' '}
+            frequency, GSTR-1 and GSTR-3B shall be required to be filed for each month of the
+            quarter.
           </div>
-          <div className="space-y-2 p-4 text-[12px]">
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Due Date</span>
-              <span className="font-semibold">11/04/2026</span>
-            </div>
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Status</span>
-              <span
-                className={`font-semibold ${
-                  ret.gstr1Status === 'Filed' ? 'text-[#1b7a3d]' : 'text-[#b45309]'
-                }`}
-              >
-                {ret.gstr1Status}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#555555]">Outward Taxable</span>
-              <span className="font-semibold">{formatGstRupee(g1.totalTaxable)}</span>
-            </div>
-            {ret.gstr1Arn && (
-              <div className="border border-[#d6e9c6] bg-[#dff0d8] px-2 py-1 text-center font-mono text-[11px] text-[#3c763d]">
-                ARN: {ret.gstr1Arn}
-              </div>
-            )}
-          </div>
-          <div className="border-t border-[#e5e5e5] bg-[#f7f9fc] p-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('gstr-1')}
-              className="h-[34px] w-full rounded-[2px] bg-[#14315d] text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-            >
-              {ret.gstr1Status === 'Filed' ? 'VIEW' : 'PREPARE ONLINE'}
-            </button>
-          </div>
-        </div>
 
-        {/* GSTR-2B Tile */}
-        <div className="flex flex-col justify-between border border-[#c5d0de] bg-white">
-          <div className="bg-[#1f4478] px-4 py-3 text-center text-white">
-            <div className="text-[11.5px] leading-snug text-white/90">
-              Auto-drafted ITC Statement
-            </div>
-            <div className="mt-1 text-[16px] font-bold">GSTR-2B</div>
-          </div>
-          <div className="space-y-2 p-4 text-[12px]">
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Status</span>
-              <span className="font-semibold text-[#1b7a3d]">Generated</span>
-            </div>
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Supplier Invoices</span>
-              <span className="font-semibold">{ret.gstr2bInvoices.length}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#555555]">Total Eligible ITC</span>
-              <span className="font-semibold text-[#14315d]">
-                {formatGstRupee(sumTaxHeads(g2b))}
-              </span>
-            </div>
-          </div>
-          <div className="border-t border-[#e5e5e5] bg-[#f7f9fc] p-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('gstr-2b')}
-              className="h-[34px] w-full rounded-[2px] bg-[#14315d] text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-            >
-              VIEW
-            </button>
-          </div>
-        </div>
-
-        {/* GSTR-3B Tile */}
-        <div className="flex flex-col justify-between border border-[#c5d0de] bg-white">
-          <div className="bg-[#1f4478] px-4 py-3 text-center text-white">
-            <div className="text-[11.5px] leading-snug text-white/90">Monthly Return</div>
-            <div className="mt-1 text-[16px] font-bold">GSTR-3B</div>
-          </div>
-          <div className="space-y-2 p-4 text-[12px]">
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Due Date</span>
-              <span className="font-semibold">20/04/2026</span>
-            </div>
-            <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
-              <span className="text-[#555555]">Status</span>
-              <span
-                className={`font-semibold ${
-                  ret.gstr3bStatus === 'Filed' ? 'text-[#1b7a3d]' : 'text-[#b45309]'
-                }`}
-              >
-                {ret.gstr3bStatus}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#555555]">Outward Tax</span>
-              <span className="font-semibold text-[#991b1b]">
-                {formatGstRupee(sumTaxHeads(g1.outwardTax))}
-              </span>
-            </div>
-            {ret.gstr3bArn && (
-              <div className="border border-[#d6e9c6] bg-[#dff0d8] px-2 py-1 text-center font-mono text-[11px] text-[#3c763d]">
-                ARN: {ret.gstr3bArn}
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {tiles.map((tile) => (
+              <div key={tile.form} className="flex flex-col border border-[#DDDDDD] bg-white">
+                <div className="flex min-h-[86px] flex-col items-center justify-center bg-[#173B6C] px-4 py-3 text-center text-white">
+                  <div className="text-[14px] font-bold leading-snug">{tile.title}</div>
+                  <div className="mt-1 text-[12px]">{tile.form}</div>
+                </div>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-3 py-5">
+                  {tile.body}
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {tile.buttons.map((btn) => (
+                      <button key={btn.label} type="button" onClick={btn.onClick} className={tileButton}>
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            )}
+            ))}
           </div>
-          <div className="border-t border-[#e5e5e5] bg-[#f7f9fc] p-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('gstr-3b')}
-              className="h-[34px] w-full rounded-[2px] bg-[#14315d] text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
-            >
-              {ret.gstr3bStatus === 'Filed' ? 'VIEW' : 'PREPARE ONLINE'}
-            </button>
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }
@@ -303,7 +260,16 @@ export function GstGstr1EditorView({
   const isFiled = ret.gstr1Status === 'Filed';
 
   const handleAddB2b = () => {
-    if (!b2bDraft.receiverGstin.trim() || !b2bDraft.invoiceNo.trim() || b2bDraft.taxableValue <= 0) {
+    const receiverGstinError = validateGstin(b2bDraft.receiverGstin);
+    if (receiverGstinError) {
+      toast({
+        title: 'Invalid Receiver GSTIN',
+        description: `${receiverGstinError} Tip: use a GSTIN from Search Taxpayer.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!b2bDraft.invoiceNo.trim() || b2bDraft.taxableValue <= 0) {
       toast({
         title: 'Incomplete Invoice',
         description: 'Enter Receiver GSTIN, Invoice Number, and Taxable Value > 0.',
@@ -486,7 +452,7 @@ export function GstGstr1EditorView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse border border-[#d6d6d6] text-[12px]">
                 <thead>
-                  <tr className="bg-[#f2f4f8]">
+                  <tr className="bg-[#F5F5F5]">
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">Receiver GSTIN</th>
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">Invoice No. &amp; Date</th>
                     <th className="border border-[#d6d6d6] px-2.5 py-2 text-left">POS</th>
@@ -706,7 +672,7 @@ export function GstGstr1EditorView({
                 <button
                   type="button"
                   onClick={handleAddB2c}
-                  className="h-[34px] rounded-[2px] bg-[#14315d] px-4 font-semibold uppercase text-white hover:bg-[#0e2447]"
+                  className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 uppercase text-white hover:bg-[#204070]"
                 >
                   SAVE
                 </button>
@@ -814,7 +780,7 @@ export function GstGstr1EditorView({
               <button
                 type="button"
                 onClick={handleFileGstr1WithEvc}
-                className="h-[34px] rounded-[2px] bg-[#14315d] px-5 font-semibold uppercase text-white hover:bg-[#0e2447]"
+                className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 uppercase text-white hover:bg-[#204070]"
               >
                 VALIDATE OTP &amp; FILE
               </button>
@@ -1062,19 +1028,35 @@ export function GstGstr3bEditorView({
   };
 
   return (
-    <div className="space-y-4 text-[13px] text-[#222222]">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#2c4e86] px-4 py-2.5 text-white">
-        <div className="font-semibold">GSTR-3B — Monthly Return ({ret.periodLabel})</div>
-        <div className="text-[12px]">
-          Status: <strong>{ret.gstr3bStatus}</strong>
-          {ret.gstr3bArn && <span className="ml-2 font-mono">| ARN: {ret.gstr3bArn}</span>}
+    <div className="space-y-4 pb-4 text-[13px] text-[#212121]">
+      <h1 className="text-[18px] font-medium text-[#212121]">GSTR-3B - Monthly Return</h1>
+
+      {/* Return details strip, as on gst.gov.in */}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-2 border border-[#DDDDDD] bg-white px-4 py-3 text-[13px] sm:grid-cols-3">
+        <div>GSTIN - {portal.profile.gstin}</div>
+        <div>Legal Name - {portal.profile.legalName}</div>
+        <div>
+          Status - {ret.gstr3bStatus === 'Filed' ? 'Filed' : 'Not Filed'}
         </div>
+        <div>FY - {ret.financialYear}</div>
+        <div>Return Period - {ret.periodLabel}</div>
+        <div>Due Date - 20/04/2026</div>
+        {ret.gstr3bArn && <div className="sm:col-span-3">ARN - {ret.gstr3bArn}</div>}
       </div>
 
-      {/* Real gst.gov.in Table 3.1 & Table 4 Tiles */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="border border-[#c5d0de] bg-white">
-          <div className="bg-[#1f4478] px-3.5 py-2 text-[12px] font-semibold text-white">
+      {!isFiled && (
+        <div className="border border-[#FAEBCC] bg-[#FCF8E3] px-4 py-3 text-[13px] text-[#212121]">
+          <h2 className="mb-1 text-center text-[16px]">Help</h2>
+          Please click on a box (tile) and enter relevant details therein. Tables 3.1 and 4 are
+          auto-populated from your GSTR-1 and GSTR-2B. Enter reverse charge and ITC reversal
+          figures where applicable, then proceed to payment to offset your liabilities.
+        </div>
+      )}
+
+      {/* Table 3.1 & Table 4 tiles */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="border border-[#DDDDDD] bg-white">
+          <div className="min-h-[64px] bg-[#173B6C] px-3.5 py-3 text-[14px] font-bold text-white">
             3.1 Tax on outward and reverse charge inward supplies
           </div>
           <div className="space-y-2 p-3.5 text-[12px]">
@@ -1116,9 +1098,10 @@ export function GstGstr3bEditorView({
           </div>
         </div>
 
-        <div className="border border-[#c5d0de] bg-white">
-          <div className="bg-[#1f4478] px-3.5 py-2 text-[12px] font-semibold text-white">
-            4. Eligible ITC (Auto-populated from GSTR-2B)
+        <div className="border border-[#DDDDDD] bg-white">
+          <div className="min-h-[64px] bg-[#173B6C] px-3.5 py-3 text-[14px] font-bold text-white">
+            4. Eligible ITC
+            <span className="block text-[12px] font-normal">(Auto-populated from GSTR-2B)</span>
           </div>
           <div className="space-y-2 p-3.5 text-[12px]">
             <div className="flex justify-between border-b border-[#eeeeee] pb-1.5">
@@ -1162,9 +1145,9 @@ export function GstGstr3bEditorView({
       </div>
 
       {/* Table 6.1 Payment of Tax Matrix */}
-      <div className="border border-[#d6d6d6] bg-white">
-        <div className="bg-[#2c4e86] px-4 py-2 text-[13px] font-semibold text-white">
-          6.1 Payment of Tax (Section 49A / Rule 88A ITC &amp; Cash Offset)
+      <div className="border border-[#DDDDDD] bg-white">
+        <div className="bg-[#173B6C] px-4 py-2.5 text-[14px] font-bold text-white">
+          6.1 Payment of Tax
         </div>
         <div className="space-y-4 p-4">
           <div className="overflow-x-auto">
@@ -1261,7 +1244,7 @@ export function GstGstr3bEditorView({
             <button
               type="button"
               onClick={onBackToReturns}
-              className="h-[34px] rounded-[2px] border border-[#999999] bg-white px-5 text-[12px] font-semibold uppercase text-[#333333]"
+              className="h-[34px] rounded-none border border-[#CCCCCC] bg-white px-5 text-[13px] uppercase text-[#333333] hover:bg-[#E6E6E6]"
             >
               BACK
             </button>
@@ -1269,7 +1252,7 @@ export function GstGstr3bEditorView({
               <button
                 type="button"
                 onClick={() => setShowEvc(true)}
-                className="h-[34px] rounded-[2px] bg-[#14315d] px-5 text-[12px] font-semibold uppercase text-white hover:bg-[#0e2447]"
+                className="h-[34px] rounded-none border border-[#264373] bg-[#2C4E86] px-5 text-[13px] uppercase text-white hover:bg-[#204070]"
               >
                 MAKE PAYMENT / POST CREDIT TO LEDGER
               </button>

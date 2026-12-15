@@ -58,6 +58,13 @@ import {
   GstVerificationTab,
   type VerificationFormState,
 } from './gst-verification-tab';
+import { GstDocumentChecklist, buildDocumentChecklist } from './gst-document-checklist';
+
+export const CONSTITUTION_PROOF_TYPES = [
+  'Partnership Deed',
+  'Registration Certificate / Proof of Constitution',
+  'Others',
+] as const;
 
 export type PartBTabKey =
   | 'business-details'
@@ -161,6 +168,9 @@ export interface BusinessDetailsFormState {
   dateOfCommencement: string;
   dateOfLiability: string;
   existingRegistrations: ExistingRegistrationEntry[];
+  /** Proof of constitution (not needed for a proprietorship). May be missing in older sessions. */
+  constitutionProofType?: string;
+  constitutionProofFileName?: string;
   saved: boolean;
 }
 
@@ -176,6 +186,8 @@ export const DEFAULT_BUSINESS_DETAILS: BusinessDetailsFormState = {
   dateOfCommencement: '',
   dateOfLiability: '',
   existingRegistrations: [],
+  constitutionProofType: '',
+  constitutionProofFileName: '',
   saved: false,
 };
 
@@ -438,6 +450,7 @@ export function GstPartBApplication({
     dateOfRegistration: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const constitutionProofInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveState = stateUt || 'Kerala';
   const stateDistricts = useMemo(() => getDistrictsForState(effectiveState), [effectiveState]);
@@ -591,6 +604,29 @@ export function GstPartBApplication({
     });
   };
 
+  const needsConstitutionProof =
+    Boolean(businessDetails.constitutionOfBusiness) &&
+    businessDetails.constitutionOfBusiness !== 'Proprietorship';
+
+  const handleConstitutionProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed =
+      file.type === 'application/pdf' || file.type === 'image/jpeg' || /\.(pdf|jpe?g)$/i.test(file.name);
+    if (!allowed) {
+      setErrors((prev) => ({ ...prev, constitutionProof: 'File with PDF or JPEG format is only allowed.' }));
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      setErrors((prev) => ({ ...prev, constitutionProof: 'Maximum file size for upload is 1 MB.' }));
+      e.target.value = '';
+      return;
+    }
+    onChangeBusinessDetails((prev) => ({ ...prev, constitutionProofFileName: file.name }));
+    clearError('constitutionProof');
+  };
+
   const handleSaveAndContinue = (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
@@ -600,6 +636,14 @@ export function GstPartBApplication({
     }
     if (stateDistricts.length > 0 && !selectedDistrict) {
       nextErrors.district = 'Please select District.';
+    }
+    if (needsConstitutionProof) {
+      if (!businessDetails.constitutionProofType) {
+        nextErrors.constitutionProofType = 'Please select the type of document.';
+      }
+      if (!businessDetails.constitutionProofFileName) {
+        nextErrors.constitutionProof = 'Please upload the proof of constitution of business.';
+      }
     }
     if (!businessDetails.optionUnderRule14A) {
       nextErrors.optionUnderRule14A = 'Please select Yes or No for Rule 14A.';
@@ -1262,6 +1306,82 @@ export function GstPartBApplication({
               </div>
             </div>
 
+            {/* Document Upload: proof of constitution (not for a proprietorship) */}
+            {needsConstitutionProof && (
+              <div className="mt-6">
+                <div className="border-b border-[#dcdcdc] pb-1.5">
+                  <h3 className="text-[17px] font-normal text-[#111111]">Document Upload</h3>
+                </div>
+                <div className="mt-3 max-w-[540px] space-y-2.5 px-1">
+                  <label htmlFor="partb-constitution-proof" className="block text-[13.5px] text-[#222222]">
+                    Proof of Constitution of Business
+                    <span className="ml-1 inline-block h-[6px] w-[6px] -translate-y-[2px] rounded-full bg-[#e50000]" />
+                  </label>
+                  <select
+                    id="partb-constitution-proof"
+                    value={businessDetails.constitutionProofType ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      onChangeBusinessDetails((prev) => ({ ...prev, constitutionProofType: value }));
+                      clearError('constitutionProofType');
+                    }}
+                    className={`h-[38px] w-full border px-3 text-[13.5px] text-[#333333] ${
+                      errors.constitutionProofType ? 'border-[#e50000]' : 'border-[#cccccc]'
+                    }`}
+                  >
+                    <option value="">Select</option>
+                    {CONSTITUTION_PROOF_TYPES.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.constitutionProofType && (
+                    <p className="text-xs text-[#d9534f]">{errors.constitutionProofType}</p>
+                  )}
+                  <p className="text-[12.5px] text-[#333333]">ⓘ File with PDF or JPEG format is only allowed.</p>
+                  <p className="text-[12.5px] text-[#333333]">ⓘ Maximum file size for upload is 1 MB</p>
+                  <input
+                    ref={constitutionProofInputRef}
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
+                    onChange={handleConstitutionProofUpload}
+                    className="sr-only"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => constitutionProofInputRef.current?.click()}
+                      className="rounded-[2px] border border-[#999999] bg-[#efefef] px-3 py-1 text-[12.5px] text-[#222222] hover:bg-[#e4e4e4]"
+                    >
+                      Choose file
+                    </button>
+                    <span className="text-[12.5px] text-[#222222]">
+                      {businessDetails.constitutionProofFileName || 'No file chosen'}
+                    </span>
+                    {!businessDetails.constitutionProofFileName && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeBusinessDetails((prev) => ({
+                            ...prev,
+                            constitutionProofFileName: 'partnership_deed_demo.pdf',
+                          }));
+                          clearError('constitutionProof');
+                        }}
+                        className="ml-2 text-xs text-[#1f5d9c] hover:underline"
+                      >
+                        (Attach sample PDF)
+                      </button>
+                    )}
+                  </div>
+                  {errors.constitutionProof && (
+                    <p className="text-xs text-[#d9534f]">{errors.constitutionProof}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Bottom Action Buttons: BACK & SAVE & CONTINUE */}
             <div className="mt-6 flex justify-end gap-2.5">
               <button
@@ -1355,6 +1475,17 @@ export function GstPartBApplication({
             onSaveAndContinue={() => onSelectTab('verification')}
           />
         ) : (
+          <>
+          <GstDocumentChecklist
+            rows={buildDocumentChecklist({
+              constitutionOfBusiness: businessDetails.constitutionOfBusiness,
+              constitutionProofFileName: businessDetails.constitutionProofFileName ?? '',
+              promoterPartners,
+              authorizedSignatory,
+              principalPlace,
+            })}
+            onJumpToTab={onSelectTab}
+          />
           <GstVerificationTab
             fallbackLegalName={legalName}
             currentDate={lastModified}
@@ -1367,6 +1498,7 @@ export function GstPartBApplication({
             onBack={() => onSelectTab('aadhaar-auth')}
             onApplicationSubmitted={onFinalSubmit}
           />
+          </>
         )}
       </div>
     </div>
