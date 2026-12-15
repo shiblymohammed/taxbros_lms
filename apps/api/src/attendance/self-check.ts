@@ -1,3 +1,4 @@
+import { AttendanceSource } from '@prisma/client';
 import { parseLatLng, splitList } from '../settings/settings.definitions';
 
 /**
@@ -91,3 +92,13 @@ export function isAutoAbsent(mark: {
     mark.status === 'ABSENT' && mark.remarks === AUTO_ABSENT_REMARK && mark.source === 'MARKED'
   );
 }
+
+/**
+ * When the student checked in themself. Marks made before check-in times were stored keep the
+ * check-in in markedAt (until a teacher corrected them).
+ */
+export const checkInTime = (r: {
+  checkInAt: Date | null;
+  source: AttendanceSource;
+  markedAt: Date;
+}): Date | null => r.checkInAt ?? (r.source === AttendanceSource.SELF_QR ? r.markedAt : null);

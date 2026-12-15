@@ -150,8 +150,8 @@ export function AttendanceHistoryDialog({
                               {prettyDay(d.date)} · {d.className}
                             </span>
                             <span className="block text-xs text-slate-500">
-                              {d.selfCheckIn
-                                ? `Checked in themself · ${clockTime(d.markedAt, timeZone)}`
+                              {d.checkInAt
+                                ? `In ${clockTime(d.checkInAt, timeZone)}${d.checkOutAt ? ` · Out ${clockTime(d.checkOutAt, timeZone)}` : ' · not checked out'}${d.selfCheckIn ? '' : ` · corrected by ${d.markedBy ?? 'staff'}`}`
                                 : `Marked by ${d.markedBy ?? 'staff'} · ${clockTime(d.markedAt, timeZone)}`}
                               {d.remarks ? ` · ${d.remarks}` : ''}
                             </span>

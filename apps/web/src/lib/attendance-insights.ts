@@ -32,7 +32,7 @@ export interface StudentRow extends Totals {
 export interface StudentList {
   from: string;
   to: string;
-  /** "mine": only students this staff member teaches or supervises */
+  /** "mine": only students in the classes this staff member teaches */
   scope: 'all' | 'mine';
   canNotify: boolean;
   truncated: boolean;
@@ -51,6 +51,9 @@ export interface StudentHistory extends Totals {
     markedAt: string;
     selfCheckIn: boolean;
     markedBy: string | null;
+    /** The student's own check-in and check-out (null when they did not) */
+    checkInAt: string | null;
+    checkOutAt: string | null;
     remarks: string | null;
   }>;
 }

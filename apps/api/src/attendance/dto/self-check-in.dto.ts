@@ -19,3 +19,9 @@ export class StudentCheckInDto extends LocationDto {
   @IsUUID()
   registerId: string;
 }
+
+export class StudentCheckOutDto {
+  @ApiProperty({ description: "Today's class register to check out of (you must have checked in)" })
+  @IsUUID()
+  registerId: string;
+}

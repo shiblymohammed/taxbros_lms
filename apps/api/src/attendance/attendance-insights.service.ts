@@ -20,6 +20,7 @@ import { StaffAccessService, type AccessUser } from '../auth/staff-access.servic
 import { NotificationsService, type Recipient } from '../notifications/notifications.service';
 import { renderEmail } from '../notifications/email-template';
 import { minutesOfDayInTimezone } from '../common/dates/institute-dates';
+import { checkInTime } from './self-check';
 import {
   absentStreak,
   addDays,
@@ -42,12 +43,6 @@ const RECENT_LOOKBACK_DAYS = 90;
 const MAX_STUDENTS = 500;
 /** Most students one alert may go to */
 export const MAX_NOTIFY = 200;
-/** Permissions that open every student's attendance (others see the students they teach or supervise) */
-const SEE_ALL: StaffPermissionType[] = [
-  StaffPermissionType.VIEW_REPORTS,
-  StaffPermissionType.MANAGE_STUDENTS,
-];
-
 export interface InsightUser extends AccessUser {
   studentId?: string | null;
 }
@@ -72,23 +67,15 @@ export class AttendanceInsightsService {
   }
 
   /**
-   * Which students this user may list: null = all (administrators, staff with View reports or
-   * Manage students); otherwise those in classes they teach or whose work they supervise.
+   * Which students this user may list: null = all (administrators and managers); staff see only
+   * students in the classes they teach, whatever permissions they hold.
    */
   private async scope(user: InsightUser): Promise<Prisma.StudentWhereInput | null> {
     if (isAdmin(user.role)) return null;
     if (user.role === UserRole.STUDENT || !user.staffId)
       throw new ForbiddenException('Access denied');
-    const held = await this.access.permissionsOf(user);
-    if (SEE_ALL.some((p) => held.includes(p))) return null;
-    return {
-      OR: [
-        { primarySupervisorId: user.staffId },
-        {
-          classEnrollments: { some: { class: { teachers: { some: { staffId: user.staffId } } } } },
-        },
-      ],
-    };
+    // Staff: students in the classes they teach. Managers: everyone.
+    return this.access.studentReportScope(user);
   }
 
   /** Can this user send low-attendance alerts? */
@@ -203,7 +190,7 @@ export class AttendanceInsightsService {
 
   /** One student's marks, day by day, with who marked them. */
   async studentHistory(user: InsightUser, studentId: string, q: { from?: string; to?: string }) {
-    await this.access.assertCanViewStudent(user, studentId, SEE_ALL);
+    await this.access.assertCanSeeStudentReport(user, studentId);
     const { from, to } = await this.range(q.from, q.to);
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
@@ -232,6 +219,8 @@ export class AttendanceInsightsService {
         markedAt: true,
         markedBy: true,
         source: true,
+        checkInAt: true,
+        checkOutAt: true,
         register: { select: { attendanceDate: true, class: { select: { name: true } } } },
       },
     });
@@ -265,6 +254,8 @@ export class AttendanceInsightsService {
       markedAt: m.markedAt,
       selfCheckIn: m.source === AttendanceSource.SELF_QR,
       markedBy: m.source === AttendanceSource.SELF_QR ? null : (markerName.get(m.markedBy) ?? null),
+      checkInAt: checkInTime(m),
+      checkOutAt: m.checkOutAt,
       remarks: m.remarks,
     }));
 

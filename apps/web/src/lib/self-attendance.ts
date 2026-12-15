@@ -51,6 +51,11 @@ export interface StudentToday {
     status: AttendanceStatus | null;
     markedAt: string | null;
     selfMarked: boolean;
+    /** When the student checked in themself (null when the teacher marked them) */
+    checkInAt: string | null;
+    checkOutAt: string | null;
+    /** Present or Late today and not checked out yet */
+    canCheckOut: boolean;
   }>;
 }
 
@@ -60,6 +65,14 @@ export interface StudentCheckInResult {
   status: AttendanceStatus;
   markedAt: string;
   alreadyMarked: boolean;
+}
+
+export interface StudentCheckOutResult {
+  className: string;
+  date: string;
+  status: AttendanceStatus;
+  checkInAt: string | null;
+  checkOutAt: string;
 }
 
 export const selfAttendanceApi = {
@@ -88,6 +101,8 @@ export const selfAttendanceApi = {
   ): Promise<StudentCheckInResult> =>
     (await apiClient.post('/attendance/self/student/check-in', { registerId, ...(coords ?? {}) }))
       .data,
+  studentCheckOut: async (registerId: string): Promise<StudentCheckOutResult> =>
+    (await apiClient.post('/attendance/self/student/check-out', { registerId })).data,
 };
 
 /**

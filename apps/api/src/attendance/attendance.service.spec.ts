@@ -51,6 +51,8 @@ describe('AttendanceService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    // No enrolments unless a test sets them (clearAllMocks keeps earlier mock values)
+    mockPrismaService.classEnrollment.findMany.mockResolvedValue([]);
   });
 
   describe('markStaffAttendance', () => {
@@ -422,11 +424,14 @@ describe('AttendanceService', () => {
       expect(result.students[0].studentId).toBe('student-1');
       expect(result.students[0].status).toBeUndefined(); // No attendance marked yet
 
+      // Active enrolments by the end of the register's day
       expect(mockPrismaService.classEnrollment.findMany).toHaveBeenCalledWith({
         where: {
           classId: 'class-1',
           status: 'ACTIVE',
+          enrolledAt: { lt: new Date('2024-01-16') },
         },
+        orderBy: { enrolledAt: 'asc' },
         select: {
           studentId: true,
         },
@@ -480,6 +485,64 @@ describe('AttendanceService', () => {
 
       // Should NOT create a new register
       expect(mockPrismaService.studentAttendanceRegister.create).not.toHaveBeenCalled();
+    });
+
+    it('adds students enrolled after the register was first opened, keeping everyone already on it', async () => {
+      const mockRegister = {
+        id: 'register-1',
+        classId: 'class-1',
+        attendanceDate: new Date('2024-01-15'),
+        rosterSnapshot: ['student-1', 'student-gone'],
+        status: RegisterStatus.SAVED,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        attendanceRecords: [],
+        class: mockClass,
+      };
+      mockPrismaService.class.findUnique.mockResolvedValue(mockClass);
+      mockPrismaService.studentAttendanceRegister.findUnique.mockResolvedValue(mockRegister);
+      mockPrismaService.classEnrollment.findMany.mockResolvedValue(mockEnrollments);
+      mockPrismaService.studentAttendanceRegister.update.mockResolvedValue({
+        rosterSnapshot: ['student-1', 'student-gone', 'student-2', 'student-3'],
+        updatedAt: new Date(),
+      });
+      mockPrismaService.student.findMany.mockResolvedValue(mockStudents);
+
+      const result = await service.openRegister(openRegisterDto);
+
+      expect(mockPrismaService.studentAttendanceRegister.update).toHaveBeenCalledWith({
+        where: { id: 'register-1' },
+        data: { rosterSnapshot: ['student-1', 'student-gone', 'student-2', 'student-3'] },
+        select: { rosterSnapshot: true, updatedAt: true },
+      });
+      expect(result.students.map((s: { studentId: string }) => s.studentId)).toEqual([
+        'student-1',
+        'student-gone',
+        'student-2',
+        'student-3',
+      ]);
+    });
+
+    it('does not write the register when nobody new has enrolled', async () => {
+      mockPrismaService.class.findUnique.mockResolvedValue(mockClass);
+      mockPrismaService.studentAttendanceRegister.findUnique.mockResolvedValue({
+        id: 'register-1',
+        classId: 'class-1',
+        attendanceDate: new Date('2024-01-15'),
+        rosterSnapshot: ['student-1', 'student-2', 'student-3'],
+        status: RegisterStatus.SAVED,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        attendanceRecords: [],
+        class: mockClass,
+      });
+      mockPrismaService.classEnrollment.findMany.mockResolvedValue(mockEnrollments);
+      mockPrismaService.student.findMany.mockResolvedValue(mockStudents);
+
+      const result = await service.openRegister(openRegisterDto);
+
+      expect(result.students).toHaveLength(3);
+      expect(mockPrismaService.studentAttendanceRegister.update).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if class not found', async () => {

@@ -218,9 +218,15 @@ export interface RegisterStudent {
   status?: AttendanceStatus | null;
   remarks?: string | null;
   markedAt?: string | null;
+  /** The student's own check-in and check-out (null when they did not) */
+  checkInAt?: string | null;
+  checkOutAt?: string | null;
 }
 
-/** A class register for one day. `students` is the roster frozen when the register was first opened. */
+/**
+ * A class register for one day. `students` is the roster taken when the register was first
+ * opened, plus students enrolled since (nobody is removed).
+ */
 export interface AttendanceRegister {
   id: string;
   classId: string;

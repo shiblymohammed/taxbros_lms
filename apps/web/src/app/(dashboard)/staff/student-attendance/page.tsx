@@ -141,8 +141,8 @@ function sortRows<
 }
 
 /**
- * Attendance over a date range, searchable. Students: everyone for administrators and staff with
- * View reports / Manage students; otherwise the students a staff member teaches or supervises.
+ * Attendance over a date range, searchable. Students: everyone for administrators and managers;
+ * staff see only the students in the classes they teach.
  * Staff tab: administrators only.
  */
 export default function StudentAttendancePage() {
@@ -304,7 +304,7 @@ export default function StudentAttendancePage() {
             Search attendance by {isAdmin ? 'student or staff member' : 'student'} over any dates.
             {students?.scope === 'mine' &&
               tab === 'students' &&
-              ' Showing the students you teach or supervise.'}
+              ' Showing the students in the classes you teach.'}
           </p>
         </div>
         {isAdmin && (

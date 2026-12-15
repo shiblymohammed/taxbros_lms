@@ -214,3 +214,45 @@ describe('UsersController with staff', () => {
     expect(usersService.create).not.toHaveBeenCalled();
   });
 });
+
+describe('StaffAccessService student reports', () => {
+  const prisma: any = { student: { count: jest.fn() } };
+  const service = new StaffAccessService(prisma);
+  const staff = { userId: 'u-t', role: UserRole.STAFF, staffId: 'staff-t' };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('limits staff to students actively enrolled in the classes they teach', () => {
+    expect(service.studentReportScope(staff)).toEqual({
+      classEnrollments: {
+        some: { status: 'ACTIVE', class: { teachers: { some: { staffId: 'staff-t' } } } },
+      },
+    });
+  });
+
+  it('lets administrators and managers see every student', () => {
+    expect(service.studentReportScope({ userId: 'a', role: UserRole.ADMINISTRATOR })).toBeNull();
+    expect(service.studentReportScope({ userId: 's', role: UserRole.SUPER_ADMIN })).toBeNull();
+    expect(
+      service.studentReportScope({ userId: 'm', role: UserRole.MANAGER, staffId: 'staff-m' })
+    ).toBeNull();
+  });
+
+  it("refuses staff a student outside their classes, whatever permissions they hold", async () => {
+    prisma.student.count.mockResolvedValue(0);
+    await expect(service.assertCanSeeStudentReport(staff, 'stu-x')).rejects.toBeInstanceOf(
+      ForbiddenException
+    );
+    prisma.student.count.mockResolvedValue(1);
+    await expect(service.assertCanSeeStudentReport(staff, 'stu-1')).resolves.toBeUndefined();
+  });
+
+  it('lets a student see only their own', async () => {
+    const student = { userId: 'u-s', role: UserRole.STUDENT, studentId: 'stu-1' };
+    await expect(service.assertCanSeeStudentReport(student, 'stu-1')).resolves.toBeUndefined();
+    await expect(service.assertCanSeeStudentReport(student, 'stu-2')).rejects.toBeInstanceOf(
+      ForbiddenException
+    );
+    expect(prisma.student.count).not.toHaveBeenCalled();
+  });
+});

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -42,7 +42,15 @@ function inDays(n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Assign a task to a student (staff: their supervised students; managers and admins: anyone) */
+/** Most students one assignment may go to (one task each) */
+const MAX_STUDENTS = 50;
+/** Tasks created at the same time */
+const PARALLEL = 3;
+
+/**
+ * Assign a task to one or more students (staff: their supervised students; managers and admins:
+ * anyone). Each student gets their own copy of the task, reviewed and tracked on its own.
+ */
 export default function NewTaskPage() {
   const router = useRouter();
   const { toast } = useToast();
@@ -59,7 +67,8 @@ export default function NewTaskPage() {
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const [departmentId, setDepartmentId] = useState('');
-  const [studentId, setStudentId] = useState('');
+  // Picked students, in the order picked (kept while the search changes)
+  const [picked, setPicked] = useState<SupervisedStudent[]>([]);
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [dueDate, setDueDate] = useState(inDays(3));
   const [dueTime, setDueTime] = useState('18:00');
@@ -109,59 +118,106 @@ export default function NewTaskPage() {
     return () => clearTimeout(t);
   }, [studentSearch]);
 
-  const selectedStudent = useMemo(
-    () => students.find((s) => s.id === studentId),
-    [students, studentId]
-  );
+  const pickedIds = useMemo(() => new Set(picked.map((s) => s.id)), [picked]);
+  const toggleStudent = (s: SupervisedStudent) =>
+    setPicked((prev) =>
+      prev.some((p) => p.id === s.id)
+        ? prev.filter((p) => p.id !== s.id)
+        : prev.length >= MAX_STUDENTS
+          ? prev
+          : [...prev, s]
+    );
+  const unpickedShown = students.filter((s) => !pickedIds.has(s.id));
+  const pickAllShown = () =>
+    setPicked((prev) => [...prev, ...unpickedShown].slice(0, MAX_STUDENTS));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!title.trim() || !instructions.trim()) return setError('Add a title and instructions.');
     if (!departmentId) return setError('Pick a department.');
-    if (!studentId) return setError('Pick a student.');
+    if (picked.length === 0) return setError('Pick at least one student.');
     const due = new Date(`${dueDate}T${dueTime || '18:00'}`);
     if (Number.isNaN(due.getTime())) return setError('Enter a valid due date.');
     if (due.getTime() < Date.now()) return setError('The due date is in the past.');
-    if (canPickReviewer && reviewerId === SUPERVISOR_DEFAULT && !selectedStudent?.supervisorId) {
-      return setError('This student has no supervisor. Pick a reviewer.');
+    if (canPickReviewer && reviewerId === SUPERVISOR_DEFAULT) {
+      const noSupervisor = picked.filter((s) => !s.supervisorId);
+      if (noSupervisor.length > 0) {
+        return setError(
+          `No supervisor: ${noSupervisor.map((s) => s.name ?? s.admissionId).join(', ')}. Pick a reviewer, or remove them.`
+        );
+      }
     }
 
     setSaving(true);
-    try {
-      const task = await workTasksApi.create({
-        title: title.trim(),
-        instructions: instructions.trim(),
-        departmentId,
-        studentId,
-        priority,
-        dueAt: due.toISOString(),
-        ...(canPickReviewer &&
-          reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
-      });
-      // Reference documents go up right after the task exists
-      const failed: string[] = [];
-      for (const [i, f] of refFiles.entries()) {
-        setUploadNote(`Uploading ${i + 1} of ${refFiles.length}: ${f.name}`);
-        try {
-          await workTasksApi.uploadFile(task.id, 'REFERENCE', f);
-        } catch {
-          failed.push(f.name);
+    const body = {
+      title: title.trim(),
+      instructions: instructions.trim(),
+      departmentId,
+      priority,
+      dueAt: due.toISOString(),
+      ...(canPickReviewer && reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
+    };
+    const created: { id: string; student: SupervisedStudent }[] = [];
+    const notAssigned: { student: SupervisedStudent; reason: string }[] = [];
+    const notUploaded: string[] = [];
+    let done = 0;
+    const assignOne = async (student: SupervisedStudent) => {
+      try {
+        const task = await workTasksApi.create({ ...body, studentId: student.id });
+        created.push({ id: task.id, student });
+        // Each copy gets its own reference documents
+        for (const f of refFiles) {
+          try {
+            await workTasksApi.uploadFile(task.id, 'REFERENCE', f);
+          } catch {
+            notUploaded.push(`${f.name} (${student.name ?? student.admissionId})`);
+          }
         }
+      } catch (err) {
+        notAssigned.push({ student, reason: getApiErrorMessage(err, 'not assigned') });
+      } finally {
+        done += 1;
+        if (picked.length > 1) setUploadNote(`Assigning ${done} of ${picked.length}…`);
+        else if (refFiles.length) setUploadNote('Uploading reference documents…');
       }
-      setUploadNote(null);
-      toast({
-        title: 'Task assigned',
-        description: failed.length
-          ? `Not uploaded: ${failed.join(', ')}. Add them on the task page.`
-          : `${task.student.name} can see it now.`,
-        ...(failed.length && { variant: 'destructive' as const }),
-      });
-      router.push(`/staff/tasks/${task.id}`);
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Could not assign the task'));
+    };
+    const queue = [...picked];
+    await Promise.all(
+      Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) await assignOne(next);
+      })
+    );
+    setUploadNote(null);
+
+    if (created.length === 0) {
+      setError(
+        notAssigned.length === 1
+          ? notAssigned[0].reason
+          : `No task was assigned: ${notAssigned.map((n) => `${n.student.name ?? n.student.admissionId} (${n.reason})`).join('; ')}`
+      );
       setSaving(false);
+      return;
     }
+    toast({
+      title: created.length === 1 ? 'Task assigned' : `Task assigned to ${created.length} students`,
+      description: notUploaded.length
+        ? `Not uploaded: ${notUploaded.join(', ')}. Add them on the task page.`
+        : created.length === 1
+          ? `${created[0].student.name ?? 'The student'} can see it now.`
+          : 'Each student has their own copy to work on.',
+      ...(notUploaded.length && { variant: 'destructive' as const }),
+    });
+    if (notAssigned.length > 0) {
+      // Keep the students it failed for, so the task can be assigned to them again
+      setPicked(notAssigned.map((n) => n.student));
+      setError(
+        `Not assigned to: ${notAssigned.map((n) => `${n.student.name ?? n.student.admissionId} (${n.reason})`).join('; ')}. They are still selected; try again.`
+      );
+      setSaving(false);
+      return;
+    }
+    router.push(created.length === 1 ? `/staff/tasks/${created[0].id}` : '/staff/tasks');
   };
 
   return (
@@ -178,8 +234,8 @@ export default function NewTaskPage() {
             Assign a task
           </CardTitle>
           <CardDescription>
-            The student sees it at once. When they submit, it comes back to the reviewer, then to
-            the manager if the department needs approval.
+            Pick one or more students: each gets their own copy at once. When a student submits, it
+            comes back to the reviewer, then to the manager if the department needs approval.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -242,17 +298,62 @@ export default function NewTaskPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="student-search">Student</Label>
-              <Input
-                id="student-search"
-                value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Search by name or admission ID"
-              />
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <Label htmlFor="student-search">Students</Label>
+                <span className="text-xs text-slate-500" aria-live="polite">
+                  {picked.length === 0
+                    ? 'Pick one or more. Each student gets their own copy.'
+                    : `${picked.length} selected`}
+                </span>
+              </div>
+              {picked.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Selected students">
+                  {picked.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleStudent(s)}
+                        className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-200"
+                        aria-label={`Remove ${s.name ?? s.admissionId}`}
+                      >
+                        {s.name ?? s.admissionId}
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setPicked([])}
+                      className="px-1.5 py-1 text-xs text-slate-500 hover:text-slate-800 hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  </li>
+                </ul>
+              )}
+              <div className="flex gap-2">
+                <Input
+                  id="student-search"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search by name or admission ID"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={pickAllShown}
+                  disabled={unpickedShown.length === 0 || picked.length >= MAX_STUDENTS}
+                  className="shrink-0"
+                >
+                  Select all{studentSearch.trim() ? ' shown' : ''}
+                </Button>
+              </div>
               <div
-                className="max-h-56 overflow-y-auto rounded-md border border-slate-200"
+                className="max-h-64 overflow-y-auto rounded-md border border-slate-200"
                 role="listbox"
                 aria-label="Students"
+                aria-multiselectable="true"
               >
                 {students.length === 0 ? (
                   <p className="p-3 text-sm text-slate-500">
@@ -261,27 +362,43 @@ export default function NewTaskPage() {
                       : 'No students found.'}
                   </p>
                 ) : (
-                  students.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      role="option"
-                      aria-selected={s.id === studentId}
-                      onClick={() => setStudentId(s.id)}
-                      className={`flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 text-left text-sm last:border-0 hover:bg-slate-50 ${
-                        s.id === studentId ? 'bg-brand-soft font-semibold' : ''
-                      }`}
-                    >
-                      <span>
-                        {s.name} <span className="text-slate-400">({s.admissionId})</span>
-                      </span>
-                      <span className="text-xs text-slate-500">
-                        {s.supervisorName ?? 'No supervisor'}
-                      </span>
-                    </button>
-                  ))
+                  students.map((s) => {
+                    const on = pickedIds.has(s.id);
+                    return (
+                      <button
+                        type="button"
+                        key={s.id}
+                        role="option"
+                        aria-selected={on}
+                        onClick={() => toggleStudent(s)}
+                        className={`flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 text-left text-sm last:border-0 hover:bg-slate-50 ${
+                          on ? 'bg-brand-soft font-semibold' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                              on ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {on && <Check className="h-3 w-3" />}
+                          </span>
+                          <span>
+                            {s.name} <span className="text-slate-400">({s.admissionId})</span>
+                          </span>
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {s.supervisorName ?? 'No supervisor'}
+                        </span>
+                      </button>
+                    );
+                  })
                 )}
               </div>
+              {picked.length >= MAX_STUDENTS && (
+                <p className="text-xs text-amber-700">{MAX_STUDENTS} students at most in one go.</p>
+              )}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -353,9 +470,9 @@ export default function NewTaskPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={SUPERVISOR_DEFAULT}>
-                      Student&apos;s supervisor
-                      {selectedStudent?.supervisorName
-                        ? ` (${selectedStudent.supervisorName})`
+                      Each student&apos;s supervisor
+                      {picked.length === 1 && picked[0].supervisorName
+                        ? ` (${picked[0].supervisorName})`
                         : ''}
                     </SelectItem>
                     {supervisors.map((s) => (
@@ -384,7 +501,13 @@ export default function NewTaskPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? <InlineWave label={uploadNote ?? undefined} /> : 'Assign task'}
+                {saving ? (
+                  <InlineWave label={uploadNote ?? undefined} />
+                ) : picked.length > 1 ? (
+                  `Assign to ${picked.length} students`
+                ) : (
+                  'Assign task'
+                )}
               </Button>
             </div>
           </form>

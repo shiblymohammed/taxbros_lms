@@ -15,6 +15,7 @@ import { AttendanceService } from './attendance.service';
 import {
   AUTO_ABSENT_REMARK,
   isAutoAbsent,
+  checkInTime,
   checkPlace,
   placeRules,
   type Coordinates,
@@ -27,6 +28,10 @@ const clock = (minutes: number) =>
 
 /** YYYY-MM-DD of a @db.Date column. */
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Present or Late: the student was in class, so they can check out. */
+const attended = (status: AttendanceStatus) =>
+  status === AttendanceStatus.PRESENT || status === AttendanceStatus.LATE;
 
 /**
  * Self attendance:
@@ -295,7 +300,14 @@ export class SelfAttendanceService {
         class: { select: { name: true } },
         attendanceRecords: {
           where: { studentId },
-          select: { status: true, markedAt: true, source: true, remarks: true },
+          select: {
+            status: true,
+            markedAt: true,
+            source: true,
+            remarks: true,
+            checkInAt: true,
+            checkOutAt: true,
+          },
         },
       },
     });
@@ -311,14 +323,20 @@ export class SelfAttendanceService {
       requiresPlace: values.studentNetworkCheck === 'on',
       autoCheckIn: values.studentAutoCheckIn === 'on',
       usesLocation: values.studentNetworkCheck === 'on' && !!placeRules(values).location,
-      classes: mine.map((r) => ({
-        registerId: r.id,
-        className: r.class.name,
-        open: !!r.selfCheckInOpenedAt && !r.selfCheckInClosedAt,
-        status: markOf(r)?.status ?? null,
-        markedAt: markOf(r)?.markedAt ?? null,
-        selfMarked: markOf(r)?.source === AttendanceSource.SELF_QR,
-      })),
+      classes: mine.map((r) => {
+        const mark = markOf(r);
+        return {
+          registerId: r.id,
+          className: r.class.name,
+          open: !!r.selfCheckInOpenedAt && !r.selfCheckInClosedAt,
+          status: mark?.status ?? null,
+          markedAt: mark?.markedAt ?? null,
+          selfMarked: mark?.source === AttendanceSource.SELF_QR,
+          checkInAt: mark ? checkInTime(mark) : null,
+          checkOutAt: mark?.checkOutAt ?? null,
+          canCheckOut: !!mark && attended(mark.status) && !mark.checkOutAt,
+        };
+      }),
     };
   }
 
@@ -382,6 +400,7 @@ export class SelfAttendanceService {
       markedBy: user.userId,
       markedAt: now,
       source: AttendanceSource.SELF_QR,
+      checkInAt: now,
     };
     if (replacing) {
       // Only if the automatic Absent is still there (the teacher may have changed it meanwhile)
@@ -430,6 +449,75 @@ export class SelfAttendanceService {
       status: record.status,
       markedAt: record.markedAt,
       alreadyMarked: false,
+    };
+  }
+
+  /**
+   * Check out of today's class. Needs a Present or Late mark for today (the student's own
+   * check-in, or the teacher's mark); a second check-out is refused. Check-in does not need to
+   * be open, so students can check out after the teacher has closed it.
+   */
+  async studentCheckOut(
+    user: { userId: string; studentId?: string; role: string },
+    input: { registerId: string },
+    now = new Date()
+  ) {
+    const studentId = this.studentIdOf(user);
+    const today = await this.settings.today(now);
+    const [register, record] = await Promise.all([
+      this.prisma.studentAttendanceRegister.findUnique({
+        where: { id: input.registerId },
+        select: { id: true, attendanceDate: true, class: { select: { name: true } } },
+      }),
+      this.prisma.studentAttendance.findUnique({
+        where: { registerId_studentId: { registerId: input.registerId, studentId } },
+      }),
+    ]);
+    if (!register || dateOnly(register.attendanceDate) !== today) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'NOT_TODAY',
+        message: "You can only check out of today's class.",
+      });
+    }
+    if (!record || !attended(record.status)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'NOT_CHECKED_IN',
+        message: `Check in to ${register.class.name} first.`,
+      });
+    }
+    if (record.checkOutAt) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'ALREADY_CHECKED_OUT',
+        message: `You already checked out of ${register.class.name}.`,
+        checkOutAt: record.checkOutAt,
+      });
+    }
+
+    // Only if still not checked out and still Present/Late (two taps, or a teacher's change)
+    const { count } = await this.prisma.studentAttendance.updateMany({
+      where: {
+        id: record.id,
+        checkOutAt: null,
+        status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
+      },
+      data: { checkOutAt: now },
+    });
+    if (count === 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'ALREADY_CHECKED_OUT',
+        message: `You already checked out of ${register.class.name}.`,
+      });
+    }
+    return {
+      className: register.class.name,
+      date: today,
+      status: record.status,
+      checkInAt: checkInTime(record),
+      checkOutAt: now,
     };
   }
 }

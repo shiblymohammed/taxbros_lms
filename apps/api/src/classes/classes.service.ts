@@ -68,13 +68,27 @@ export class ClassesService {
    * @param query - Query parameters including status filter and pagination
    * @returns Paginated list of classes
    */
-  async findAll(query: QueryClassDto) {
+  /** Classes this staff member teaches (Classes → Teachers). */
+  async taughtClassIds(staffId?: string | null): Promise<string[]> {
+    if (!staffId) return [];
+    const rows = await this.prisma.classTeacher.findMany({
+      where: { staffId },
+      select: { classId: true },
+    });
+    return rows.map((r) => r.classId);
+  }
+
+  /** @param onlyIds - limit to these classes (a staff member's own classes) */
+  async findAll(query: QueryClassDto, onlyIds?: string[]) {
     const { status, page = 1, limit = 10 } = query;
     const skip = (page - 1) * limit;
 
     const where: Prisma.ClassWhereInput = {};
     if (status) {
       where.status = status;
+    }
+    if (onlyIds) {
+      where.id = { in: onlyIds };
     }
 
     const [classes, total] = await Promise.all([

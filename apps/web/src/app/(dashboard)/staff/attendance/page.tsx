@@ -29,7 +29,8 @@ import {
   type Class,
 } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/lab-validation';
-import { useInstituteToday } from '@/lib/institute-time';
+import { useInstituteTimezone, useInstituteToday } from '@/lib/institute-time';
+import { clockTime } from '@/lib/self-attendance';
 import { InlineWave } from '@/components/ui/wave-loader';
 
 function errorStatus(err: unknown): number | undefined {
@@ -38,7 +39,7 @@ function errorStatus(err: unknown): number | undefined {
 
 /**
  * Class register (Task 22, R7–R9, T2).
- * Pick a class and date → the register opens with the roster frozen at first opening →
+ * Pick a class and date → the register opens with the class's students (those enrolled later join) →
  * mark Present/Absent/Late → save. Reopening a saved register and saving again records corrections.
  * Administrators, and staff with the MARK_ATTENDANCE permission.
  */
@@ -46,6 +47,7 @@ export default function ClassRegisterPage() {
   const { toast } = useToast();
   // Institute timezone, not the device's (R6.6)
   const today = useInstituteToday();
+  const timeZone = useInstituteTimezone();
 
   const [classes, setClasses] = useState<Class[]>([]);
   const [classesLoading, setClassesLoading] = useState(true);
@@ -54,7 +56,7 @@ export default function ClassRegisterPage() {
     if (typeof window === 'undefined') return { classId: '', date: '' };
     const q = new URLSearchParams(window.location.search);
     const d = q.get('date') ?? '';
-    return { classId: q.get('class') ?? '', date: /^d{4}-d{2}-d{2}$/.test(d) ? d : '' };
+    return { classId: q.get('class') ?? '', date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '' };
   });
   const [classId, setClassId] = useState(linked.classId);
   const [date, setDate] = useState(linked.date || today);
@@ -331,7 +333,7 @@ export default function ClassRegisterPage() {
                   {isCorrection ? 'Saved' : 'Not saved yet'}
                 </span>
                 {register.className} · {format(new Date(`${date}T00:00:00`), 'EEEE d MMMM yyyy')} ·
-                roster fixed when first opened
+                students enrolled later are added
               </p>
               <ClassCheckIn
                 register={register}
@@ -362,7 +364,18 @@ export default function ClassRegisterPage() {
                             />
                           )}
                         </p>
-                        <p className="truncate text-xs text-gray-500">{student.admissionId}</p>
+                        <p className="truncate text-xs text-gray-500">
+                          {student.admissionId}
+                          {student.checkInAt && (
+                            <span className="text-gray-600">
+                              {' · '}In {clockTime(student.checkInAt, timeZone)}
+                              {' · '}
+                              {student.checkOutAt
+                                ? `Out ${clockTime(student.checkOutAt, timeZone)}`
+                                : 'not checked out'}
+                            </span>
+                          )}
+                        </p>
                       </div>
                       <StatusPicker
                         label={`Attendance for ${name}`}

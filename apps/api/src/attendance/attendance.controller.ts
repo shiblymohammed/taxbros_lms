@@ -267,9 +267,9 @@ export class AttendanceController {
     @Query() query: GetMonthlyStudentAttendanceDto,
     @Request() req: any
   ) {
-    // Staff see reports for their own classes only
-    const own = await this.classAccess.teachableClassIds(req.user);
-    if (own && query.classId) await this.classAccess.assertCanTeach(req.user, query.classId);
+    // Staff see reports for the classes they teach only; administrators and managers see all
+    const own = await this.classAccess.viewableClassIds(req.user);
+    if (own && query.classId) await this.classAccess.assertCanView(req.user, query.classId);
     return this.calculationService.calculateMonthlyStudentAttendance(
       query.year,
       query.month,

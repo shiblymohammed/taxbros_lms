@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MonthlyStudentAttendanceQueryDto } from './dto/monthly-student-attendance-query.dto';
 import { MonthlyStaffAttendanceQueryDto } from './dto/monthly-staff-attendance-query.dto';
 import { monthRange } from '../common/dates/institute-dates';
+import { checkInTime } from '../attendance/self-check';
 import { AttendanceStatus } from '@prisma/client';
 
 /**
@@ -236,6 +237,8 @@ export class ReportsService {
       remarks: record.remarks,
       markedBy: record.markedBy,
       markedAt: record.markedAt,
+      checkInAt: checkInTime(record),
+      checkOutAt: record.checkOutAt,
     }));
   }
 
