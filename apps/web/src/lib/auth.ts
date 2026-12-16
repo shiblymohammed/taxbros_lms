@@ -160,10 +160,13 @@ let refreshInFlight: Promise<string | null> | null = null;
 export function refreshAccessToken(): Promise<string | null> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10_000);
       try {
         const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: 'POST',
           credentials: 'include',
+          signal: controller.signal,
         });
         if (!res.ok) return null;
         const data = (await res.json()) as { accessToken?: string };
@@ -188,6 +191,7 @@ export function refreshAccessToken(): Promise<string | null> {
       } catch {
         return null;
       } finally {
+        clearTimeout(timer);
         // Let the next expiry trigger a fresh refresh
         setTimeout(() => {
           refreshInFlight = null;
@@ -198,19 +202,24 @@ export function refreshAccessToken(): Promise<string | null> {
   return refreshInFlight;
 }
 
-/** Sign out on the server (invalidates the refresh token) and locally. */
+/** Sign out locally right away and invalidate the refresh token on the server (bounded timeout). */
 export async function logout(): Promise<void> {
   const token = getAccessToken();
+  clearSession();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
     await fetch(`${API_BASE_URL}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
+      keepalive: true,
+      signal: controller.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
   } catch {
-    // Still sign out locally if the API is unreachable
+    // Already signed out locally even if the API is slow or unreachable
   } finally {
-    clearSession();
+    clearTimeout(timer);
   }
 }
 

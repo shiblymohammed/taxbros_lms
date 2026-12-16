@@ -295,6 +295,7 @@ export const workTasksApi = {
     return (
       await apiClient.post<TaskFile>(`/work-tasks/${id}/files`, form, {
         // axios fills in the multipart boundary
+        timeout: 60_000,
         headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: (e) => e.total && onProgress?.(Math.round((e.loaded / e.total) * 100)),
       })

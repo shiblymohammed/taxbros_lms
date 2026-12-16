@@ -170,6 +170,13 @@ export default function NewTaskPage() {
       ...refFiles.map((file) => ({ kind: 'REFERENCE' as const, file })),
       ...workingFiles.map((file) => ({ kind: 'WORKING' as const, file })),
     ];
+    setUploadNote(
+      picked.length > 1
+        ? `Assigning to ${picked.length} students…`
+        : uploads.length > 0
+          ? 'Creating task and uploading files…'
+          : 'Assigning task…'
+    );
     const created: { id: string; student: SupervisedStudent }[] = [];
     const notAssigned: { student: SupervisedStudent; reason: string }[] = [];
     const notUploaded: string[] = [];

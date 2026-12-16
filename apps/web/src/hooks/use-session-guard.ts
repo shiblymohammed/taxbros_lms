@@ -85,7 +85,7 @@ export function useSessionGuard({
           return base;
         }
       };
-      if (isStaffLike(current.role)) {
+      if (isStaffLike(current.role) && !Array.isArray(current.permissions)) {
         current = await refreshIdentity(current);
         if (cancelled) return;
         setUser(current);

@@ -13,6 +13,7 @@ import { beginActivity } from './activity';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 25_000,
   headers: {
     'Content-Type': 'application/json',
   },
