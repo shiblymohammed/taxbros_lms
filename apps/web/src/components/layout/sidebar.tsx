@@ -248,6 +248,12 @@ function SidebarAccount({
   const name = userDisplayName(user);
   const roleName = ROLE_NAMES[user.role] ?? user.role;
 
+  // Ensure popover closes when Next.js 16 Activity hides/reactivates this layout (e.g. logout -> re-login)
+  useEffect(() => {
+    setOpen(false);
+    return () => setOpen(false);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: PointerEvent) => {
@@ -297,7 +303,10 @@ function SidebarAccount({
           <button
             type="button"
             role="menuitem"
-            onClick={onSignOut}
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
             disabled={signingOut}
             className="flex min-h-10 w-full items-center gap-2.5 border-t px-4 text-sm font-medium text-red-600 hover:bg-red-50 focus-visible:bg-red-50 focus-visible:outline-none disabled:opacity-60"
           >

@@ -124,6 +124,12 @@ export function UserMenu({ user, signingOut, onSignOut }: UserMenuProps) {
   const roleName = ROLE_LONG[user.role] ?? user.role;
   const name = userDisplayName(user);
 
+  // Ensure popover closes when Next.js 16 Activity hides/reactivates this layout (e.g. logout -> re-login)
+  useEffect(() => {
+    setOpen(false);
+    return () => setOpen(false);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: PointerEvent) => {
@@ -194,7 +200,10 @@ export function UserMenu({ user, signingOut, onSignOut }: UserMenuProps) {
           <button
             type="button"
             role="menuitem"
-            onClick={onSignOut}
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
             disabled={signingOut}
             className="flex min-h-10 w-full items-center gap-2.5 px-4 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
           >

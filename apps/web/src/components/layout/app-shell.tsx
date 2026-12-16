@@ -56,10 +56,17 @@ export function AppShell({
     () => typeof window !== 'undefined' && window.localStorage?.getItem(COLLAPSED_KEY) === '1'
   );
 
-  // Close the menu and the account panel after navigating
+  // Close the menu and the account panel after navigating, and reset transient sign-out state
+  // (Next.js 16 Activity cache can otherwise preserve `signingOut=true` across logout -> re-login)
   useEffect(() => {
     setDrawerOpen(false);
     setAccountOpen(false);
+    setSigningOut(false);
+    return () => {
+      setDrawerOpen(false);
+      setAccountOpen(false);
+      setSigningOut(false);
+    };
   }, [pathname]);
 
   const toggleCollapsed = () => {
@@ -71,7 +78,13 @@ export function AppShell({
 
   const onSignOut = async () => {
     setSigningOut(true);
-    await logout();
+    try {
+      await logout();
+    } finally {
+      setSigningOut(false);
+      setAccountOpen(false);
+      setDrawerOpen(false);
+    }
     router.replace('/login');
   };
 
