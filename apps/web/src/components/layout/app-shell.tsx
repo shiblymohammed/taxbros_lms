@@ -15,6 +15,7 @@ import { AccountSheet } from './user-menu';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { WaveLoader } from '@/components/ui/wave-loader';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ScrollMemory } from '@/components/shared/scroll-memory';
 
 export type { NavItem };
@@ -51,6 +52,7 @@ export function AppShell({
   const user = useSessionGuard({ roles, staffByPermission });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== 'undefined' && window.localStorage?.getItem(COLLAPSED_KEY) === '1'
@@ -61,10 +63,12 @@ export function AppShell({
   useEffect(() => {
     setDrawerOpen(false);
     setAccountOpen(false);
+    setConfirmSignOutOpen(false);
     setSigningOut(false);
     return () => {
       setDrawerOpen(false);
       setAccountOpen(false);
+      setConfirmSignOutOpen(false);
       setSigningOut(false);
     };
   }, [pathname]);
@@ -76,12 +80,19 @@ export function AppShell({
     });
   };
 
-  const onSignOut = async () => {
+  const requestSignOut = () => {
+    setDrawerOpen(false);
+    setAccountOpen(false);
+    setConfirmSignOutOpen(true);
+  };
+
+  const confirmSignOut = async () => {
     setSigningOut(true);
     try {
       await logout();
     } finally {
       setSigningOut(false);
+      setConfirmSignOutOpen(false);
       setAccountOpen(false);
       setDrawerOpen(false);
     }
@@ -159,7 +170,7 @@ export function AppShell({
             roleLabel={roleLabel}
             user={user}
             signingOut={signingOut}
-            onSignOut={onSignOut}
+            onSignOut={requestSignOut}
             collapsed={collapsed}
             onToggleCollapsed={toggleCollapsed}
           />
@@ -183,7 +194,7 @@ export function AppShell({
                 roleLabel={roleLabel}
                 user={user}
                 signingOut={signingOut}
-                onSignOut={onSignOut}
+                onSignOut={requestSignOut}
                 onNavigate={() => setDrawerOpen(false)}
               />
               <SheetPrimitive.Close
@@ -207,7 +218,7 @@ export function AppShell({
             pathname={pathname}
             user={user}
             signingOut={signingOut}
-            onSignOut={onSignOut}
+            onSignOut={requestSignOut}
             className={cn(ownMobileHeader && 'max-md:hidden')}
           />
           {/* Room for the phone tab bar */}
@@ -237,9 +248,20 @@ export function AppShell({
             open={accountOpen}
             onOpenChange={setAccountOpen}
             signingOut={signingOut}
-            onSignOut={onSignOut}
+            onSignOut={requestSignOut}
           />
         )}
+        <ConfirmDialog
+          open={confirmSignOutOpen}
+          title="Sign out of TAXBROS?"
+          description="You will be signed out of your current session and returned to the login screen."
+          confirmLabel="Sign out"
+          busyLabel="Signing out…"
+          destructive
+          busy={signingOut}
+          onConfirm={confirmSignOut}
+          onCancel={() => setConfirmSignOutOpen(false)}
+        />
       </div>
     </MobileMenuContext.Provider>
   );

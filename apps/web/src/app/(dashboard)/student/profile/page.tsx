@@ -18,6 +18,7 @@ import { ProgressBar } from '@/components/features/courses/course-progress-card'
 import { PageContainer } from '@/components/layout/page-header';
 import { useStudentProgress } from '@/hooks/use-student-progress';
 import { getStoredUser, logout } from '@/lib/auth';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineWave, WaveLoader } from '@/components/ui/wave-loader';
 
 const noSubscribe = () => () => {};
@@ -31,6 +32,7 @@ export default function StudentProfilePage() {
     () => getStoredUser()?.email ?? '',
     () => ''
   );
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const courses = (progress?.courses ?? []).filter((c) => c.enrollmentStatus !== 'DROPPED');
@@ -50,7 +52,12 @@ export default function StudentProfilePage() {
 
   const onSignOut = async () => {
     setSigningOut(true);
-    await logout();
+    try {
+      await logout();
+    } finally {
+      setSigningOut(false);
+      setConfirmSignOutOpen(false);
+    }
     router.replace('/login');
   };
 
@@ -126,7 +133,7 @@ export default function StudentProfilePage() {
           <li>
             <button
               type="button"
-              onClick={onSignOut}
+              onClick={() => setConfirmSignOutOpen(true)}
               disabled={signingOut}
               className="flex min-h-14 w-full items-center gap-3 px-5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
             >
@@ -138,6 +145,18 @@ export default function StudentProfilePage() {
           </li>
         </ul>
       </section>
+
+      <ConfirmDialog
+        open={confirmSignOutOpen}
+        title="Sign out of TAXBROS?"
+        description="You will be signed out of your current session and returned to the login screen."
+        confirmLabel="Sign out"
+        busyLabel="Signing out…"
+        destructive
+        busy={signingOut}
+        onConfirm={onSignOut}
+        onCancel={() => setConfirmSignOutOpen(false)}
+      />
     </PageContainer>
   );
 }
