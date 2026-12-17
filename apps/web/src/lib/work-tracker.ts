@@ -51,8 +51,21 @@ export interface TaskListItem {
   createdAt: string;
   submittedAt: string | null;
   department: { id: string; name: string; code: string };
-  student: { id: string; admissionId: string; name: string | null };
-  reviewer: { id: string; name: string | null };
+  assignee?: {
+    type: 'STUDENT' | 'STAFF';
+    id: string;
+    code: string;
+    name: string | null;
+    designation?: string;
+  } | null;
+  student: { id: string; admissionId: string; name: string | null } | null;
+  assigneeStaff?: {
+    id: string;
+    staffId: string;
+    name: string | null;
+    designation?: string;
+  } | null;
+  reviewer: { id: string; name: string | null } | null;
   manager: { id: string; name: string | null } | null;
 }
 
@@ -175,7 +188,7 @@ export interface Paged<T> {
 }
 
 export interface TaskListQuery {
-  view?: 'all' | 'review' | 'approvals';
+  view?: 'all' | 'review' | 'approvals' | 'mine';
   status?: TaskStatus;
   departmentId?: string;
   studentId?: string;
@@ -218,6 +231,17 @@ export interface SupervisedStudent {
   supervisorName: string | null;
 }
 
+export interface AssignableStaff {
+  id: string;
+  staffCode: string;
+  name: string | null;
+  designation: string;
+  department: string;
+  role: 'STAFF' | 'MANAGER';
+  managerId: string | null;
+  managerName: string | null;
+}
+
 export const departmentsApi = {
   list: async (all = false) =>
     (await apiClient.get<Department[]>('/departments', { params: all ? { all: 'true' } : {} }))
@@ -244,6 +268,12 @@ export const supervisionApi = {
         params: search ? { search } : {},
       })
     ).data,
+  assignableStaff: async (search?: string) =>
+    (
+      await apiClient.get<AssignableStaff[]>('/supervision/assignable-staff', {
+        params: search ? { search } : {},
+      })
+    ).data,
   assign: async (body: {
     studentIds: string[];
     supervisorStaffId: string | null;
@@ -266,7 +296,8 @@ export const workTasksApi = {
     title: string;
     instructions: string;
     departmentId: string;
-    studentId: string;
+    studentId?: string;
+    assigneeStaffId?: string;
     dueAt: string;
     priority?: TaskPriority;
     reviewerStaffId?: string;

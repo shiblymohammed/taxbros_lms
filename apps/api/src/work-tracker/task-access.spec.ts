@@ -59,8 +59,28 @@ describe('work tracker access', () => {
       studentId: '__none__',
     });
     const staff = visibleTasksWhere({ userId: 'u', role: UserRole.STAFF, staffId: 'staff-1' });
-    expect(staff.OR).toHaveLength(2);
+    expect(staff.OR).toHaveLength(3);
     const mgr = visibleTasksWhere({ userId: 'u', role: UserRole.MANAGER, staffId: 'mgr-1' });
-    expect(mgr.OR).toHaveLength(6);
+    expect(mgr.OR).toHaveLength(9);
+  });
+
+  it('gives an assigned staff member the assignee hat and skips staff reviewer hat', () => {
+    const staffTask = {
+      studentId: null,
+      assigneeStaffId: 'staff-1',
+      reviewerStaffId: null,
+      managerStaffId: 'mgr-1',
+      assignedByUserId: 'user-mgr-1',
+    };
+    expect(
+      actorsFor({ userId: 'user-staff-1', role: UserRole.STAFF, staffId: 'staff-1' }, staffTask)
+    ).toEqual(['STUDENT']);
+    expect(
+      actorsFor({ userId: 'user-mgr-1', role: UserRole.MANAGER, staffId: 'mgr-1' }, staffTask)
+    ).toEqual(['MANAGER', 'ASSIGNER']);
+    expect(actorsFor({ userId: 'admin', role: UserRole.ADMINISTRATOR }, staffTask)).toEqual([
+      'MANAGER',
+      'ASSIGNER',
+    ]);
   });
 });

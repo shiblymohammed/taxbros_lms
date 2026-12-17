@@ -177,8 +177,20 @@ export class WorkReportsService {
       : student
         ? { studentId: user.studentId ?? '__none__' }
         : user.role === UserRole.MANAGER
-          ? { OR: [{ reviewerStaffId: { in: teamIds ?? [] } }, { managerStaffId: meStaff }] }
-          : { OR: [{ reviewerStaffId: meStaff }, { assignedByUserId: user.userId }] };
+          ? {
+              OR: [
+                { reviewerStaffId: { in: teamIds ?? [] } },
+                { assigneeStaffId: { in: teamIds ?? [] } },
+                { managerStaffId: meStaff },
+              ],
+            }
+          : {
+              OR: [
+                { reviewerStaffId: meStaff },
+                { assigneeStaffId: meStaff },
+                { assignedByUserId: user.userId },
+              ],
+            };
 
     const tasks = await this.prisma.workTask.findMany({
       where: {
@@ -214,7 +226,9 @@ export class WorkReportsService {
       take: 20_000,
     });
 
-    const studentIds = new Set(tasks.map((t) => t.studentId));
+    const studentIds = new Set(
+      tasks.map((t) => t.studentId).filter((id): id is string => typeof id === 'string')
+    );
     const studentRows = await this.prisma.student.findMany({
       where: {
         user: { status: { not: UserStatus.INACTIVE } },

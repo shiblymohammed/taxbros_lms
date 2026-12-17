@@ -156,6 +156,11 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
     );
   }
 
+  const isStaffTask = !task.student && !!task.assigneeStaff;
+  const actionLabel = (a: TaskAction) =>
+    isStaffTask && a === 'REQUEST_STUDENT_CORRECTION'
+      ? 'Return for correction'
+      : ACTION_META[a].label;
   const primary = task.availableActions.filter((a) => ACTION_META[a].tone === 'primary');
   const others = task.availableActions.filter((a) => ACTION_META[a].tone !== 'primary');
   const latestReturn = [...task.events]
@@ -225,7 +230,7 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
                         : undefined
                     }
                   >
-                    {ACTION_META[a].label}
+                    {actionLabel(a)}
                   </Button>
                 ))}
                 {others.map((a) => (
@@ -238,7 +243,7 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
                       ACTION_META[a].tone === 'danger' && 'text-red-700 hover:text-red-800'
                     )}
                   >
-                    {ACTION_META[a].label}
+                    {actionLabel(a)}
                   </Button>
                 ))}
               </div>
@@ -325,14 +330,23 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
               <Fact icon={CalendarClock} label="Due">
                 {formatDue(task.dueAt)}
               </Fact>
-              <Fact icon={UserRound} label="Student">
-                {task.student.name}{' '}
-                <span className="text-slate-400">({task.student.admissionId})</span>
-              </Fact>
-              <Fact icon={UserRound} label="Reviewer">
-                {task.reviewer.name}
-                <ReassignReviewer task={task} onChanged={setTask} />
-              </Fact>
+              {task.student ? (
+                <Fact icon={UserRound} label="Student">
+                  {task.student.name}{' '}
+                  <span className="text-slate-400">({task.student.admissionId})</span>
+                </Fact>
+              ) : task.assigneeStaff ? (
+                <Fact icon={UserRound} label="Assigned staff">
+                  {task.assigneeStaff.name}{' '}
+                  <span className="text-slate-400">({task.assigneeStaff.staffId})</span>
+                </Fact>
+              ) : null}
+              {task.reviewer && (
+                <Fact icon={UserRound} label="Reviewer">
+                  {task.reviewer.name}
+                  <ReassignReviewer task={task} onChanged={setTask} />
+                </Fact>
+              )}
               <Fact icon={ShieldCheck} label="Manager approval">
                 {task.requiresManagerApproval
                   ? (task.manager?.name ?? 'Any manager')
@@ -363,7 +377,7 @@ export function TaskDetailScreen({ id, backHref }: { id: string; backHref: strin
           {pending && (
             <>
               <DialogHeader>
-                <DialogTitle>{ACTION_META[pending].label}</DialogTitle>
+                <DialogTitle>{actionLabel(pending)}</DialogTitle>
                 <DialogDescription>{task.title}</DialogDescription>
               </DialogHeader>
               <div className="space-y-2">

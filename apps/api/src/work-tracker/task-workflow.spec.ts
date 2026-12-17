@@ -95,5 +95,15 @@ describe('task workflow', () => {
       'REQUEST_STUDENT_CORRECTION',
     ]);
     expect(availableActions(TaskStatus.MANAGER_REVIEW, ['STUDENT'])).toEqual([]);
+    expect(availableActions(TaskStatus.MANAGER_REVIEW, ['MANAGER'], true)).toEqual([
+      'APPROVE',
+      'REQUEST_STUDENT_CORRECTION',
+    ]);
+  });
+
+  it('routes staff-assigned tasks straight to manager review on submit', () => {
+    const sub = run('SUBMIT', TaskStatus.IN_PROGRESS, { isStaffTask: true });
+    expect(sub.to).toBe(TaskStatus.MANAGER_REVIEW);
+    expect(sub.path).toEqual([TaskStatus.SUBMITTED, TaskStatus.MANAGER_REVIEW]);
   });
 });

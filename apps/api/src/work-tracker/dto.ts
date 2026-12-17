@@ -131,8 +131,14 @@ export class CreateWorkTaskDto {
   @IsUUID()
   departmentId: string;
 
+  @IsOptional()
   @IsUUID()
-  studentId: string;
+  studentId?: string;
+
+  /** Assign the task directly to a staff member instead of a student */
+  @IsOptional()
+  @IsUUID()
+  assigneeStaffId?: string;
 
   @IsDateString()
   dueAt: string;
@@ -214,11 +220,11 @@ export class ReassignReviewerDto {
   reviewerStaffId: string;
 }
 
-export const TASK_VIEWS = ['all', 'review', 'approvals'] as const;
+export const TASK_VIEWS = ['all', 'review', 'approvals', 'mine'] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
 
 export class ListWorkTasksQueryDto {
-  /** review: my review queue (staff) · approvals: awaiting manager approval · all: everything I can see */
+  /** review: my review queue (staff) · approvals: awaiting manager approval · mine: assigned to me · all: everything I can see */
   @IsOptional()
   @IsIn(TASK_VIEWS as unknown as string[])
   view?: TaskView;

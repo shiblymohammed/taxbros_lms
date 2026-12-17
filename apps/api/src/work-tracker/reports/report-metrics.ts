@@ -35,8 +35,8 @@ export interface RTask {
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   departmentId: string;
   departmentName: string;
-  studentId: string;
-  reviewerStaffId: string;
+  studentId: string | null;
+  reviewerStaffId: string | null;
   managerStaffId: string | null;
   assignedByUserId: string;
   dueAt: Date;

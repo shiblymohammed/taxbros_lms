@@ -163,7 +163,7 @@ export function TaskListScreen({
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder={showStudent ? 'Search task or student' : 'Search tasks'}
+            placeholder={showStudent ? 'Search task, student or staff' : 'Search tasks'}
             className="pl-9"
             aria-label="Search tasks"
           />

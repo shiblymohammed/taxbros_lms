@@ -5,9 +5,10 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 const toast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+let mockRole = 'MANAGER';
 vi.mock('@/lib/auth', async (original) => ({
   ...(await original<typeof import('@/lib/auth')>()),
-  getStoredUser: () => ({ role: 'STAFF' }),
+  getStoredUser: () => ({ role: mockRole }),
 }));
 
 // Radix Select needs browser APIs jsdom lacks: a plain stand-in that keeps the same parts
@@ -45,6 +46,18 @@ vi.mock('@/lib/work-tracker', async (original) => ({
   },
   supervisionApi: {
     supervisors: async () => [],
+    assignableStaff: async () => [
+      {
+        id: 'st-1',
+        staffCode: 'EMP-1',
+        name: 'Navya',
+        designation: 'Faculty',
+        department: 'GST',
+        role: 'STAFF',
+        managerId: 'm1',
+        managerName: 'Manager One',
+      },
+    ],
     assignable: async () => [
       {
         id: 's1',
@@ -88,53 +101,67 @@ async function fillForm() {
 describe('Assign a task', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    create.mockImplementation(async (body: { studentId: string }) => ({
-      id: `task-${body.studentId}`,
-      student: { name: body.studentId },
+    mockRole = 'MANAGER';
+    create.mockImplementation(async (body: { studentId?: string; assigneeStaffId?: string }) => ({
+      id: `task-${body.studentId ?? body.assigneeStaffId}`,
+      student: body.studentId ? { name: body.studentId } : null,
+      assigneeStaff: body.assigneeStaffId ? { name: body.assigneeStaffId } : null,
     }));
   });
 
-  it('assigns one copy of the task to each selected student', async () => {
+  it('blocks staff users from assigning tasks', async () => {
+    mockRole = 'STAFF';
+    render(<NewTaskPage />);
+    expect(await screen.findByText('Task assignment restricted')).toBeInTheDocument();
+  });
+
+  it('assigns one copy of the task to each selected student and staff member', async () => {
     await fillForm();
     fireEvent.click(screen.getByRole('option', { name: /Aarav/ }));
-    fireEvent.click(screen.getByRole('option', { name: /Kiran/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Navya/ }));
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Assign to 2 students' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to 2 people' }));
     });
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/staff/tasks'));
     expect(create).toHaveBeenCalledTimes(2);
-    expect(create.mock.calls.map((c) => c[0].studentId).sort()).toEqual(['s1', 's3']);
+    expect(create.mock.calls.map((c) => c[0].studentId ?? c[0].assigneeStaffId).sort()).toEqual([
+      's1',
+      'st-1',
+    ]);
     expect(create.mock.calls[0][0]).toMatchObject({
       title: 'Bank reconciliation',
       departmentId: 'dep-1',
     });
     expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Task assigned to 2 students' })
+      expect.objectContaining({ title: 'Task assigned to 2 people' })
     );
   });
 
-  it('selects every student shown, and unselects with a second click', async () => {
+  it('selects every person shown, and unselects with a second click', async () => {
     await fillForm();
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
-    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    expect(screen.getByText('4 selected')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: /Diya/ }));
-    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Aarav' }));
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
   });
 
-  it('keeps the students it could not assign to, and says why', async () => {
-    create.mockImplementation(async (body: { studentId: string }) => {
+  it('keeps the recipients it could not assign to, and says why', async () => {
+    create.mockImplementation(async (body: { studentId?: string; assigneeStaffId?: string }) => {
       if (body.studentId === 's2') throw { response: { data: { message: 'Not your student' } } };
-      return { id: `task-${body.studentId}`, student: { name: body.studentId } };
+      return {
+        id: `task-${body.studentId ?? body.assigneeStaffId}`,
+        student: body.studentId ? { name: body.studentId } : null,
+      };
     });
     await fillForm();
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Assign to 3 students' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to 4 people' }));
     });
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -144,7 +171,7 @@ describe('Assign a task', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('opens the task itself when it went to one student', async () => {
+  it('opens the task itself when it went to one person', async () => {
     await fillForm();
     fireEvent.click(screen.getByRole('option', { name: /Diya/ }));
     await act(async () => {

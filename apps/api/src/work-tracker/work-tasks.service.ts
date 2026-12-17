@@ -35,6 +35,9 @@ const fullName = (p: Named) => (p ? `${p.firstName} ${p.lastName}`.trim() : null
 const LIST_INCLUDE = {
   department: { select: { id: true, name: true, code: true } },
   student: { select: { id: true, admissionId: true, firstName: true, lastName: true } },
+  assigneeStaff: {
+    select: { id: true, staffId: true, firstName: true, lastName: true, designation: true },
+  },
   reviewer: { select: { id: true, firstName: true, lastName: true } },
   manager: { select: { id: true, firstName: true, lastName: true } },
 } satisfies Prisma.WorkTaskInclude;
@@ -71,31 +74,85 @@ export class WorkTasksService {
   // ------------------------------------------------------------------ create
 
   async create(user: TrackerUser, dto: CreateWorkTaskDto) {
+    if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
+      throw new ForbiddenException('Only managers and administrators can assign work tasks');
+    }
+
     const due = new Date(dto.dueAt);
     if (Number.isNaN(due.getTime())) throw new BadRequestException('Enter a valid due date');
 
-    const [student, department] = await Promise.all([
-      this.prisma.student.findUnique({
-        where: { id: dto.studentId },
-        select: { id: true, primarySupervisorId: true },
-      }),
-      this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
-    ]);
-    if (!student) throw new NotFoundException('Student not found');
+    const hasStudent = !!dto.studentId;
+    const hasStaff = !!dto.assigneeStaffId;
+    if (hasStudent === hasStaff) {
+      throw new BadRequestException('Pick either a student or a staff member to assign the task');
+    }
+
+    const department = await this.prisma.department.findUnique({ where: { id: dto.departmentId } });
     if (!department || !department.isActive)
       throw new BadRequestException('Pick an active department');
 
-    if (!(await this.supervision.canAssignTo(user, student.id))) {
-      throw new ForbiddenException('You can only assign work to students you supervise');
+    const assignerName = await this.actorName(user.userId);
+
+    if (dto.assigneeStaffId) {
+      const assignee = await this.prisma.staff.findUnique({
+        where: { id: dto.assigneeStaffId },
+        select: { id: true, managerId: true, user: { select: { role: true, status: true } } },
+      });
+      if (!assignee || assignee.user.status === 'INACTIVE') {
+        throw new NotFoundException('Staff member not found');
+      }
+      if (assignee.user.role !== UserRole.STAFF && assignee.user.role !== UserRole.MANAGER) {
+        throw new BadRequestException('Tasks can only be assigned to active staff or managers');
+      }
+      if (!(await this.supervision.canAssignToStaff(user, assignee.id))) {
+        throw new ForbiddenException('You can only assign work to staff members in your team');
+      }
+      const managerStaffId =
+        assignee.managerId ?? (user.role === UserRole.MANAGER ? (user.staffId ?? null) : null);
+
+      const task = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.workTask.create({
+          data: {
+            title: dto.title.trim(),
+            instructions: dto.instructions.trim(),
+            departmentId: department.id,
+            priority: dto.priority,
+            studentId: null,
+            assigneeStaffId: assignee.id,
+            assignedByUserId: user.userId,
+            reviewerStaffId: null,
+            managerStaffId,
+            dueAt: due,
+            requiresManagerApproval: true,
+          },
+        });
+        await tx.taskEvent.create({
+          data: {
+            taskId: created.id,
+            actorUserId: user.userId,
+            actorRole: user.role as UserRole,
+            action: 'CREATED',
+            toStatus: TaskStatus.ASSIGNED,
+          },
+        });
+        await this.notifier.onCreated(tx, created.id, user.userId, assignerName);
+        return created;
+      });
+      return this.get(user, task.id);
     }
 
-    // Staff review what they assign; managers and admins may choose, else the student's supervisor
-    let reviewerStaffId: string | null | undefined;
-    if (user.role === UserRole.STAFF) {
-      reviewerStaffId = user.staffId;
-    } else {
-      reviewerStaffId = dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId;
+    const student = await this.prisma.student.findUnique({
+      where: { id: dto.studentId! },
+      select: { id: true, primarySupervisorId: true },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
+    if (!(await this.supervision.canAssignTo(user, student.id))) {
+      throw new ForbiddenException('You can only assign work to students in your team');
     }
+
+    // Managers and admins may choose a reviewer, else fall back to the student's supervisor
+    const reviewerStaffId = dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId;
     if (!reviewerStaffId) {
       throw new BadRequestException(
         'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.'
@@ -112,7 +169,6 @@ export class WorkTasksService {
       throw new BadRequestException('The reviewer must be a staff member or manager');
     }
 
-    const assignerName = await this.actorName(user.userId);
     const task = await this.prisma.$transaction(async (tx) => {
       const created = await tx.workTask.create({
         data: {
@@ -121,6 +177,7 @@ export class WorkTasksService {
           departmentId: department.id,
           priority: dto.priority,
           studentId: student.id,
+          assigneeStaffId: null,
           assignedByUserId: user.userId,
           reviewerStaffId: reviewer.id,
           managerStaffId: reviewer.managerId,
@@ -173,7 +230,12 @@ export class WorkTasksService {
       user.role === UserRole.STUDENT
         ? { status: { in: STUDENT_QUEUE } }
         : user.role === UserRole.STAFF
-          ? { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } }
+          ? {
+              OR: [
+                { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } },
+                { assigneeStaffId: user.staffId ?? '__none__', status: { in: STUDENT_QUEUE } },
+              ],
+            }
           : user.role === UserRole.MANAGER
             ? {
                 OR: [
@@ -182,6 +244,7 @@ export class WorkTasksService {
                     OR: [{ managerStaffId: user.staffId }, { managerStaffId: null }],
                   },
                   { reviewerStaffId: user.staffId ?? '__none__', status: { in: REVIEW_QUEUE } },
+                  { assigneeStaffId: user.staffId ?? '__none__', status: { in: STUDENT_QUEUE } },
                 ],
               }
             : { status: { in: [...REVIEW_QUEUE, TaskStatus.MANAGER_REVIEW] } };
@@ -330,7 +393,7 @@ export class WorkTasksService {
         actorName: names.get(e.actorUserId) ?? null,
       })),
       myRoles: actors,
-      availableActions: availableActions(task.status, actors),
+      availableActions: availableActions(task.status, actors, !task.studentId && !!task.assigneeStaffId),
       canUpdateProgress:
         actors.includes('STUDENT') &&
         (task.status === TaskStatus.ASSIGNED ||
@@ -353,11 +416,13 @@ export class WorkTasksService {
     }
 
     let result;
+    const isStaffTask = !task.studentId && !!task.assigneeStaffId;
     try {
       result = transition({
         action: dto.action,
         status: task.status,
         requiresManagerApproval: task.requiresManagerApproval,
+        isStaffTask,
         note: dto.note,
       });
     } catch (err) {
@@ -530,7 +595,7 @@ export class WorkTasksService {
     });
     if (!task) throw new NotFoundException('Task not found');
     if (!actorsFor(user, task).includes('STUDENT')) {
-      throw new ForbiddenException('Only the student can update progress');
+      throw new ForbiddenException('Only the assigned person can update progress');
     }
     if (!STUDENT_QUEUE.includes(task.status)) {
       throw new BadRequestException('Progress can only change while you are working on the task');
@@ -567,6 +632,9 @@ export class WorkTasksService {
       where: { AND: [{ id }, visibleTasksWhere(user)] },
     });
     if (!task) throw new NotFoundException('Task not found');
+    if (!task.studentId && task.assigneeStaffId) {
+      throw new BadRequestException('Staff-assigned tasks are reviewed directly by a manager or administrator');
+    }
     if (CLOSED_STATUSES.includes(task.status)) throw new BadRequestException('This task is closed');
 
     const reviewer = await this.prisma.staff.findUnique({
@@ -625,6 +693,13 @@ export class WorkTasksService {
         and.push({ id: '__none__' });
       }
     }
+    if (q.view === 'mine') {
+      if (user.role === UserRole.STUDENT) {
+        and.push({ studentId: user.studentId ?? '__none__' });
+      } else {
+        and.push({ assigneeStaffId: user.staffId ?? '__none__' });
+      }
+    }
     if (q.status) and.push({ status: q.status });
     if (q.departmentId) and.push({ departmentId: q.departmentId });
     if (q.studentId) and.push({ studentId: q.studentId });
@@ -640,6 +715,9 @@ export class WorkTasksService {
           { student: { firstName: { contains: s, mode: 'insensitive' } } },
           { student: { lastName: { contains: s, mode: 'insensitive' } } },
           { student: { admissionId: { contains: s, mode: 'insensitive' } } },
+          { assigneeStaff: { firstName: { contains: s, mode: 'insensitive' } } },
+          { assigneeStaff: { lastName: { contains: s, mode: 'insensitive' } } },
+          { assigneeStaff: { staffId: { contains: s, mode: 'insensitive' } } },
         ],
       });
     }
@@ -647,6 +725,22 @@ export class WorkTasksService {
   }
 
   private toListItem(t: TaskWithParties) {
+    const assignee = t.student
+      ? {
+          type: 'STUDENT' as const,
+          id: t.student.id,
+          code: t.student.admissionId,
+          name: fullName(t.student),
+        }
+      : t.assigneeStaff
+        ? {
+            type: 'STAFF' as const,
+            id: t.assigneeStaff.id,
+            code: t.assigneeStaff.staffId,
+            name: fullName(t.assigneeStaff),
+            designation: t.assigneeStaff.designation,
+          }
+        : null;
     return {
       id: t.id,
       title: t.title,
@@ -660,8 +754,19 @@ export class WorkTasksService {
       createdAt: t.createdAt,
       submittedAt: t.submittedAt,
       department: t.department,
-      student: { id: t.student.id, admissionId: t.student.admissionId, name: fullName(t.student) },
-      reviewer: { id: t.reviewer.id, name: fullName(t.reviewer) },
+      assignee,
+      student: t.student
+        ? { id: t.student.id, admissionId: t.student.admissionId, name: fullName(t.student) }
+        : null,
+      assigneeStaff: t.assigneeStaff
+        ? {
+            id: t.assigneeStaff.id,
+            staffId: t.assigneeStaff.staffId,
+            name: fullName(t.assigneeStaff),
+            designation: t.assigneeStaff.designation,
+          }
+        : null,
+      reviewer: t.reviewer ? { id: t.reviewer.id, name: fullName(t.reviewer) } : null,
       manager: t.manager ? { id: t.manager.id, name: fullName(t.manager) } : null,
     };
   }

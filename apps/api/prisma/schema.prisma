@@ -141,6 +141,7 @@ model Staff {
   manager            Staff?            @relation("StaffManager", fields: [managerId], references: [id], onDelete: SetNull)
   reports            Staff[]           @relation("StaffManager")
   supervisedStudents Student[]         @relation("StudentSupervisor")
+  assignedWorkTasks  WorkTask[]        @relation("TaskAssigneeStaff")
   tasksToReview      WorkTask[]        @relation("TaskReviewer")
   tasksToApprove     WorkTask[]        @relation("TaskManager")
 
@@ -696,9 +697,10 @@ model WorkTask {
   departmentId            String
   priority                TaskPriority @default(MEDIUM)
   status                  TaskStatus   @default(ASSIGNED)
-  studentId               String
+  studentId               String?
+  assigneeStaffId         String?
   assignedByUserId        String
-  reviewerStaffId         String
+  reviewerStaffId         String?
   managerStaffId          String?
   dueAt                   DateTime
   progressPercent         Int          @default(0)
@@ -716,17 +718,19 @@ model WorkTask {
   createdAt               DateTime     @default(now())
   updatedAt               DateTime     @updatedAt
 
-  department Department    @relation(fields: [departmentId], references: [id])
-  student    Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  reviewer   Staff         @relation("TaskReviewer", fields: [reviewerStaffId], references: [id])
-  manager    Staff?        @relation("TaskManager", fields: [managerStaffId], references: [id], onDelete: SetNull)
-  events     TaskEvent[]
-  files      TaskFile[]
-  reviews    TaskReview[]
-  comments   TaskComment[]
-  timeLogs   TimeLog[]
+  department    Department    @relation(fields: [departmentId], references: [id])
+  student       Student?      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assigneeStaff Staff?        @relation("TaskAssigneeStaff", fields: [assigneeStaffId], references: [id], onDelete: Cascade)
+  reviewer      Staff?        @relation("TaskReviewer", fields: [reviewerStaffId], references: [id], onDelete: SetNull)
+  manager       Staff?        @relation("TaskManager", fields: [managerStaffId], references: [id], onDelete: SetNull)
+  events        TaskEvent[]
+  files         TaskFile[]
+  reviews       TaskReview[]
+  comments      TaskComment[]
+  timeLogs      TimeLog[]
 
   @@index([studentId, status])
+  @@index([assigneeStaffId, status])
   @@index([reviewerStaffId, status])
   @@index([managerStaffId, status])
   @@index([departmentId])

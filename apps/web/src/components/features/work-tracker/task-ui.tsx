@@ -122,14 +122,29 @@ export function TaskCards({
               </div>
               <p className="mt-2 truncate font-semibold text-slate-900">{t.title}</p>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                {showStudent && (
+                {showStudent && t.student && (
                   <span>
                     Student: <span className="font-medium text-slate-700">{t.student.name}</span>
                   </span>
                 )}
-                <span>
-                  Reviewer: <span className="font-medium text-slate-700">{t.reviewer.name}</span>
-                </span>
+                {showStudent && !t.student && t.assigneeStaff && (
+                  <span>
+                    Staff:{' '}
+                    <span className="font-medium text-slate-700">{t.assigneeStaff.name}</span>
+                  </span>
+                )}
+                {t.reviewer ? (
+                  <span>
+                    Reviewer: <span className="font-medium text-slate-700">{t.reviewer.name}</span>
+                  </span>
+                ) : (
+                  <span>
+                    Approval:{' '}
+                    <span className="font-medium text-slate-700">
+                      {t.manager?.name ?? 'Manager / Admin'}
+                    </span>
+                  </span>
+                )}
                 {t.submittedAt && SUBMITTED_STAGES.includes(t.status) && (
                   <span className="inline-flex items-center gap-1 font-medium text-indigo-700">
                     <Send className="h-3.5 w-3.5" aria-hidden="true" /> Submitted{' '}

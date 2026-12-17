@@ -106,14 +106,99 @@ export class SupervisionService {
     }));
   }
 
-  /** Students the user may assign work to: their own for staff, everyone for managers and admins */
+  /** Students the user may assign work to (managers: their team's & unassigned; admins: everyone) */
   async assignableStudents(user: TrackerUser, search?: string) {
-    const scoped = user.role === UserRole.STAFF;
-    const rows = await this.listStudents({
-      search,
-      ...(scoped && { supervisorId: user.staffId ?? '00000000-0000-0000-0000-000000000000' }),
+    if (isAdminRole(user.role)) return this.listStudents({ search });
+    if (user.role !== UserRole.MANAGER) return [];
+    const team = await this.teamStaffIds(user);
+    const trimmed = search?.trim();
+    const rows = await this.prisma.student.findMany({
+      where: {
+        user: { status: { not: UserStatus.INACTIVE } },
+        OR: [{ primarySupervisorId: { in: team ?? [] } }, { primarySupervisorId: null }],
+        ...(trimmed && {
+          AND: [
+            {
+              OR: [
+                { firstName: { contains: trimmed, mode: 'insensitive' } },
+                { lastName: { contains: trimmed, mode: 'insensitive' } },
+                { admissionId: { contains: trimmed, mode: 'insensitive' } },
+              ],
+            },
+          ],
+        }),
+      },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      take: 500,
+      select: {
+        id: true,
+        admissionId: true,
+        firstName: true,
+        lastName: true,
+        primarySupervisorId: true,
+        primarySupervisor: { select: { firstName: true, lastName: true } },
+      },
     });
-    return rows;
+    return rows.map((s) => ({
+      id: s.id,
+      admissionId: s.admissionId,
+      name: name(s),
+      supervisorId: s.primarySupervisorId,
+      supervisorName: name(s.primarySupervisor),
+    }));
+  }
+
+  /** Staff members the user may assign work to (managers: their team & unassigned staff; admins: all staff/managers) */
+  async assignableStaff(user: TrackerUser, search?: string) {
+    if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) return [];
+    const trimmed = search?.trim();
+    const where: Prisma.StaffWhereInput = {
+      user: {
+        role: isAdminRole(user.role) ? { in: [UserRole.STAFF, UserRole.MANAGER] } : UserRole.STAFF,
+        status: { not: UserStatus.INACTIVE },
+      },
+      ...(user.role === UserRole.MANAGER && {
+        OR: [{ managerId: user.staffId ?? '__none__' }, { managerId: null }],
+      }),
+      ...(trimmed && {
+        AND: [
+          {
+            OR: [
+              { firstName: { contains: trimmed, mode: 'insensitive' } },
+              { lastName: { contains: trimmed, mode: 'insensitive' } },
+              { staffId: { contains: trimmed, mode: 'insensitive' } },
+              { designation: { contains: trimmed, mode: 'insensitive' } },
+            ],
+          },
+        ],
+      }),
+    };
+    const rows = await this.prisma.staff.findMany({
+      where,
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      take: 500,
+      select: {
+        id: true,
+        staffId: true,
+        firstName: true,
+        lastName: true,
+        designation: true,
+        department: true,
+        managerId: true,
+        manager: { select: { firstName: true, lastName: true } },
+        user: { select: { role: true } },
+      },
+    });
+    return rows.map((s) => ({
+      id: s.id,
+      staffCode: s.staffId,
+      name: name(s),
+      designation: s.designation,
+      department: s.department,
+      role: s.user.role,
+      managerId: s.managerId,
+      managerName: name(s.manager),
+    }));
   }
 
   async assignSupervisor(actor: TrackerUser, dto: AssignSupervisorDto) {
@@ -292,14 +377,28 @@ export class SupervisionService {
     });
   }
 
-  /** Whether a staff-like user may assign work to this student */
+  /** Whether the user may assign work to this student (only managers and admins) */
   async canAssignTo(user: TrackerUser, studentId: string): Promise<boolean> {
-    if (isAdminRole(user.role) || user.role === UserRole.MANAGER) return true;
-    if (!user.staffId) return false;
+    if (isAdminRole(user.role)) return true;
+    if (user.role !== UserRole.MANAGER) return false;
+    const team = await this.teamStaffIds(user);
     const s = await this.prisma.student.findUnique({
       where: { id: studentId },
       select: { primarySupervisorId: true },
     });
-    return s?.primarySupervisorId === user.staffId;
+    if (!s) return false;
+    return s.primarySupervisorId === null || (team ?? []).includes(s.primarySupervisorId);
+  }
+
+  /** Whether the user may assign work directly to this staff member (only managers and admins) */
+  async canAssignToStaff(user: TrackerUser, staffId: string): Promise<boolean> {
+    if (isAdminRole(user.role)) return true;
+    if (user.role !== UserRole.MANAGER) return false;
+    const s = await this.prisma.staff.findUnique({
+      where: { id: staffId },
+      select: { managerId: true, user: { select: { role: true } } },
+    });
+    if (!s || s.user.role !== UserRole.STAFF) return false;
+    return s.managerId === null || s.managerId === user.staffId;
   }
 }

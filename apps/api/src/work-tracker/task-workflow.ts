@@ -88,6 +88,7 @@ export interface TransitionInput {
   action: TaskAction;
   status: TaskStatus;
   requiresManagerApproval: boolean;
+  isStaffTask?: boolean;
   note?: string | null;
 }
 
@@ -125,7 +126,13 @@ export function transition(input: TransitionInput): TransitionResult {
     case 'START':
       return simple(TaskStatus.IN_PROGRESS);
     case 'SUBMIT':
-      return simple(TaskStatus.SUBMITTED);
+      return input.isStaffTask
+        ? {
+            to: TaskStatus.MANAGER_REVIEW,
+            path: [TaskStatus.SUBMITTED, TaskStatus.MANAGER_REVIEW],
+            countsAsCorrection: false,
+          }
+        : simple(TaskStatus.SUBMITTED);
     case 'START_REVIEW':
       return simple(TaskStatus.STAFF_REVIEW);
     case 'RETURN_TO_STUDENT':
@@ -178,9 +185,16 @@ export function isOverdue(
 }
 
 /** Actions the given actor roles could take on a task right now (for showing buttons) */
-export function availableActions(status: TaskStatus, actors: TaskActor[]): TaskAction[] {
+export function availableActions(
+  status: TaskStatus,
+  actors: TaskActor[],
+  isStaffTask = false
+): TaskAction[] {
   return TASK_ACTIONS.filter(
-    (a) => actors.includes(ACTION_RULES[a].actor) && ACTION_RULES[a].from.includes(status)
+    (a) =>
+      !(isStaffTask && a === 'RETURN_TO_STAFF') &&
+      actors.includes(ACTION_RULES[a].actor) &&
+      ACTION_RULES[a].from.includes(status)
   );
 }
 

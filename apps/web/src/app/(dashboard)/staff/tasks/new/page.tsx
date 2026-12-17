@@ -34,11 +34,24 @@ import {
   departmentsApi,
   supervisionApi,
   workTasksApi,
+  type AssignableStaff,
   type Department,
   type SupervisedStudent,
   type Supervisor,
   type TaskPriority,
 } from '@/lib/work-tracker';
+
+type AssigneeKind = 'STUDENT' | 'STAFF';
+interface AssigneeOption {
+  key: string; // "STUDENT:<id>" | "STAFF:<id>"
+  kind: AssigneeKind;
+  id: string;
+  code: string;
+  name: string | null;
+  secondaryLabel: string;
+  supervisorId?: string | null;
+  supervisorName?: string | null;
+}
 
 const SUPERVISOR_DEFAULT = '__supervisor__';
 
@@ -49,14 +62,14 @@ function inDays(n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Most students one assignment may go to (one task each) */
-const MAX_STUDENTS = 50;
+/** Most assignees one assignment may go to (one task each) */
+const MAX_ASSIGNEES = 50;
 /** Tasks created at the same time */
 const PARALLEL = 3;
 
 /**
- * Assign a task to one or more students (staff: their supervised students; managers and admins:
- * anyone). Each student gets their own copy of the task, reviewed and tracked on its own.
+ * Assign a task to one or more students or staff members (managers and administrators only).
+ * Each recipient gets their own copy of the task, reviewed and tracked on its own.
  */
 export default function NewTaskPage() {
   const router = useRouter();
@@ -64,18 +77,21 @@ export default function NewTaskPage() {
   // Read after mount so the server render and the first client render match
   const [role, setRole] = useState<string | undefined>();
   useEffect(() => setRole(getStoredUser()?.role), []);
-  const canPickReviewer = role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
+  const canAssign = role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
+  const canPickReviewer = canAssign;
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [students, setStudents] = useState<SupervisedStudent[]>([]);
+  const [staffList, setStaffList] = useState<AssignableStaff[]>([]);
   const [supervisors, setSupervisors] = useState<Supervisor[]>([]);
-  const [studentSearch, setStudentSearch] = useState('');
+  const [assigneeSearch, setAssigneeSearch] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState<'ALL' | 'STUDENT' | 'STAFF'>('ALL');
 
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const [departmentId, setDepartmentId] = useState('');
-  // Picked students, in the order picked (kept while the search changes)
-  const [picked, setPicked] = useState<SupervisedStudent[]>([]);
+  // Picked assignees (students and/or staff), in the order picked (kept while the search changes)
+  const [picked, setPicked] = useState<AssigneeOption[]>([]);
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [dueDate, setDueDate] = useState(inDays(3));
   const [dueTime, setDueTime] = useState('18:00');
@@ -105,66 +121,99 @@ export default function NewTaskPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canAssign) return;
     departmentsApi
       .list()
       .then(setDepartments)
       .catch((e) => setError(getApiErrorMessage(e)));
-    if (canPickReviewer)
-      supervisionApi
-        .supervisors()
-        .then(setSupervisors)
-        .catch(() => setSupervisors([]));
-  }, [canPickReviewer]);
+    supervisionApi
+      .supervisors()
+      .then(setSupervisors)
+      .catch(() => setSupervisors([]));
+  }, [canAssign]);
 
   useEffect(() => {
+    if (!canAssign) return;
+    const q = assigneeSearch.trim() || undefined;
     const t = setTimeout(() => {
-      supervisionApi
-        .assignable(studentSearch.trim() || undefined)
-        .then(setStudents)
+      Promise.all([
+        supervisionApi.assignable(q),
+        supervisionApi.assignableStaff(q).catch(() => [] as AssignableStaff[]),
+      ])
+        .then(([studs, staffs]) => {
+          setStudents(studs);
+          setStaffList(staffs);
+        })
         .catch((e) => setError(getApiErrorMessage(e)));
     }, 250);
     return () => clearTimeout(t);
-  }, [studentSearch]);
+  }, [assigneeSearch, canAssign]);
 
-  const pickedIds = useMemo(() => new Set(picked.map((s) => s.id)), [picked]);
-  const toggleStudent = (s: SupervisedStudent) =>
+  const assigneeOptions = useMemo<AssigneeOption[]>(() => {
+    const sOpts: AssigneeOption[] = students.map((s) => ({
+      key: `STUDENT:${s.id}`,
+      kind: 'STUDENT',
+      id: s.id,
+      code: s.admissionId,
+      name: s.name,
+      secondaryLabel: s.supervisorName ?? 'No supervisor',
+      supervisorId: s.supervisorId,
+      supervisorName: s.supervisorName,
+    }));
+    const stOpts: AssigneeOption[] = staffList.map((st) => ({
+      key: `STAFF:${st.id}`,
+      kind: 'STAFF',
+      id: st.id,
+      code: st.staffCode,
+      name: st.name,
+      secondaryLabel: st.designation || (st.role === 'MANAGER' ? 'Manager' : 'Staff'),
+    }));
+    if (assigneeFilter === 'STUDENT') return sOpts;
+    if (assigneeFilter === 'STAFF') return stOpts;
+    return [...sOpts, ...stOpts];
+  }, [students, staffList, assigneeFilter]);
+
+  const pickedKeys = useMemo(() => new Set(picked.map((a) => a.key)), [picked]);
+  const toggleAssignee = (a: AssigneeOption) =>
     setPicked((prev) =>
-      prev.some((p) => p.id === s.id)
-        ? prev.filter((p) => p.id !== s.id)
-        : prev.length >= MAX_STUDENTS
+      prev.some((p) => p.key === a.key)
+        ? prev.filter((p) => p.key !== a.key)
+        : prev.length >= MAX_ASSIGNEES
           ? prev
-          : [...prev, s]
+          : [...prev, a]
     );
-  const unpickedShown = students.filter((s) => !pickedIds.has(s.id));
+  const unpickedShown = assigneeOptions.filter((a) => !pickedKeys.has(a.key));
   const pickAllShown = () =>
-    setPicked((prev) => [...prev, ...unpickedShown].slice(0, MAX_STUDENTS));
+    setPicked((prev) => [...prev, ...unpickedShown].slice(0, MAX_ASSIGNEES));
+
+  const pickedStudents = picked.filter((p) => p.kind === 'STUDENT');
+  const showReviewerPicker = canPickReviewer && (picked.length === 0 || pickedStudents.length > 0);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!title.trim() || !instructions.trim()) return setError('Add a title and instructions.');
     if (!departmentId) return setError('Pick a department.');
-    if (picked.length === 0) return setError('Pick at least one student.');
+    if (picked.length === 0) return setError('Pick at least one student or staff member.');
     const due = new Date(`${dueDate}T${dueTime || '18:00'}`);
     if (Number.isNaN(due.getTime())) return setError('Enter a valid due date.');
     if (due.getTime() < Date.now()) return setError('The due date is in the past.');
-    if (canPickReviewer && reviewerId === SUPERVISOR_DEFAULT) {
-      const noSupervisor = picked.filter((s) => !s.supervisorId);
+    if (canPickReviewer && reviewerId === SUPERVISOR_DEFAULT && pickedStudents.length > 0) {
+      const noSupervisor = pickedStudents.filter((s) => !s.supervisorId);
       if (noSupervisor.length > 0) {
         return setError(
-          `No supervisor: ${noSupervisor.map((s) => s.name ?? s.admissionId).join(', ')}. Pick a reviewer, or remove them.`
+          `No supervisor: ${noSupervisor.map((s) => s.name ?? s.code).join(', ')}. Pick a reviewer, or remove them.`
         );
       }
     }
 
     setSaving(true);
-    const body = {
+    const baseBody = {
       title: title.trim(),
       instructions: instructions.trim(),
       departmentId,
       priority,
       dueAt: due.toISOString(),
-      ...(canPickReviewer && reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
     };
     const uploads: Array<{ kind: 'REFERENCE' | 'WORKING'; file: File }> = [
       ...refFiles.map((file) => ({ kind: 'REFERENCE' as const, file })),
@@ -172,29 +221,38 @@ export default function NewTaskPage() {
     ];
     setUploadNote(
       picked.length > 1
-        ? `Assigning to ${picked.length} students…`
+        ? `Assigning to ${picked.length} recipients…`
         : uploads.length > 0
           ? 'Creating task and uploading files…'
           : 'Assigning task…'
     );
-    const created: { id: string; student: SupervisedStudent }[] = [];
-    const notAssigned: { student: SupervisedStudent; reason: string }[] = [];
+    const created: { id: string; assignee: AssigneeOption }[] = [];
+    const notAssigned: { assignee: AssigneeOption; reason: string }[] = [];
     const notUploaded: string[] = [];
     let done = 0;
-    const assignOne = async (student: SupervisedStudent) => {
+    const assignOne = async (assignee: AssigneeOption) => {
       try {
-        const task = await workTasksApi.create({ ...body, studentId: student.id });
-        created.push({ id: task.id, student });
+        const task = await workTasksApi.create({
+          ...baseBody,
+          ...(assignee.kind === 'STUDENT'
+            ? {
+                studentId: assignee.id,
+                ...(canPickReviewer &&
+                  reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
+              }
+            : { assigneeStaffId: assignee.id }),
+        });
+        created.push({ id: task.id, assignee });
         // Each copy gets its own reference documents and working files
         for (const item of uploads) {
           try {
             await workTasksApi.uploadFile(task.id, item.kind, item.file);
           } catch {
-            notUploaded.push(`${item.file.name} (${student.name ?? student.admissionId})`);
+            notUploaded.push(`${item.file.name} (${assignee.name ?? assignee.code})`);
           }
         }
       } catch (err) {
-        notAssigned.push({ student, reason: getApiErrorMessage(err, 'not assigned') });
+        notAssigned.push({ assignee, reason: getApiErrorMessage(err, 'not assigned') });
       } finally {
         done += 1;
         if (picked.length > 1) setUploadNote(`Assigning ${done} of ${picked.length}…`);
@@ -213,31 +271,52 @@ export default function NewTaskPage() {
       setError(
         notAssigned.length === 1
           ? notAssigned[0].reason
-          : `No task was assigned: ${notAssigned.map((n) => `${n.student.name ?? n.student.admissionId} (${n.reason})`).join('; ')}`
+          : `No task was assigned: ${notAssigned.map((n) => `${n.assignee.name ?? n.assignee.code} (${n.reason})`).join('; ')}`
       );
       setSaving(false);
       return;
     }
     toast({
-      title: created.length === 1 ? 'Task assigned' : `Task assigned to ${created.length} students`,
+      title: created.length === 1 ? 'Task assigned' : `Task assigned to ${created.length} people`,
       description: notUploaded.length
         ? `Not uploaded: ${notUploaded.join(', ')}. Add them on the task page.`
         : created.length === 1
-          ? `${created[0].student.name ?? 'The student'} can see it now.`
-          : 'Each student has their own copy to work on.',
+          ? `${created[0].assignee.name ?? 'The assignee'} can see it now.`
+          : 'Each recipient has their own copy to work on.',
       ...(notUploaded.length && { variant: 'destructive' as const }),
     });
     if (notAssigned.length > 0) {
-      // Keep the students it failed for, so the task can be assigned to them again
-      setPicked(notAssigned.map((n) => n.student));
+      // Keep the assignees it failed for, so the task can be assigned to them again
+      setPicked(notAssigned.map((n) => n.assignee));
       setError(
-        `Not assigned to: ${notAssigned.map((n) => `${n.student.name ?? n.student.admissionId} (${n.reason})`).join('; ')}. They are still selected; try again.`
+        `Not assigned to: ${notAssigned.map((n) => `${n.assignee.name ?? n.assignee.code} (${n.reason})`).join('; ')}. They are still selected; try again.`
       );
       setSaving(false);
       return;
     }
     router.push(created.length === 1 ? `/staff/tasks/${created[0].id}` : '/staff/tasks');
   };
+
+  if (role && !canAssign) {
+    return (
+      <div className="container mx-auto max-w-3xl px-4 py-6 sm:py-8">
+        <Link
+          href="/staff/tasks"
+          className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to tasks
+        </Link>
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-lg">Task assignment restricted</CardTitle>
+            <CardDescription>
+              Only Managers, Administrators, and Super Administrators can assign work tasks.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto max-w-3xl px-4 py-6 sm:py-8">
@@ -253,8 +332,9 @@ export default function NewTaskPage() {
             Assign a task
           </CardTitle>
           <CardDescription>
-            Pick one or more students: each gets their own copy at once. When a student submits, it
-            comes back to the reviewer, then to the manager if the department needs approval.
+            Pick one or more students or staff members: each gets their own copy at once. Student
+            submissions go to their reviewer first; staff submissions go straight to manager or
+            administrator approval.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -318,24 +398,50 @@ export default function NewTaskPage() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-end justify-between gap-2">
-                <Label htmlFor="student-search">Students</Label>
+                <Label htmlFor="assignee-search">Assign to (Students &amp; Staff)</Label>
                 <span className="text-xs text-slate-500" aria-live="polite">
                   {picked.length === 0
-                    ? 'Pick one or more. Each student gets their own copy.'
+                    ? 'Pick one or more. Each person gets their own copy.'
                     : `${picked.length} selected`}
                 </span>
               </div>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter assignees">
+                {(
+                  [
+                    { key: 'ALL', label: `All (${students.length + staffList.length})` },
+                    { key: 'STUDENT', label: `Students (${students.length})` },
+                    { key: 'STAFF', label: `Staff (${staffList.length})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setAssigneeFilter(f.key)}
+                    aria-pressed={assigneeFilter === f.key}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      assigneeFilter === f.key
+                        ? 'bg-brand text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
               {picked.length > 0 && (
-                <ul className="flex flex-wrap gap-1.5" aria-label="Selected students">
-                  {picked.map((s) => (
-                    <li key={s.id}>
+                <ul className="flex flex-wrap gap-1.5" aria-label="Selected assignees">
+                  {picked.map((a) => (
+                    <li key={a.key}>
                       <button
                         type="button"
-                        onClick={() => toggleStudent(s)}
+                        onClick={() => toggleAssignee(a)}
                         className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-200"
-                        aria-label={`Remove ${s.name ?? s.admissionId}`}
+                        aria-label={`Remove ${a.name ?? a.code}`}
                       >
-                        {s.name ?? s.admissionId}
+                        <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                          {a.kind === 'STAFF' ? 'Staff' : 'Student'}
+                        </span>
+                        {a.name ?? a.code}
                         <X className="h-3 w-3" aria-hidden="true" />
                       </button>
                     </li>
@@ -353,43 +459,41 @@ export default function NewTaskPage() {
               )}
               <div className="flex gap-2">
                 <Input
-                  id="student-search"
-                  value={studentSearch}
-                  onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Search by name or admission ID"
+                  id="assignee-search"
+                  value={assigneeSearch}
+                  onChange={(e) => setAssigneeSearch(e.target.value)}
+                  placeholder="Search by name, admission ID or staff ID"
                 />
                 <Button
                   type="button"
                   variant="outline"
                   onClick={pickAllShown}
-                  disabled={unpickedShown.length === 0 || picked.length >= MAX_STUDENTS}
+                  disabled={unpickedShown.length === 0 || picked.length >= MAX_ASSIGNEES}
                   className="shrink-0"
                 >
-                  Select all{studentSearch.trim() ? ' shown' : ''}
+                  Select all{assigneeSearch.trim() ? ' shown' : ''}
                 </Button>
               </div>
               <div
                 className="max-h-64 overflow-y-auto rounded-md border border-slate-200"
                 role="listbox"
-                aria-label="Students"
+                aria-label="Students and staff"
                 aria-multiselectable="true"
               >
-                {students.length === 0 ? (
+                {assigneeOptions.length === 0 ? (
                   <p className="p-3 text-sm text-slate-500">
-                    {role === 'STAFF'
-                      ? 'No supervised students found. Ask a manager to assign students to you.'
-                      : 'No students found.'}
+                    No matching students or staff found.
                   </p>
                 ) : (
-                  students.map((s) => {
-                    const on = pickedIds.has(s.id);
+                  assigneeOptions.map((a) => {
+                    const on = pickedKeys.has(a.key);
                     return (
                       <button
                         type="button"
-                        key={s.id}
+                        key={a.key}
                         role="option"
                         aria-selected={on}
-                        onClick={() => toggleStudent(s)}
+                        onClick={() => toggleAssignee(a)}
                         className={`flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 text-left text-sm last:border-0 hover:bg-slate-50 ${
                           on ? 'bg-brand-soft font-semibold' : ''
                         }`}
@@ -403,20 +507,29 @@ export default function NewTaskPage() {
                           >
                             {on && <Check className="h-3 w-3" />}
                           </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                              a.kind === 'STAFF'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-sky-50 text-sky-700'
+                            }`}
+                          >
+                            {a.kind === 'STAFF' ? 'Staff' : 'Student'}
+                          </span>
                           <span>
-                            {s.name} <span className="text-slate-400">({s.admissionId})</span>
+                            {a.name} <span className="text-slate-400">({a.code})</span>
                           </span>
                         </span>
-                        <span className="text-xs text-slate-500">
-                          {s.supervisorName ?? 'No supervisor'}
-                        </span>
+                        <span className="text-xs text-slate-500">{a.secondaryLabel}</span>
                       </button>
                     );
                   })
                 )}
               </div>
-              {picked.length >= MAX_STUDENTS && (
-                <p className="text-xs text-amber-700">{MAX_STUDENTS} students at most in one go.</p>
+              {picked.length >= MAX_ASSIGNEES && (
+                <p className="text-xs text-amber-700">
+                  {MAX_ASSIGNEES} recipients at most in one go.
+                </p>
               )}
             </div>
 
@@ -518,9 +631,9 @@ export default function NewTaskPage() {
               )}
             </div>
 
-            {canPickReviewer && (
+            {showReviewerPicker && (
               <div className="space-y-2">
-                <Label>Reviewer</Label>
+                <Label>Reviewer (for student tasks)</Label>
                 <Select value={reviewerId} onValueChange={setReviewerId}>
                   <SelectTrigger aria-label="Reviewer">
                     <SelectValue />
@@ -528,8 +641,8 @@ export default function NewTaskPage() {
                   <SelectContent>
                     <SelectItem value={SUPERVISOR_DEFAULT}>
                       Each student&apos;s supervisor
-                      {picked.length === 1 && picked[0].supervisorName
-                        ? ` (${picked[0].supervisorName})`
+                      {pickedStudents.length === 1 && pickedStudents[0].supervisorName
+                        ? ` (${pickedStudents[0].supervisorName})`
                         : ''}
                     </SelectItem>
                     {supervisors.map((s) => (
@@ -561,7 +674,7 @@ export default function NewTaskPage() {
                 {saving ? (
                   <InlineWave label={uploadNote ?? undefined} />
                 ) : picked.length > 1 ? (
-                  `Assign to ${picked.length} students`
+                  `Assign to ${picked.length} people`
                 ) : (
                   'Assign task'
                 )}

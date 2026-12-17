@@ -491,7 +491,7 @@ export function ReassignReviewer({
     setOpen(true);
     setChoice('');
     try {
-      setOptions((await supervisionApi.supervisors()).filter((s) => s.id !== task.reviewer.id));
+      setOptions((await supervisionApi.supervisors()).filter((s) => s.id !== task.reviewer?.id));
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -511,7 +511,7 @@ export function ReassignReviewer({
       setOpen(false);
       toast({
         title: 'Reviewer changed',
-        description: `${t.reviewer.name} now reviews this task.`,
+        description: `${t.reviewer?.name ?? 'Reviewer'} now reviews this task.`,
       });
     } catch (err) {
       toast({ variant: 'destructive', title: 'Not changed', description: getApiErrorMessage(err) });

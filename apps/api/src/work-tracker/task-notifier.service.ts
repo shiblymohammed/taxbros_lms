@@ -13,6 +13,7 @@ const PARTY_USER = { select: { id: true, email: true, status: true } } as const;
 const TASK_FOR_MESSAGES = {
   department: { select: { name: true } },
   student: { select: { firstName: true, lastName: true, admissionId: true, user: PARTY_USER } },
+  assigneeStaff: { select: { firstName: true, lastName: true, staffId: true, user: PARTY_USER } },
   reviewer: { select: { firstName: true, lastName: true, user: PARTY_USER } },
   manager: { select: { firstName: true, lastName: true, user: PARTY_USER } },
   files: {
@@ -60,13 +61,15 @@ export class TaskNotifierService {
   async onCreated(tx: Tx, taskId: string, actorUserId: string, assignerName: string | null) {
     const c = await this.ctx(tx, taskId, actorUserId);
     const t = c.task;
-    await this.send(tx, c, [this.student(t)], 'student', {
+    const target = this.assignee(t);
+    if (!target) return;
+    await this.send(tx, c, [target.recipient], target.audience, {
       type: 'TASK_ASSIGNED',
       title: `New task: ${t.title}`,
       body: `${t.department.name} · due ${this.date(c, t.dueAt)}${assignerName ? ` · from ${assignerName}` : ''}`,
       subject: `New task assigned: ${t.title}`,
       content: (link) => ({
-        greeting: `Dear ${fullName(t.student)},`,
+        greeting: `Dear ${this.assigneeName(t)},`,
         intro: 'You have been assigned a new task in the Acharya Work Tracker.',
         details: [
           ['Task', t.title],
@@ -74,7 +77,7 @@ export class TaskNotifierService {
           ['Priority', PRIORITY[t.priority]],
           ['Due', this.date(c, t.dueAt)],
           ['Assigned by', assignerName],
-          ['Reviewer', fullName(t.reviewer)],
+          ['Reviewer', fullName(t.reviewer) ?? fullName(t.manager)],
         ],
         sections: [{ title: 'Instructions', text: t.instructions }],
         action: { label: 'Open the task', url: link },
@@ -98,18 +101,23 @@ export class TaskNotifierService {
       case 'SUBMIT': {
         const resubmitted = t.correctionCount > 0;
         const latest = t.files.find((f) => f.kind === TaskFileKind.SUBMISSION);
-        await this.send(tx, c, [this.reviewer(t)], 'staff', {
+        const assigneeLabel = this.assigneeName(t);
+        const assigneeCode = t.student?.admissionId ?? t.assigneeStaff?.staffId ?? '';
+        const rev = this.reviewer(t);
+        const recipients = rev ? [rev] : await this.managers(tx, t);
+        const audience: Audience = rev ? 'staff' : 'manager';
+        await this.send(tx, c, recipients, audience, {
           type: resubmitted ? 'RE_REVIEW_REQUIRED' : 'REVIEW_REQUIRED',
           title: `${resubmitted ? 'Resubmitted' : 'Review required'}: ${t.title}`,
-          body: `${fullName(t.student)} submitted their work${resubmitted ? ' after correction' : ''}.`,
-          subject: `${resubmitted ? 'Re-review required' : 'Review required'}: ${t.title} (${fullName(t.student)})`,
-          content: (link) => ({
-            greeting: `Dear ${fullName(t.reviewer)},`,
+          body: `${assigneeLabel} submitted their work${resubmitted ? ' after correction' : ''}.`,
+          subject: `${resubmitted ? 'Re-review required' : 'Review required'}: ${t.title} (${assigneeLabel})`,
+          content: (link, r) => ({
+            greeting: `Dear ${r.name ?? 'Reviewer'},`,
             intro: resubmitted
-              ? `${fullName(t.student)} has corrected and resubmitted their work. It needs your review again.`
-              : `${fullName(t.student)} has submitted their work for your review.`,
+              ? `${assigneeLabel} has corrected and resubmitted their work. It needs your review again.`
+              : `${assigneeLabel} has submitted their work for your review.`,
             details: [
-              ['Student', `${fullName(t.student)} (${t.student.admissionId})`],
+              [t.student ? 'Student' : 'Staff', assigneeCode ? `${assigneeLabel} (${assigneeCode})` : assigneeLabel],
               ['Task', t.title],
               ['Department', t.department.name],
               ['Submitted', this.date(c, t.submittedAt ?? new Date())],
@@ -117,7 +125,7 @@ export class TaskNotifierService {
               ['Corrections so far', String(t.correctionCount)],
               ['Latest file', latest ? `${latest.fileName} (v${latest.version})` : null],
             ],
-            sections: [{ title: "Student's note", text: note }],
+            sections: [{ title: 'Submission note', text: note }],
             action: { label: 'Review the task', url: link },
           }),
         });
@@ -127,38 +135,42 @@ export class TaskNotifierService {
       case 'RETURN_TO_STUDENT':
       case 'REQUEST_STUDENT_CORRECTION': {
         const byManager = action === 'REQUEST_STUDENT_CORRECTION';
-        await this.send(tx, c, [this.student(t)], 'student', {
-          type: 'CORRECTION_REQUIRED',
-          title: `Correction required: ${t.title}`,
-          body: note ?? 'Your reviewer returned this task for correction.',
-          subject: `Correction required: ${t.title}`,
-          content: (link) => ({
-            greeting: `Dear ${fullName(t.student)},`,
-            intro: `${actorName ?? 'Your reviewer'} has returned your work for correction. Please make the changes and resubmit.`,
-            details: [
-              ['Task', t.title],
-              ['Department', t.department.name],
-              ['Due', this.date(c, t.dueAt)],
-            ],
-            sections: [
-              { title: 'What to correct', text: note },
-              { title: 'Mistakes found', items: mistakes },
-            ],
-            action: { label: 'Open the task', url: link },
-          }),
-        });
-        if (byManager) {
-          await this.send(tx, c, [this.reviewer(t)], 'staff', {
+        const target = this.assignee(t);
+        if (target) {
+          await this.send(tx, c, [target.recipient], target.audience, {
+            type: 'CORRECTION_REQUIRED',
+            title: `Correction required: ${t.title}`,
+            body: note ?? 'Your reviewer returned this task for correction.',
+            subject: `Correction required: ${t.title}`,
+            content: (link) => ({
+              greeting: `Dear ${this.assigneeName(t)},`,
+              intro: `${actorName ?? 'Your reviewer'} has returned your work for correction. Please make the changes and resubmit.`,
+              details: [
+                ['Task', t.title],
+                ['Department', t.department.name],
+                ['Due', this.date(c, t.dueAt)],
+              ],
+              sections: [
+                { title: 'What to correct', text: note },
+                { title: 'Mistakes found', items: mistakes },
+              ],
+              action: { label: 'Open the task', url: link },
+            }),
+          });
+        }
+        const rev = this.reviewer(t);
+        if (byManager && rev) {
+          await this.send(tx, c, [rev], 'staff', {
             type: 'MANAGER_REQUESTED_CORRECTION',
             title: `Manager sent back to student: ${t.title}`,
             body: note ?? '',
             subject: `Manager requested a student correction: ${t.title}`,
             content: (link) => ({
               greeting: `Dear ${fullName(t.reviewer)},`,
-              intro: `${actorName ?? 'The manager'} asked ${fullName(t.student)} to correct this task further. It will come back to you after resubmission.`,
+              intro: `${actorName ?? 'The manager'} asked ${this.assigneeName(t)} to correct this task further. It will come back to you after resubmission.`,
               details: [
                 ['Task', t.title],
-                ['Student', fullName(t.student)],
+                ['Assignee', this.assigneeName(t)],
               ],
               sections: [
                 { title: 'Manager remarks', text: note },
@@ -233,18 +245,20 @@ export class TaskNotifierService {
       case 'APPROVE':
         return this.completed(tx, c, actorName, note);
 
-      case 'RETURN_TO_STAFF':
-        await this.send(tx, c, [this.reviewer(t)], 'staff', {
+      case 'RETURN_TO_STAFF': {
+        const rev = this.reviewer(t);
+        if (!rev) return;
+        await this.send(tx, c, [rev], 'staff', {
           type: 'STAFF_CORRECTION_REQUIRED',
           title: `Returned by manager: ${t.title}`,
           body: note ?? 'The manager returned your review for correction.',
           subject: `Further correction required: ${t.title}`,
           content: (link) => ({
             greeting: `Dear ${fullName(t.reviewer)},`,
-            intro: `${actorName ?? 'The manager'} has returned your review of ${fullName(t.student)}'s work for further correction.`,
+            intro: `${actorName ?? 'The manager'} has returned your review of ${this.assigneeName(t)}'s work for further correction.`,
             details: [
               ['Task', t.title],
-              ['Student', fullName(t.student)],
+              ['Assignee', this.assigneeName(t)],
               ['Department', t.department.name],
             ],
             sections: [
@@ -255,11 +269,19 @@ export class TaskNotifierService {
           }),
         });
         return;
+      }
 
-      case 'CANCEL':
-        await this.send(tx, c, [this.student(t)], 'student', this.cancelled(c, actorName, note));
-        await this.send(tx, c, [this.reviewer(t)], 'staff', this.cancelled(c, actorName, note));
+      case 'CANCEL': {
+        const target = this.assignee(t);
+        if (target) {
+          await this.send(tx, c, [target.recipient], target.audience, this.cancelled(c, actorName, note));
+        }
+        const rev = this.reviewer(t);
+        if (rev) {
+          await this.send(tx, c, [rev], 'staff', this.cancelled(c, actorName, note));
+        }
         return;
+      }
 
       default:
         return; // START, START_REVIEW: nobody needs telling
@@ -269,16 +291,18 @@ export class TaskNotifierService {
   async onReassigned(tx: Tx, taskId: string, actorUserId: string, actorName: string | null) {
     const c = await this.ctx(tx, taskId, actorUserId);
     const t = c.task;
-    await this.send(tx, c, [this.reviewer(t)], 'staff', {
+    const rev = this.reviewer(t);
+    if (!rev) return;
+    await this.send(tx, c, [rev], 'staff', {
       type: 'TASK_REASSIGNED',
       title: `You now review: ${t.title}`,
-      body: `${actorName ?? 'A manager'} made you the reviewer of ${fullName(t.student)}'s task.`,
+      body: `${actorName ?? 'A manager'} made you the reviewer of ${this.assigneeName(t)}'s task.`,
       subject: `You are now the reviewer: ${t.title}`,
       content: (link) => ({
         greeting: `Dear ${fullName(t.reviewer)},`,
         intro: `${actorName ?? 'A manager'} has made you the reviewer of this task.`,
         details: [
-          ['Student', fullName(t.student)],
+          ['Assignee', this.assigneeName(t)],
           ['Task', t.title],
           ['Status', t.status.toLowerCase().replace(/_/g, ' ')],
           ['Due', this.date(c, t.dueAt)],
@@ -293,7 +317,7 @@ export class TaskNotifierService {
   async deadlineReminder(tx: Tx, taskId: string) {
     const c = await this.ctx(tx, taskId);
     const t = c.task;
-    const msg = (who: 'student' | 'staff'): Message => ({
+    const msg = (who: 'assignee' | 'reviewer'): Message => ({
       type: 'DEADLINE_APPROACHING',
       title: `Due soon: ${t.title}`,
       body: `Due ${this.date(c, t.dueAt)} · ${t.status.toLowerCase().replace(/_/g, ' ')}`,
@@ -301,12 +325,12 @@ export class TaskNotifierService {
       content: (link, r) => ({
         greeting: `Dear ${r.name},`,
         intro:
-          who === 'student'
+          who === 'assignee'
             ? 'This is a reminder that your task is due soon.'
-            : `A task of your student ${fullName(t.student)} is due soon.`,
+            : `A task assigned to ${this.assigneeName(t)} is due soon.`,
         details: [
           ['Task', t.title],
-          ['Student', who === 'staff' ? fullName(t.student) : null],
+          ['Assignee', who === 'reviewer' ? this.assigneeName(t) : null],
           ['Due', this.date(c, t.dueAt)],
           ['Status', t.status.toLowerCase().replace(/_/g, ' ')],
           ['Progress', `${t.progressPercent}%`],
@@ -314,8 +338,10 @@ export class TaskNotifierService {
         action: { label: 'Open the task', url: link },
       }),
     });
-    await this.send(tx, c, [this.student(t)], 'student', msg('student'));
-    await this.send(tx, c, [this.reviewer(t)], 'staff', msg('staff'));
+    const target = this.assignee(t);
+    if (target) await this.send(tx, c, [target.recipient], target.audience, msg('assignee'));
+    const rev = this.reviewer(t);
+    if (rev) await this.send(tx, c, [rev], 'staff', msg('reviewer'));
   }
 
   async overdue(tx: Tx, taskId: string) {
@@ -324,13 +350,13 @@ export class TaskNotifierService {
     const msg: Message = {
       type: 'TASK_OVERDUE',
       title: `Overdue: ${t.title}`,
-      body: `${fullName(t.student)} · was due ${this.date(c, t.dueAt)} · ${t.status.toLowerCase().replace(/_/g, ' ')}`,
-      subject: `Overdue task: ${t.title} (${fullName(t.student)})`,
+      body: `${this.assigneeName(t)} · was due ${this.date(c, t.dueAt)} · ${t.status.toLowerCase().replace(/_/g, ' ')}`,
+      subject: `Overdue task: ${t.title} (${this.assigneeName(t)})`,
       content: (link, r) => ({
         greeting: `Dear ${r.name},`,
         intro: 'The following task has passed its deadline without being completed.',
         details: [
-          ['Student', fullName(t.student)],
+          ['Assignee', this.assigneeName(t)],
           ['Reviewer', fullName(t.reviewer)],
           ['Task', t.title],
           ['Department', t.department.name],
@@ -340,7 +366,8 @@ export class TaskNotifierService {
         action: { label: 'Open the task', url: link },
       }),
     };
-    await this.send(tx, c, [this.reviewer(t)], 'staff', msg);
+    const rev = this.reviewer(t);
+    if (rev) await this.send(tx, c, [rev], 'staff', msg);
     await this.send(tx, c, await this.managers(tx, t), 'manager', msg);
   }
 
@@ -389,7 +416,7 @@ export class TaskNotifierService {
         intro: `The task has been approved${actorName ? ` by ${actorName}` : ''} and is now complete.`,
         details: [
           ['Task', t.title],
-          ['Student', fullName(t.student)],
+          ['Assignee', this.assigneeName(t)],
           ['Department', t.department.name],
           ['Corrections', String(t.correctionCount)],
         ],
@@ -397,8 +424,10 @@ export class TaskNotifierService {
         action: { label: 'See the final work', url: link },
       }),
     };
-    await this.send(tx, c, [this.student(t)], 'student', msg);
-    await this.send(tx, c, [this.reviewer(t)], 'staff', msg);
+    const target = this.assignee(t);
+    if (target) await this.send(tx, c, [target.recipient], target.audience, msg);
+    const rev = this.reviewer(t);
+    if (rev) await this.send(tx, c, [rev], 'staff', msg);
   }
 
   private cancelled(c: Ctx, actorName: string | null, note?: string | null): Message {
@@ -413,7 +442,7 @@ export class TaskNotifierService {
         intro: `${actorName ?? 'Someone'} cancelled this task. No further work is needed.`,
         details: [
           ['Task', t.title],
-          ['Student', fullName(t.student)],
+          ['Assignee', this.assigneeName(t)],
         ],
         sections: [{ title: 'Reason', text: note }],
         action: { label: 'Open the task', url: link },
@@ -436,16 +465,38 @@ export class TaskNotifierService {
     };
   }
 
-  private student(t: MessageTask): Recipient {
-    return {
-      userId: t.student.user.id,
-      email: t.student.user.email,
-      name: fullName(t.student),
-      status: t.student.user.status,
-    };
+  private assigneeName(t: MessageTask): string {
+    return fullName(t.student) ?? fullName(t.assigneeStaff) ?? 'Assignee';
   }
 
-  private reviewer(t: MessageTask): Recipient {
+  private assignee(t: MessageTask): { recipient: Recipient; audience: Audience } | null {
+    if (t.student) {
+      return {
+        audience: 'student',
+        recipient: {
+          userId: t.student.user.id,
+          email: t.student.user.email,
+          name: fullName(t.student),
+          status: t.student.user.status,
+        },
+      };
+    }
+    if (t.assigneeStaff) {
+      return {
+        audience: 'staff',
+        recipient: {
+          userId: t.assigneeStaff.user.id,
+          email: t.assigneeStaff.user.email,
+          name: fullName(t.assigneeStaff),
+          status: t.assigneeStaff.user.status,
+        },
+      };
+    }
+    return null;
+  }
+
+  private reviewer(t: MessageTask): Recipient | null {
+    if (!t.reviewer) return null;
     return {
       userId: t.reviewer.user.id,
       email: t.reviewer.user.email,

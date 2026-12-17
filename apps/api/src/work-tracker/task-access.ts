@@ -11,8 +11,9 @@ export interface TrackerUser {
 }
 
 export interface TaskParties {
-  studentId: string;
-  reviewerStaffId: string;
+  studentId: string | null;
+  assigneeStaffId?: string | null;
+  reviewerStaffId: string | null;
   managerStaffId: string | null;
   assignedByUserId: string;
 }
@@ -20,17 +21,26 @@ export interface TaskParties {
 /**
  * Which hats the user wears on this task. Administrators can act as reviewer and manager on any
  * task; a manager approves tasks routed to them (or tasks with no manager on record).
+ * When a task is assigned directly to a staff member, that staff member wears the assignee ('STUDENT') hat.
  */
 export function actorsFor(user: TrackerUser, task: TaskParties): TaskActor[] {
   const actors: TaskActor[] = [];
   const admin = isAdminRole(user.role);
+  const isStaffTask = !task.studentId && !!task.assigneeStaffId;
   const isTaskManager =
     user.role === UserRole.MANAGER &&
     !!user.staffId &&
     (task.managerStaffId === user.staffId || task.managerStaffId === null);
 
-  if (user.role === UserRole.STUDENT && user.studentId === task.studentId) actors.push('STUDENT');
-  if (admin || (user.staffId && user.staffId === task.reviewerStaffId)) actors.push('REVIEWER');
+  if (
+    (user.role === UserRole.STUDENT && !!user.studentId && user.studentId === task.studentId) ||
+    (!!user.staffId && !!task.assigneeStaffId && user.staffId === task.assigneeStaffId)
+  ) {
+    actors.push('STUDENT');
+  }
+  if (!isStaffTask && (admin || (!!user.staffId && user.staffId === task.reviewerStaffId))) {
+    actors.push('REVIEWER');
+  }
   if (admin || isTaskManager) actors.push('MANAGER');
   if (admin || isTaskManager || user.userId === task.assignedByUserId) actors.push('ASSIGNER');
   return actors;
@@ -58,6 +68,7 @@ export function visibleTasksWhere(user: TrackerUser): Prisma.WorkTaskWhereInput 
   const staffId = user.staffId ?? '__none__';
   const own: Prisma.WorkTaskWhereInput[] = [
     { reviewerStaffId: staffId },
+    { assigneeStaffId: staffId },
     { assignedByUserId: user.userId },
   ];
   if (user.role === UserRole.MANAGER) {
@@ -66,7 +77,9 @@ export function visibleTasksWhere(user: TrackerUser): Prisma.WorkTaskWhereInput 
       { managerStaffId: null },
       { reviewer: { managerId: staffId } },
       // Staff with no manager on record are every manager's responsibility
-      { reviewer: { managerId: null } }
+      { reviewer: { managerId: null } },
+      { assigneeStaff: { managerId: staffId } },
+      { assigneeStaff: { managerId: null } }
     );
   }
   return { OR: own };
