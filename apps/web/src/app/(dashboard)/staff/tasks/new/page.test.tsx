@@ -109,10 +109,12 @@ describe('Assign a task', () => {
     }));
   });
 
-  it('blocks staff users from assigning tasks', async () => {
+  it('lets staff assign to students only and hides staff assignees', async () => {
     mockRole = 'STAFF';
-    render(<NewTaskPage />);
-    expect(await screen.findByText('Task assignment restricted')).toBeInTheDocument();
+    await fillForm();
+    expect(screen.getByRole('option', { name: /Aarav/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Navya/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Staff / })).not.toBeInTheDocument();
   });
 
   it('assigns one copy of the task to each selected student and staff member', async () => {

@@ -9,15 +9,17 @@ export default function StaffTasksPage() {
   const [role, setRole] = useState<string | undefined>();
   useEffect(() => setRole(getStoredUser()?.role), []);
 
-  const canCreate = role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
+  const canAssignStaff =
+    role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
+  const canCreate = role === 'STAFF' || canAssignStaff;
 
   return (
     <TaskListScreen
       title="Work Tasks"
       description={
-        canCreate
+        canAssignStaff
           ? 'Assign practical work to students or staff, review submissions and manage approvals.'
-          : 'Complete tasks assigned to you, review student submissions and forward them to your manager.'
+          : 'Assign practical work to your students, complete tasks assigned to you, and review submissions.'
       }
       basePath="/staff/tasks"
       canCreate={canCreate}
@@ -35,9 +37,9 @@ export default function StaffTasksPage() {
         { key: 'completed', label: 'Completed', tone: 'good' },
       ]}
       emptyText={
-        canCreate
+        canAssignStaff
           ? 'Nothing here. Assign a task to a student or staff member to get started.'
-          : 'Nothing here right now.'
+          : 'Nothing here. Assign a task to a student to get started.'
       }
     />
   );

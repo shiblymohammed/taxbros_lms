@@ -113,9 +113,9 @@ export class WorkTrackerController {
     return this.supervision.listStudents(q);
   }
 
-  /** Students the signed-in manager or admin may assign work to */
+  /** Students the signed-in staff member, manager or admin may assign work to */
   @Get('supervision/assignable-students')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.STAFF)
   assignableStudents(@CurrentUser() user: CurrentUserPayload, @Query('search') search?: string) {
     return this.supervision.assignableStudents(user, search);
   }
@@ -153,7 +153,7 @@ export class WorkTrackerController {
   // ---------------------------------------------------------------- tasks
 
   @Post('work-tasks')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.STAFF)
   @HttpCode(HttpStatus.CREATED)
   createTask(@CurrentUser() user: CurrentUserPayload, @Body() dto: CreateWorkTaskDto) {
     return this.tasks.create(user, dto);

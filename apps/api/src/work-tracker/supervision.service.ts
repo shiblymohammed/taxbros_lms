@@ -106,9 +106,15 @@ export class SupervisionService {
     }));
   }
 
-  /** Students the user may assign work to (managers: their team's & unassigned; admins: everyone) */
+  /** Students the user may assign work to (staff: supervised students; managers: team & unassigned; admins: everyone) */
   async assignableStudents(user: TrackerUser, search?: string) {
     if (isAdminRole(user.role)) return this.listStudents({ search });
+    if (user.role === UserRole.STAFF) {
+      return this.listStudents({
+        search,
+        supervisorId: user.staffId ?? '00000000-0000-0000-0000-000000000000',
+      });
+    }
     if (user.role !== UserRole.MANAGER) return [];
     const team = await this.teamStaffIds(user);
     const trimmed = search?.trim();
@@ -377,9 +383,17 @@ export class SupervisionService {
     });
   }
 
-  /** Whether the user may assign work to this student (only managers and admins) */
+  /** Whether the user may assign work to this student */
   async canAssignTo(user: TrackerUser, studentId: string): Promise<boolean> {
     if (isAdminRole(user.role)) return true;
+    if (user.role === UserRole.STAFF) {
+      if (!user.staffId) return false;
+      const s = await this.prisma.student.findUnique({
+        where: { id: studentId },
+        select: { primarySupervisorId: true },
+      });
+      return s?.primarySupervisorId === user.staffId;
+    }
     if (user.role !== UserRole.MANAGER) return false;
     const team = await this.teamStaffIds(user);
     const s = await this.prisma.student.findUnique({

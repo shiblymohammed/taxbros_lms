@@ -74,8 +74,8 @@ export class WorkTasksService {
   // ------------------------------------------------------------------ create
 
   async create(user: TrackerUser, dto: CreateWorkTaskDto) {
-    if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
-      throw new ForbiddenException('Only managers and administrators can assign work tasks');
+    if (user.role === UserRole.STUDENT) {
+      throw new ForbiddenException('Students cannot assign work tasks');
     }
 
     const due = new Date(dto.dueAt);
@@ -94,6 +94,9 @@ export class WorkTasksService {
     const assignerName = await this.actorName(user.userId);
 
     if (dto.assigneeStaffId) {
+      if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
+        throw new ForbiddenException('Only managers and administrators can assign work to staff');
+      }
       const assignee = await this.prisma.staff.findUnique({
         where: { id: dto.assigneeStaffId },
         select: { id: true, managerId: true, user: { select: { role: true, status: true } } },
@@ -148,11 +151,18 @@ export class WorkTasksService {
     if (!student) throw new NotFoundException('Student not found');
 
     if (!(await this.supervision.canAssignTo(user, student.id))) {
-      throw new ForbiddenException('You can only assign work to students in your team');
+      throw new ForbiddenException(
+        user.role === UserRole.STAFF
+          ? 'You can only assign work to students you supervise'
+          : 'You can only assign work to students in your team'
+      );
     }
 
-    // Managers and admins may choose a reviewer, else fall back to the student's supervisor
-    const reviewerStaffId = dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId;
+    // Staff always review what they assign; managers and admins may choose, else the student's supervisor
+    const reviewerStaffId =
+      user.role === UserRole.STAFF
+        ? user.staffId
+        : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId);
     if (!reviewerStaffId) {
       throw new BadRequestException(
         'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.'

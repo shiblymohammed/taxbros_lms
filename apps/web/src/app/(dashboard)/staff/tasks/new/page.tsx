@@ -77,8 +77,10 @@ export default function NewTaskPage() {
   // Read after mount so the server render and the first client render match
   const [role, setRole] = useState<string | undefined>();
   useEffect(() => setRole(getStoredUser()?.role), []);
-  const canAssign = role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
-  const canPickReviewer = canAssign;
+  const canAssignStaff =
+    role === 'MANAGER' || role === 'ADMINISTRATOR' || role === 'SUPER_ADMIN';
+  const canAssign = role === 'STAFF' || canAssignStaff;
+  const canPickReviewer = canAssignStaff;
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [students, setStudents] = useState<SupervisedStudent[]>([]);
@@ -126,11 +128,13 @@ export default function NewTaskPage() {
       .list()
       .then(setDepartments)
       .catch((e) => setError(getApiErrorMessage(e)));
-    supervisionApi
-      .supervisors()
-      .then(setSupervisors)
-      .catch(() => setSupervisors([]));
-  }, [canAssign]);
+    if (canPickReviewer) {
+      supervisionApi
+        .supervisors()
+        .then(setSupervisors)
+        .catch(() => setSupervisors([]));
+    }
+  }, [canAssign, canPickReviewer]);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -138,7 +142,9 @@ export default function NewTaskPage() {
     const t = setTimeout(() => {
       Promise.all([
         supervisionApi.assignable(q),
-        supervisionApi.assignableStaff(q).catch(() => [] as AssignableStaff[]),
+        canAssignStaff
+          ? supervisionApi.assignableStaff(q).catch(() => [] as AssignableStaff[])
+          : Promise.resolve([] as AssignableStaff[]),
       ])
         .then(([studs, staffs]) => {
           setStudents(studs);
@@ -147,7 +153,7 @@ export default function NewTaskPage() {
         .catch((e) => setError(getApiErrorMessage(e)));
     }, 250);
     return () => clearTimeout(t);
-  }, [assigneeSearch, canAssign]);
+  }, [assigneeSearch, canAssign, canAssignStaff]);
 
   const assigneeOptions = useMemo<AssigneeOption[]>(() => {
     const sOpts: AssigneeOption[] = students.map((s) => ({
@@ -194,7 +200,11 @@ export default function NewTaskPage() {
     setError(null);
     if (!title.trim() || !instructions.trim()) return setError('Add a title and instructions.');
     if (!departmentId) return setError('Pick a department.');
-    if (picked.length === 0) return setError('Pick at least one student or staff member.');
+    if (picked.length === 0) {
+      return setError(
+        canAssignStaff ? 'Pick at least one student or staff member.' : 'Pick at least one student.'
+      );
+    }
     const due = new Date(`${dueDate}T${dueTime || '18:00'}`);
     if (Number.isNaN(due.getTime())) return setError('Enter a valid due date.');
     if (due.getTime() < Date.now()) return setError('The due date is in the past.');
@@ -332,9 +342,9 @@ export default function NewTaskPage() {
             Assign a task
           </CardTitle>
           <CardDescription>
-            Pick one or more students or staff members: each gets their own copy at once. Student
-            submissions go to their reviewer first; staff submissions go straight to manager or
-            administrator approval.
+            {canAssignStaff
+              ? 'Pick one or more students or staff members: each gets their own copy at once. Student submissions go to their reviewer first; staff submissions go straight to manager or administrator approval.'
+              : 'Pick one or more of your supervised students: each gets their own copy at once. When a student submits, it comes back to you for review.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -398,36 +408,40 @@ export default function NewTaskPage() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-end justify-between gap-2">
-                <Label htmlFor="assignee-search">Assign to (Students &amp; Staff)</Label>
+                <Label htmlFor="assignee-search">
+                  {canAssignStaff ? 'Assign to (Students & Staff)' : 'Students'}
+                </Label>
                 <span className="text-xs text-slate-500" aria-live="polite">
                   {picked.length === 0
                     ? 'Pick one or more. Each person gets their own copy.'
                     : `${picked.length} selected`}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter assignees">
-                {(
-                  [
-                    { key: 'ALL', label: `All (${students.length + staffList.length})` },
-                    { key: 'STUDENT', label: `Students (${students.length})` },
-                    { key: 'STAFF', label: `Staff (${staffList.length})` },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => setAssigneeFilter(f.key)}
-                    aria-pressed={assigneeFilter === f.key}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                      assigneeFilter === f.key
-                        ? 'bg-brand text-white'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              {canAssignStaff && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter assignees">
+                  {(
+                    [
+                      { key: 'ALL', label: `All (${students.length + staffList.length})` },
+                      { key: 'STUDENT', label: `Students (${students.length})` },
+                      { key: 'STAFF', label: `Staff (${staffList.length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setAssigneeFilter(f.key)}
+                      aria-pressed={assigneeFilter === f.key}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                        assigneeFilter === f.key
+                          ? 'bg-brand text-white'
+                          : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {picked.length > 0 && (
                 <ul className="flex flex-wrap gap-1.5" aria-label="Selected assignees">
                   {picked.map((a) => (
@@ -462,7 +476,11 @@ export default function NewTaskPage() {
                   id="assignee-search"
                   value={assigneeSearch}
                   onChange={(e) => setAssigneeSearch(e.target.value)}
-                  placeholder="Search by name, admission ID or staff ID"
+                  placeholder={
+                    canAssignStaff
+                      ? 'Search by name, admission ID or staff ID'
+                      : 'Search by name or admission ID'
+                  }
                 />
                 <Button
                   type="button"
@@ -482,7 +500,9 @@ export default function NewTaskPage() {
               >
                 {assigneeOptions.length === 0 ? (
                   <p className="p-3 text-sm text-slate-500">
-                    No matching students or staff found.
+                    {canAssignStaff
+                      ? 'No matching students or staff found.'
+                      : 'No supervised students found. Ask a manager to assign students to you.'}
                   </p>
                 ) : (
                   assigneeOptions.map((a) => {
