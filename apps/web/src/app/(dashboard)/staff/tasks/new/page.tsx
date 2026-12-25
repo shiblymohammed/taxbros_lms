@@ -239,8 +239,9 @@ export default function NewTaskPage() {
     const created: { id: string; assignee: AssigneeOption }[] = [];
     const notAssigned: { assignee: AssigneeOption; reason: string }[] = [];
     const notUploaded: string[] = [];
-    let done = 0;
-    const assignOne = async (assignee: AssigneeOption) => {
+
+    if (picked.length === 1) {
+      const assignee = picked[0];
       try {
         const task = await workTasksApi.create({
           ...baseBody,
@@ -253,28 +254,53 @@ export default function NewTaskPage() {
             : { assigneeStaffId: assignee.id }),
         });
         created.push({ id: task.id, assignee });
-        // Each copy gets its own reference documents and working files
-        for (const item of uploads) {
-          try {
-            await workTasksApi.uploadFile(task.id, item.kind, item.file);
-          } catch {
-            notUploaded.push(`${item.file.name} (${assignee.name ?? assignee.code})`);
-          }
-        }
       } catch (err) {
         notAssigned.push({ assignee, reason: getApiErrorMessage(err, 'not assigned') });
-      } finally {
-        done += 1;
-        if (picked.length > 1) setUploadNote(`Assigning ${done} of ${picked.length}…`);
-        else if (uploads.length) setUploadNote('Uploading task files…');
       }
-    };
-    const queue = [...picked];
-    await Promise.all(
-      Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
-        for (let next = queue.shift(); next; next = queue.shift()) await assignOne(next);
-      })
-    );
+    } else {
+      try {
+        const res = await workTasksApi.createBulk({
+          ...baseBody,
+          studentIds: picked.filter((p) => p.kind === 'STUDENT').map((p) => p.id),
+          staffIds: picked.filter((p) => p.kind === 'STAFF').map((p) => p.id),
+          ...(canPickReviewer &&
+            reviewerId !== SUPERVISOR_DEFAULT && { reviewerStaffId: reviewerId }),
+        });
+        const byKey = new Map(picked.map((p) => [p.key, p]));
+        for (const c of res.created) {
+          const assignee = byKey.get(`${c.kind}:${c.assigneeId}`);
+          if (assignee) created.push({ id: c.id, assignee });
+        }
+        for (const f of res.failed) {
+          const assignee = byKey.get(`${f.kind}:${f.id}`);
+          if (assignee) notAssigned.push({ assignee, reason: f.reason });
+        }
+      } catch (err) {
+        const reason = getApiErrorMessage(err, 'not assigned');
+        for (const assignee of picked) notAssigned.push({ assignee, reason });
+      }
+    }
+
+    if (uploads.length > 0 && created.length > 0) {
+      setUploadNote('Uploading task files…');
+      let done = 0;
+      const queue = [...created];
+      await Promise.all(
+        Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
+          for (let next = queue.shift(); next; next = queue.shift()) {
+            for (const item of uploads) {
+              try {
+                await workTasksApi.uploadFile(next.id, item.kind, item.file);
+              } catch {
+                notUploaded.push(`${item.file.name} (${next.assignee.name ?? next.assignee.code})`);
+              }
+            }
+            done += 1;
+            if (created.length > 1) setUploadNote(`Uploading files (${done} of ${created.length})…`);
+          }
+        })
+      );
+    }
     setUploadNote(null);
 
     if (created.length === 0) {
@@ -320,7 +346,7 @@ export default function NewTaskPage() {
           <CardHeader>
             <CardTitle className="text-lg">Task assignment restricted</CardTitle>
             <CardDescription>
-              Only Managers, Administrators, and Super Administrators can assign work tasks.
+              Only Staff, Managers, Administrators, and Super Administrators can assign work tasks.
             </CardDescription>
           </CardHeader>
         </Card>

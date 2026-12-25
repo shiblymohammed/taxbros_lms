@@ -6,8 +6,11 @@ import type { TaskActor } from './task-workflow';
 export interface TrackerUser {
   userId: string;
   role: UserRole | string;
+  email?: string;
   studentId?: string | null;
   staffId?: string | null;
+  staffProfile?: { firstName: string; lastName: string } | null;
+  studentProfile?: { firstName: string; lastName: string } | null;
 }
 
 export interface TaskParties {

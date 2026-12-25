@@ -73,10 +73,50 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   async emailsOn(): Promise<boolean> {
     try {
-      return (await this.settings.get('workEmails')) !== 'off';
+      const values = await this.settings.values();
+      return values.workEmails !== 'off';
     } catch {
       return true;
     }
+  }
+
+  /** Batch-create notifications and queued emails in 2 queries instead of 2*N */
+  async notifyMany(
+    tx: Tx,
+    entries: Array<{ recipient: Recipient; msg: NotificationMessage }>,
+    emailsOn: boolean
+  ): Promise<number> {
+    const notifications: Prisma.NotificationCreateManyInput[] = [];
+    const emails: Prisma.EmailOutboxCreateManyInput[] = [];
+
+    for (const { recipient: r, msg } of entries) {
+      if (!r || (r.status && r.status === UserStatus.INACTIVE)) continue;
+      notifications.push({
+        userId: r.userId,
+        type: msg.type,
+        title: msg.title.slice(0, 200),
+        body: msg.body.slice(0, 1000),
+        link: msg.link ?? null,
+        taskId: msg.taskId ?? null,
+      });
+      if (emailsOn && msg.email && r.email) {
+        emails.push({
+          toEmail: r.email,
+          toName: r.name,
+          subject: msg.email.subject.slice(0, 250),
+          html: msg.email.html,
+          text: msg.email.text,
+        });
+      }
+    }
+
+    if (notifications.length > 0) {
+      await tx.notification.createMany({ data: notifications });
+    }
+    if (emails.length > 0) {
+      await tx.emailOutbox.createMany({ data: emails });
+    }
+    return notifications.length;
   }
 
   /** Create notifications (and queued emails) for each recipient, deduplicated by user */

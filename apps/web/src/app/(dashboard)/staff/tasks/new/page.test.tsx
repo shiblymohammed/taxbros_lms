@@ -38,6 +38,7 @@ vi.mock('@/components/ui/select', async () => {
 });
 
 const create = vi.fn();
+const createBulk = vi.fn();
 const uploadFile = vi.fn();
 vi.mock('@/lib/work-tracker', async (original) => ({
   ...(await original<typeof import('@/lib/work-tracker')>()),
@@ -84,6 +85,7 @@ vi.mock('@/lib/work-tracker', async (original) => ({
   },
   workTasksApi: {
     create: (...a: unknown[]) => create(...a),
+    createBulk: (...a: unknown[]) => createBulk(...a),
     uploadFile: (...a: unknown[]) => uploadFile(...a),
   },
 }));
@@ -107,6 +109,25 @@ describe('Assign a task', () => {
       student: body.studentId ? { name: body.studentId } : null,
       assigneeStaff: body.assigneeStaffId ? { name: body.assigneeStaffId } : null,
     }));
+    createBulk.mockImplementation(
+      async (body: { studentIds?: string[]; staffIds?: string[] }) => ({
+        created: [
+          ...(body.studentIds ?? []).map((id) => ({
+            id: `task-${id}`,
+            kind: 'STUDENT' as const,
+            assigneeId: id,
+            name: id,
+          })),
+          ...(body.staffIds ?? []).map((id) => ({
+            id: `task-${id}`,
+            kind: 'STAFF' as const,
+            assigneeId: id,
+            name: id,
+          })),
+        ],
+        failed: [],
+      })
+    );
   });
 
   it('lets staff assign to students only and hides staff assignees', async () => {
@@ -128,15 +149,16 @@ describe('Assign a task', () => {
     });
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/staff/tasks'));
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(create.mock.calls.map((c) => c[0].studentId ?? c[0].assigneeStaffId).sort()).toEqual([
-      's1',
-      'st-1',
-    ]);
-    expect(create.mock.calls[0][0]).toMatchObject({
-      title: 'Bank reconciliation',
-      departmentId: 'dep-1',
-    });
+    expect(createBulk).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(createBulk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Bank reconciliation',
+        departmentId: 'dep-1',
+        studentIds: ['s1'],
+        staffIds: ['st-1'],
+      })
+    );
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Task assigned to 2 people' })
     );
@@ -153,13 +175,20 @@ describe('Assign a task', () => {
   });
 
   it('keeps the recipients it could not assign to, and says why', async () => {
-    create.mockImplementation(async (body: { studentId?: string; assigneeStaffId?: string }) => {
-      if (body.studentId === 's2') throw { response: { data: { message: 'Not your student' } } };
-      return {
-        id: `task-${body.studentId ?? body.assigneeStaffId}`,
-        student: body.studentId ? { name: body.studentId } : null,
-      };
-    });
+    createBulk.mockImplementation(async (body: { studentIds?: string[]; staffIds?: string[] }) => ({
+      created: [
+        ...(body.studentIds ?? [])
+          .filter((id) => id !== 's2')
+          .map((id) => ({ id: `task-${id}`, kind: 'STUDENT' as const, assigneeId: id, name: id })),
+        ...(body.staffIds ?? []).map((id) => ({
+          id: `task-${id}`,
+          kind: 'STAFF' as const,
+          assigneeId: id,
+          name: id,
+        })),
+      ],
+      failed: [{ kind: 'STUDENT' as const, id: 's2', reason: 'Not your student' }],
+    }));
     await fillForm();
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
     await act(async () => {

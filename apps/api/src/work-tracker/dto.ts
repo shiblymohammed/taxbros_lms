@@ -153,6 +153,44 @@ export class CreateWorkTaskDto {
   reviewerStaffId?: string;
 }
 
+export class CreateBulkWorkTasksDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  title: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(5000)
+  instructions: string;
+
+  @IsUUID()
+  departmentId: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('all', { each: true })
+  studentIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('all', { each: true })
+  staffIds?: string[];
+
+  @IsDateString()
+  dueAt: string;
+
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
+
+  @IsOptional()
+  @IsUUID()
+  reviewerStaffId?: string;
+}
+
 export class MistakeDto {
   @IsString()
   @IsNotEmpty()

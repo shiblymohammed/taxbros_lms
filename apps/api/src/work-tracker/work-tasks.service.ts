@@ -5,7 +5,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, ReviewStage, TaskFileKind, TaskStatus, UserRole } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { Prisma, ReviewStage, TaskFileKind, TaskPriority, TaskStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isAdminRole } from '../auth/role-helpers';
 import {
@@ -27,7 +28,13 @@ import { SupervisionService } from './supervision.service';
 import { TaskFilesService, uploadableKinds } from './task-files.service';
 import { TaskActivityService } from './task-activity.service';
 import { TaskNotifierService } from './task-notifier.service';
-import { CreateWorkTaskDto, ListWorkTasksQueryDto, TaskActionDto, UpdateProgressDto } from './dto';
+import {
+  CreateBulkWorkTasksDto,
+  CreateWorkTaskDto,
+  ListWorkTasksQueryDto,
+  TaskActionDto,
+  UpdateProgressDto,
+} from './dto';
 
 type Named = { firstName: string; lastName: string } | null | undefined;
 const fullName = (p: Named) => (p ? `${p.firstName} ${p.lastName}`.trim() : null);
@@ -67,8 +74,63 @@ export class WorkTasksService {
     private readonly notifier: TaskNotifierService
   ) {}
 
-  private async actorName(userId: string): Promise<string | null> {
-    return (await this.userNames([userId])).get(userId) ?? null;
+  private async actorName(user: TrackerUser | string): Promise<string | null> {
+    if (typeof user !== 'string') {
+      const fromSession = fullName(user.staffProfile ?? user.studentProfile) ?? user.email;
+      if (fromSession) return fromSession;
+      return (await this.userNames([user.userId])).get(user.userId) ?? null;
+    }
+    return (await this.userNames([user])).get(user) ?? null;
+  }
+
+  /** Build the TaskDetail response for a freshly created task without 4 extra DB round-trips */
+  private buildCreatedDetail(
+    user: TrackerUser,
+    task: TaskWithParties,
+    createdEvent: { id: string; createdAt: Date },
+    assignerName: string | null
+  ) {
+    const actors = actorsFor(user, task);
+    return {
+      files: [],
+      uploadableKinds: uploadableKinds(actors, task.status),
+      hasSubmissionFile: false,
+      reviews: [],
+      comments: [],
+      time: { runningSince: null, myMinutes: 0, studentMinutes: 0, reviewMinutes: 0 },
+      canTrackTime: actors.length > 0 && !CLOSED_STATUSES.includes(task.status),
+      ...this.toListItem(task),
+      instructions: task.instructions,
+      assignedBy: { id: task.assignedByUserId, name: assignerName },
+      submittedAt: task.submittedAt,
+      reviewedAt: task.reviewedAt,
+      approvedAt: task.approvedAt,
+      completedAt: task.completedAt,
+      updatedAt: task.updatedAt,
+      events: [
+        {
+          id: createdEvent.id,
+          action: 'CREATED',
+          fromStatus: null,
+          toStatus: TaskStatus.ASSIGNED,
+          note: null,
+          createdAt: createdEvent.createdAt,
+          actorRole: user.role,
+          actorName: assignerName,
+        },
+      ],
+      myRoles: actors,
+      availableActions: availableActions(
+        task.status,
+        actors,
+        !task.studentId && !!task.assigneeStaffId
+      ),
+      canUpdateProgress:
+        actors.includes('STUDENT') &&
+        (task.status === TaskStatus.ASSIGNED ||
+          task.status === TaskStatus.IN_PROGRESS ||
+          task.status === TaskStatus.STUDENT_CORRECTION),
+    };
   }
 
   // ------------------------------------------------------------------ create
@@ -87,39 +149,66 @@ export class WorkTasksService {
       throw new BadRequestException('Pick either a student or a staff member to assign the task');
     }
 
-    const department = await this.prisma.department.findUnique({ where: { id: dto.departmentId } });
-    if (!department || !department.isActive)
-      throw new BadRequestException('Pick an active department');
-
-    const assignerName = await this.actorName(user.userId);
-
     if (dto.assigneeStaffId) {
       if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
         throw new ForbiddenException('Only managers and administrators can assign work to staff');
       }
-      const assignee = await this.prisma.staff.findUnique({
-        where: { id: dto.assigneeStaffId },
-        select: { id: true, managerId: true, user: { select: { role: true, status: true } } },
-      });
+
+      // Parallelize independent lookups (1 DB RTT instead of 4 sequential queries)
+      const [department, assignee, assignerName] = await Promise.all([
+        this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
+        this.prisma.staff.findUnique({
+          where: { id: dto.assigneeStaffId },
+          select: {
+            id: true,
+            staffId: true,
+            firstName: true,
+            lastName: true,
+            designation: true,
+            managerId: true,
+            manager: { select: { id: true, firstName: true, lastName: true } },
+            user: { select: { id: true, email: true, role: true, status: true } },
+          },
+        }),
+        this.actorName(user),
+      ]);
+
+      if (!department || !department.isActive)
+        throw new BadRequestException('Pick an active department');
       if (!assignee || assignee.user.status === 'INACTIVE') {
         throw new NotFoundException('Staff member not found');
       }
       if (assignee.user.role !== UserRole.STAFF && assignee.user.role !== UserRole.MANAGER) {
         throw new BadRequestException('Tasks can only be assigned to active staff or managers');
       }
-      if (!(await this.supervision.canAssignToStaff(user, assignee.id))) {
+      const canAssign =
+        isAdminRole(user.role) ||
+        (user.role === UserRole.MANAGER &&
+          assignee.user.role === UserRole.STAFF &&
+          (assignee.managerId === null || assignee.managerId === user.staffId));
+      if (!canAssign) {
         throw new ForbiddenException('You can only assign work to staff members in your team');
       }
+
       const managerStaffId =
         assignee.managerId ?? (user.role === UserRole.MANAGER ? (user.staffId ?? null) : null);
+      const managerObj =
+        assignee.manager ??
+        (managerStaffId && managerStaffId === user.staffId && user.staffProfile
+          ? { id: managerStaffId, ...user.staffProfile }
+          : null);
 
-      const task = await this.prisma.$transaction(async (tx) => {
-        const created = await tx.workTask.create({
+      const priority = dto.priority ?? TaskPriority.MEDIUM;
+      const title = dto.title.trim();
+      const instructions = dto.instructions.trim();
+
+      const { created, event } = await this.prisma.$transaction(async (tx) => {
+        const createdTask = await tx.workTask.create({
           data: {
-            title: dto.title.trim(),
-            instructions: dto.instructions.trim(),
+            title,
+            instructions,
             departmentId: department.id,
-            priority: dto.priority,
+            priority,
             studentId: null,
             assigneeStaffId: assignee.id,
             assignedByUserId: user.userId,
@@ -129,28 +218,85 @@ export class WorkTasksService {
             requiresManagerApproval: true,
           },
         });
-        await tx.taskEvent.create({
-          data: {
-            taskId: created.id,
-            actorUserId: user.userId,
-            actorRole: user.role as UserRole,
-            action: 'CREATED',
-            toStatus: TaskStatus.ASSIGNED,
-          },
-        });
-        await this.notifier.onCreated(tx, created.id, user.userId, assignerName);
-        return created;
+        const [ev] = await Promise.all([
+          tx.taskEvent.create({
+            data: {
+              taskId: createdTask.id,
+              actorUserId: user.userId,
+              actorRole: user.role as UserRole,
+              action: 'CREATED',
+              toStatus: TaskStatus.ASSIGNED,
+            },
+          }),
+          this.notifier.onCreatedBatch(tx, [
+            {
+              taskId: createdTask.id,
+              title,
+              instructions,
+              priority,
+              dueAt: due,
+              departmentName: department.name,
+              reviewerName: fullName(managerObj),
+              assignerName,
+              actorUserId: user.userId,
+              audience: 'staff',
+              recipient: {
+                userId: assignee.user.id,
+                email: assignee.user.email,
+                name: fullName(assignee),
+                status: assignee.user.status,
+              },
+            },
+          ]),
+        ]);
+        return { created: createdTask, event: ev };
       });
-      return this.get(user, task.id);
+
+      const hydrated: TaskWithParties = {
+        ...created,
+        department: { id: department.id, name: department.name, code: department.code },
+        student: null,
+        assigneeStaff: {
+          id: assignee.id,
+          staffId: assignee.staffId,
+          firstName: assignee.firstName,
+          lastName: assignee.lastName,
+          designation: assignee.designation,
+        },
+        reviewer: null,
+        manager: managerObj,
+      };
+      return this.buildCreatedDetail(user, hydrated, event, assignerName);
     }
 
-    const student = await this.prisma.student.findUnique({
-      where: { id: dto.studentId! },
-      select: { id: true, primarySupervisorId: true },
-    });
+    // Student task assignment
+    const [department, student, assignerName, team] = await Promise.all([
+      this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
+      this.prisma.student.findUnique({
+        where: { id: dto.studentId! },
+        select: {
+          id: true,
+          admissionId: true,
+          firstName: true,
+          lastName: true,
+          primarySupervisorId: true,
+          user: { select: { id: true, email: true, status: true } },
+        },
+      }),
+      this.actorName(user),
+      user.role === UserRole.MANAGER ? this.supervision.teamStaffIds(user) : Promise.resolve(null),
+    ]);
+
+    if (!department || !department.isActive)
+      throw new BadRequestException('Pick an active department');
     if (!student) throw new NotFoundException('Student not found');
 
-    if (!(await this.supervision.canAssignTo(user, student.id))) {
+    const canAssignStudent =
+      isAdminRole(user.role) ||
+      (user.role === UserRole.STAFF && !!user.staffId && student.primarySupervisorId === user.staffId) ||
+      (user.role === UserRole.MANAGER &&
+        (student.primarySupervisorId === null || (team ?? []).includes(student.primarySupervisorId)));
+    if (!canAssignStudent) {
       throw new ForbiddenException(
         user.role === UserRole.STAFF
           ? 'You can only assign work to students you supervise'
@@ -170,7 +316,14 @@ export class WorkTasksService {
     }
     const reviewer = await this.prisma.staff.findUnique({
       where: { id: reviewerStaffId },
-      select: { id: true, managerId: true, user: { select: { role: true } } },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        managerId: true,
+        manager: { select: { id: true, firstName: true, lastName: true } },
+        user: { select: { role: true } },
+      },
     });
     if (
       !reviewer ||
@@ -179,13 +332,17 @@ export class WorkTasksService {
       throw new BadRequestException('The reviewer must be a staff member or manager');
     }
 
-    const task = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.workTask.create({
+    const priority = dto.priority ?? TaskPriority.MEDIUM;
+    const title = dto.title.trim();
+    const instructions = dto.instructions.trim();
+
+    const { created, event } = await this.prisma.$transaction(async (tx) => {
+      const createdTask = await tx.workTask.create({
         data: {
-          title: dto.title.trim(),
-          instructions: dto.instructions.trim(),
+          title,
+          instructions,
           departmentId: department.id,
-          priority: dto.priority,
+          priority,
           studentId: student.id,
           assigneeStaffId: null,
           assignedByUserId: user.userId,
@@ -195,19 +352,320 @@ export class WorkTasksService {
           requiresManagerApproval: department.managerApprovalRequired,
         },
       });
-      await tx.taskEvent.create({
-        data: {
-          taskId: created.id,
-          actorUserId: user.userId,
-          actorRole: user.role as UserRole,
-          action: 'CREATED',
-          toStatus: TaskStatus.ASSIGNED,
+      const [ev] = await Promise.all([
+        tx.taskEvent.create({
+          data: {
+            taskId: createdTask.id,
+            actorUserId: user.userId,
+            actorRole: user.role as UserRole,
+            action: 'CREATED',
+            toStatus: TaskStatus.ASSIGNED,
+          },
+        }),
+        this.notifier.onCreatedBatch(tx, [
+          {
+            taskId: createdTask.id,
+            title,
+            instructions,
+            priority,
+            dueAt: due,
+            departmentName: department.name,
+            reviewerName: fullName(reviewer) ?? fullName(reviewer.manager),
+            assignerName,
+            actorUserId: user.userId,
+            audience: 'student',
+            recipient: {
+              userId: student.user.id,
+              email: student.user.email,
+              name: fullName(student),
+              status: student.user.status,
+            },
+          },
+        ]),
+      ]);
+      return { created: createdTask, event: ev };
+    });
+
+    const hydrated: TaskWithParties = {
+      ...created,
+      department: { id: department.id, name: department.name, code: department.code },
+      student: {
+        id: student.id,
+        admissionId: student.admissionId,
+        firstName: student.firstName,
+        lastName: student.lastName,
+      },
+      assigneeStaff: null,
+      reviewer: { id: reviewer.id, firstName: reviewer.firstName, lastName: reviewer.lastName },
+      manager: reviewer.manager,
+    };
+    return this.buildCreatedDetail(user, hydrated, event, assignerName);
+  }
+
+  /**
+   * Bulk task creation: assigns one copy per student/staff in a single batched transaction
+   * (4 DB writes total instead of 15 * N queries), while preserving per-recipient error details.
+   */
+  async createBulk(user: TrackerUser, dto: CreateBulkWorkTasksDto) {
+    if (user.role === UserRole.STUDENT) {
+      throw new ForbiddenException('Students cannot assign work tasks');
+    }
+    const due = new Date(dto.dueAt);
+    if (Number.isNaN(due.getTime())) throw new BadRequestException('Enter a valid due date');
+
+    const studentIds = [...new Set(dto.studentIds ?? [])];
+    const staffIds = [...new Set(dto.staffIds ?? [])];
+    if (studentIds.length + staffIds.length === 0) {
+      throw new BadRequestException('Pick at least one student or staff member');
+    }
+    if (studentIds.length + staffIds.length > 50) {
+      throw new BadRequestException('At most 50 recipients can be assigned at once');
+    }
+
+    const [department, assignerName, staffRows, studentRows, team] = await Promise.all([
+      this.prisma.department.findUnique({ where: { id: dto.departmentId } }),
+      this.actorName(user),
+      staffIds.length
+        ? this.prisma.staff.findMany({
+            where: { id: { in: staffIds } },
+            select: {
+              id: true,
+              staffId: true,
+              firstName: true,
+              lastName: true,
+              managerId: true,
+              manager: { select: { id: true, firstName: true, lastName: true } },
+              user: { select: { id: true, email: true, role: true, status: true } },
+            },
+          })
+        : Promise.resolve([]),
+      studentIds.length
+        ? this.prisma.student.findMany({
+            where: { id: { in: studentIds } },
+            select: {
+              id: true,
+              admissionId: true,
+              firstName: true,
+              lastName: true,
+              primarySupervisorId: true,
+              user: { select: { id: true, email: true, status: true } },
+            },
+          })
+        : Promise.resolve([]),
+      studentIds.length && user.role === UserRole.MANAGER
+        ? this.supervision.teamStaffIds(user)
+        : Promise.resolve(null),
+    ]);
+
+    if (!department || !department.isActive) {
+      throw new BadRequestException('Pick an active department');
+    }
+
+    // Batch-load all needed reviewers for student tasks
+    const neededReviewerIds = new Set<string>();
+    for (const st of studentRows) {
+      const rId =
+        user.role === UserRole.STAFF
+          ? user.staffId
+          : (dto.reviewerStaffId ?? st.primarySupervisorId ?? user.staffId);
+      if (rId) neededReviewerIds.add(rId);
+    }
+    const reviewerRows = neededReviewerIds.size
+      ? await this.prisma.staff.findMany({
+          where: { id: { in: [...neededReviewerIds] } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            managerId: true,
+            manager: { select: { id: true, firstName: true, lastName: true } },
+            user: { select: { role: true } },
+          },
+        })
+      : [];
+
+    const staffMap = new Map(staffRows.map((s) => [s.id, s]));
+    const studentMap = new Map(studentRows.map((s) => [s.id, s]));
+    const reviewerMap = new Map(reviewerRows.map((r) => [r.id, r]));
+
+    const title = dto.title.trim();
+    const instructions = dto.instructions.trim();
+    const priority = dto.priority ?? TaskPriority.MEDIUM;
+
+    const tasksToCreate: Prisma.WorkTaskCreateManyInput[] = [];
+    const eventsToCreate: Prisma.TaskEventCreateManyInput[] = [];
+    const notifyItems: Parameters<TaskNotifierService['onCreatedBatch']>[1] = [];
+    const created: Array<{ id: string; kind: 'STUDENT' | 'STAFF'; assigneeId: string; name: string | null }> = [];
+    const failed: Array<{ kind: 'STUDENT' | 'STAFF'; id: string; reason: string }> = [];
+
+    // Validate staff recipients
+    for (const sid of staffIds) {
+      if (!isAdminRole(user.role) && user.role !== UserRole.MANAGER) {
+        failed.push({ kind: 'STAFF', id: sid, reason: 'Only managers and administrators can assign work to staff' });
+        continue;
+      }
+      const assignee = staffMap.get(sid);
+      if (!assignee || assignee.user.status === 'INACTIVE') {
+        failed.push({ kind: 'STAFF', id: sid, reason: 'Staff member not found' });
+        continue;
+      }
+      if (assignee.user.role !== UserRole.STAFF && assignee.user.role !== UserRole.MANAGER) {
+        failed.push({ kind: 'STAFF', id: sid, reason: 'Tasks can only be assigned to active staff or managers' });
+        continue;
+      }
+      const canAssign =
+        isAdminRole(user.role) ||
+        (user.role === UserRole.MANAGER &&
+          assignee.user.role === UserRole.STAFF &&
+          (assignee.managerId === null || assignee.managerId === user.staffId));
+      if (!canAssign) {
+        failed.push({ kind: 'STAFF', id: sid, reason: 'You can only assign work to staff members in your team' });
+        continue;
+      }
+
+      const taskId = randomUUID();
+      const managerStaffId =
+        assignee.managerId ?? (user.role === UserRole.MANAGER ? (user.staffId ?? null) : null);
+      tasksToCreate.push({
+        id: taskId,
+        title,
+        instructions,
+        departmentId: department.id,
+        priority,
+        studentId: null,
+        assigneeStaffId: assignee.id,
+        assignedByUserId: user.userId,
+        reviewerStaffId: null,
+        managerStaffId,
+        dueAt: due,
+        requiresManagerApproval: true,
+      });
+      eventsToCreate.push({
+        taskId,
+        actorUserId: user.userId,
+        actorRole: user.role as UserRole,
+        action: 'CREATED',
+        toStatus: TaskStatus.ASSIGNED,
+      });
+      notifyItems.push({
+        taskId,
+        title,
+        instructions,
+        priority,
+        dueAt: due,
+        departmentName: department.name,
+        reviewerName: fullName(assignee.manager),
+        assignerName,
+        actorUserId: user.userId,
+        audience: 'staff',
+        recipient: {
+          userId: assignee.user.id,
+          email: assignee.user.email,
+          name: fullName(assignee),
+          status: assignee.user.status,
         },
       });
-      await this.notifier.onCreated(tx, created.id, user.userId, assignerName);
-      return created;
-    });
-    return this.get(user, task.id);
+      created.push({ id: taskId, kind: 'STAFF', assigneeId: assignee.id, name: fullName(assignee) });
+    }
+
+    // Validate student recipients
+    for (const studId of studentIds) {
+      const student = studentMap.get(studId);
+      if (!student) {
+        failed.push({ kind: 'STUDENT', id: studId, reason: 'Student not found' });
+        continue;
+      }
+      const canAssign =
+        isAdminRole(user.role) ||
+        (user.role === UserRole.STAFF && !!user.staffId && student.primarySupervisorId === user.staffId) ||
+        (user.role === UserRole.MANAGER &&
+          (student.primarySupervisorId === null || (team ?? []).includes(student.primarySupervisorId)));
+      if (!canAssign) {
+        failed.push({
+          kind: 'STUDENT',
+          id: studId,
+          reason:
+            user.role === UserRole.STAFF
+              ? 'You can only assign work to students you supervise'
+              : 'You can only assign work to students in your team',
+        });
+        continue;
+      }
+      const reviewerStaffId =
+        user.role === UserRole.STAFF
+          ? user.staffId
+          : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId);
+      if (!reviewerStaffId) {
+        failed.push({
+          kind: 'STUDENT',
+          id: studId,
+          reason: 'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.',
+        });
+        continue;
+      }
+      const reviewer = reviewerMap.get(reviewerStaffId);
+      if (
+        !reviewer ||
+        (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
+      ) {
+        failed.push({ kind: 'STUDENT', id: studId, reason: 'The reviewer must be a staff member or manager' });
+        continue;
+      }
+
+      const taskId = randomUUID();
+      tasksToCreate.push({
+        id: taskId,
+        title,
+        instructions,
+        departmentId: department.id,
+        priority,
+        studentId: student.id,
+        assigneeStaffId: null,
+        assignedByUserId: user.userId,
+        reviewerStaffId: reviewer.id,
+        managerStaffId: reviewer.managerId,
+        dueAt: due,
+        requiresManagerApproval: department.managerApprovalRequired,
+      });
+      eventsToCreate.push({
+        taskId,
+        actorUserId: user.userId,
+        actorRole: user.role as UserRole,
+        action: 'CREATED',
+        toStatus: TaskStatus.ASSIGNED,
+      });
+      notifyItems.push({
+        taskId,
+        title,
+        instructions,
+        priority,
+        dueAt: due,
+        departmentName: department.name,
+        reviewerName: fullName(reviewer) ?? fullName(reviewer.manager),
+        assignerName,
+        actorUserId: user.userId,
+        audience: 'student',
+        recipient: {
+          userId: student.user.id,
+          email: student.user.email,
+          name: fullName(student),
+          status: student.user.status,
+        },
+      });
+      created.push({ id: taskId, kind: 'STUDENT', assigneeId: student.id, name: fullName(student) });
+    }
+
+    if (tasksToCreate.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.workTask.createMany({ data: tasksToCreate });
+        await Promise.all([
+          tx.taskEvent.createMany({ data: eventsToCreate }),
+          this.notifier.onCreatedBatch(tx, notifyItems),
+        ]);
+      });
+    }
+
+    return { created, failed };
   }
 
   // ------------------------------------------------------------------ read
