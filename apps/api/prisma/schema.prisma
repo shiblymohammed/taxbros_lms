@@ -185,6 +185,7 @@ model RefreshToken {
   // Indexes
   @@index([userId])
   @@index([token])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -731,9 +732,11 @@ model WorkTask {
 
   @@index([studentId, status])
   @@index([assigneeStaffId, status])
+  @@index([assignedByUserId])
   @@index([reviewerStaffId, status])
   @@index([managerStaffId, status])
   @@index([departmentId])
+  @@index([status, dueAt])
   @@index([dueAt])
   @@map("work_tasks")
 }
@@ -883,6 +886,7 @@ model EmailOutbox {
   updatedAt     DateTime    @updatedAt
 
   @@index([status, nextAttemptAt])
+  @@index([status, updatedAt])
   @@map("email_outbox")
 }
 
