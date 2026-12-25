@@ -1,5 +1,5 @@
 import { TaskFileKind, TaskStatus } from '@prisma/client';
-import { cleanFileName, uploadableKinds } from './task-files.service';
+import { cleanFileName, matchesFileSignature, uploadableKinds } from './task-files.service';
 
 describe('work tracker files', () => {
   it('lets the student add work only while it is with them', () => {
@@ -48,5 +48,18 @@ describe('work tracker files', () => {
     const long = cleanFileName(`${'x'.repeat(300)}.xlsx`);
     expect(long.length).toBe(150);
     expect(long.endsWith('.xlsx')).toBe(true);
+  });
+
+  it('validates file magic bytes against the claimed extension', () => {
+    expect(matchesFileSignature('.pdf', Buffer.from('%PDF-1.7\n...'))).toBe(true);
+    expect(matchesFileSignature('.pdf', Buffer.from('<script>alert(1)</script>'))).toBe(false);
+    expect(matchesFileSignature('.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+    expect(matchesFileSignature('.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+    expect(matchesFileSignature('.xlsx', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14]))).toBe(true);
+    expect(matchesFileSignature('.xlsx', Buffer.from('MZ\x90\x00not-a-zip'))).toBe(false);
+    expect(matchesFileSignature('.xls', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).toBe(true);
+    expect(matchesFileSignature('.csv', Buffer.from('name,amount\nGST,100\n'))).toBe(true);
+    expect(matchesFileSignature('.txt', Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02]))).toBe(false);
+    expect(matchesFileSignature('.csv', Buffer.from([0x41, 0x00, 0x42]))).toBe(false);
   });
 });

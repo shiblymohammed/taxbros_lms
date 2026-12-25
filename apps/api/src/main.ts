@@ -51,8 +51,24 @@ async function bootstrap() {
   // Global prefix for all routes
   app.setGlobalPrefix(apiPrefix);
 
-  // Allow JSON backups up to 25 MB for Super Admin database restore
-  app.useBodyParser('json', { limit: '25mb' });
+  // Enforce a 1 MB JSON limit globally; allow up to 25 MB only on Super Admin database restore
+  const defaultJsonLimitBytes = 1 * 1024 * 1024;
+  const restorePath = `/${apiPrefix}/settings/restore`;
+  app.useBodyParser('json', {
+    limit: '25mb',
+    verify: (req: { url?: string }, _res: unknown, buf: Buffer) => {
+      const pathOnly = (req.url ?? '').split('?')[0];
+      if (buf.length > defaultJsonLimitBytes && pathOnly !== restorePath) {
+        const err = new Error('Request body exceeds the 1 MB limit') as Error & {
+          status?: number;
+          statusCode?: number;
+        };
+        err.status = 413;
+        err.statusCode = 413;
+        throw err;
+      }
+    },
+  });
 
   // Enable cookie parsing middleware
   app.use(cookieParser());

@@ -90,6 +90,55 @@ export function cleanFileName(name: string): string {
   return cleaned.slice(0, 150 - ext.length) + ext;
 }
 
+const startsWithBytes = (buf: Buffer, sig: number[]) =>
+  buf.length >= sig.length && sig.every((b, i) => buf[i] === b);
+
+/**
+ * Verify that the file's leading magic bytes match its claimed extension, preventing
+ * disguised scripts or executables from being uploaded as PDFs/spreadsheets/images.
+ */
+export function matchesFileSignature(ext: string, buf: Buffer): boolean {
+  if (!buf || buf.length === 0) return false;
+  switch (ext) {
+    case '.pdf':
+      return startsWithBytes(buf, [0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+    case '.png':
+      return startsWithBytes(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case '.jpg':
+    case '.jpeg':
+      return startsWithBytes(buf, [0xff, 0xd8, 0xff]);
+    case '.xlsx':
+    case '.xlsm':
+    case '.docx':
+    case '.ods':
+    case '.odt':
+      // OOXML / OpenDocument are ZIP containers (PK\x03\x04 or empty archive PK\x05\x06)
+      return (
+        startsWithBytes(buf, [0x50, 0x4b, 0x03, 0x04]) ||
+        startsWithBytes(buf, [0x50, 0x4b, 0x05, 0x06])
+      );
+    case '.xls':
+    case '.doc':
+      // Legacy MS Office OLE2 Compound File Binary (or OOXML ZIP saved with .xls/.doc)
+      return (
+        startsWithBytes(buf, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) ||
+        startsWithBytes(buf, [0x50, 0x4b, 0x03, 0x04])
+      );
+    case '.csv':
+    case '.txt': {
+      // Plain text: reject NUL bytes in the first 4 KB and common binary executable headers
+      const sample = buf.subarray(0, Math.min(buf.length, 4096));
+      if (sample.includes(0x00)) return false;
+      if (startsWithBytes(buf, [0x4d, 0x5a]) || startsWithBytes(buf, [0x7f, 0x45, 0x4c, 0x46])) {
+        return false;
+      }
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 /** Original, corrected and reference files for a task, with version history */
 @Injectable()
 export class TaskFilesService {
@@ -109,6 +158,11 @@ export class TaskFilesService {
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
       throw new BadRequestException(
         `This file type isn't allowed. Use: ${ALLOWED_EXTENSIONS.join(', ')}`
+      );
+    }
+    if (!matchesFileSignature(ext, file.buffer)) {
+      throw new BadRequestException(
+        `File content does not match its ${ext} extension`
       );
     }
 
