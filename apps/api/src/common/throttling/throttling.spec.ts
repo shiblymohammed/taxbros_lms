@@ -78,10 +78,21 @@ describe('API rate limiting (Task 61, R38)', () => {
     await request(server).get('/ping').set('Authorization', real).expect(200);
   });
 
-  it('enforces the per-IP limit (R38.2)', async () => {
+  it('enforces the per-IP limit for unauthenticated requests (R38.2)', async () => {
     ({ app } = await makeApp({ IP_RATE_LIMIT: '3', USER_RATE_LIMIT: '100' }));
     const server = app.getHttpServer();
     for (let i = 0; i < 3; i++) await request(server).get('/ping').expect(200);
     await request(server).get('/ping').expect(429);
+  });
+
+  it('does not let 50 authenticated users behind one office IP hit the per-IP limit', async () => {
+    let jwt: JwtService;
+    ({ app, jwt } = await makeApp({ IP_RATE_LIMIT: '5', USER_RATE_LIMIT: '10' }));
+    const server = app.getHttpServer();
+
+    for (let i = 0; i < 50; i++) {
+      const token = `Bearer ${jwt.sign({ sub: `user-${i}` })}`;
+      await request(server).get('/ping').set('Authorization', token).expect(200);
+    }
   });
 });

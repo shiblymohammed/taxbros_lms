@@ -50,8 +50,14 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     getTracker: ThrottlerGetTrackerFunction,
     generateKey: ThrottlerGenerateKeyFunction,
   ): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<Record<string, any>>();
+    // Authenticated users (verified JWT) are rate-limited per user, not by the shared
+    // office/classroom NAT IP, so 50+ computers behind one router never starve each other.
+    if (throttler.name === THROTTLER_NAMES.ip && (await this.verifiedUserId(req))) {
+      return true;
+    }
     const tracker: ThrottlerGetTrackerFunction =
-      throttler.name === THROTTLER_NAMES.user ? (req) => this.userTracker(req) : getTracker;
+      throttler.name === THROTTLER_NAMES.user ? (r) => this.userTracker(r) : getTracker;
     return super.handleRequest(context, limit, ttl, throttler, tracker, generateKey);
   }
 
@@ -69,17 +75,27 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     throw new ThrottlerException(`Too many requests. Please try again in ${seconds} second(s).`);
   }
 
-  private async userTracker(req: Record<string, any>): Promise<string> {
+  private async verifiedUserId(req: Record<string, any>): Promise<string | null> {
+    if ('_throttlerUserId' in req) return req._throttlerUserId;
     const header: unknown = req.headers?.authorization;
     if (typeof header === 'string' && header.startsWith('Bearer ')) {
       try {
         const payload = await this.jwtService.verifyAsync<{ sub?: string }>(header.slice(7));
-        if (payload?.sub) return `user:${payload.sub}`;
+        if (payload?.sub) {
+          req._throttlerUserId = payload.sub;
+          return payload.sub;
+        }
       } catch {
         // Invalid/expired token: JwtAuthGuard will reject it; count it against the IP
       }
     }
-    return `ip:${this.clientIp(req)}`;
+    req._throttlerUserId = null;
+    return null;
+  }
+
+  private async userTracker(req: Record<string, any>): Promise<string> {
+    const userId = await this.verifiedUserId(req);
+    return userId ? `user:${userId}` : `ip:${this.clientIp(req)}`;
   }
 
   private clientIp(req: Record<string, any>): string {
