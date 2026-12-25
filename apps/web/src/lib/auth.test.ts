@@ -7,6 +7,7 @@ import {
   getStoredUser,
   homePathForRole,
   loginRedirectUrl,
+  logout,
   refreshAccessToken,
   safeRedirectPath,
   setSession,
@@ -110,5 +111,28 @@ describe('refreshAccessToken', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
     expect(await refreshAccessToken()).toBeNull();
     expect(getAccessToken()).toBeNull();
+  });
+});
+
+describe('logout', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('clears local session and resolves immediately without waiting for slow server response', async () => {
+    setSession('tok', { id: 'u1', email: 'a@b.c', role: 'STAFF' });
+    const neverResolves = vi.fn(() => new Promise(() => undefined));
+    vi.stubGlobal('fetch', neverResolves);
+
+    const started = Date.now();
+    await logout();
+    const elapsed = Date.now() - started;
+
+    expect(elapsed).toBeLessThan(100);
+    expect(getAccessToken()).toBeNull();
+    expect(getStoredUser()).toBeNull();
+    expect(neverResolves).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/logout'),
+      expect.objectContaining({ method: 'POST', credentials: 'include', keepalive: true })
+    );
   });
 });

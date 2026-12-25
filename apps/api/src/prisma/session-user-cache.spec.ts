@@ -70,6 +70,8 @@ describe('touchesSession', () => {
   it('is false for reads and for other models', () => {
     expect(touchesSession('User', 'findUnique')).toBe(false);
     expect(touchesSession('Course', 'update')).toBe(false);
+    expect(touchesSession('WorkTask', 'create')).toBe(false);
+    expect(touchesSession('TaskEvent', 'create')).toBe(false);
     expect(touchesSession(undefined, 'queryRaw')).toBe(false);
   });
 });

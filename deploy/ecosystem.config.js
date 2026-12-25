@@ -2,15 +2,15 @@
  * PM2 process file (Tasks 68-69). From the repository root on the server:
  *   pm2 start deploy/ecosystem.config.js && pm2 save
  *
- * - API: cluster mode, 2 instances (Prisma pool of 10 each = 20 DB connections max)
- * - Web: Next.js standalone server, 1 instance
- *
- * Note: rate limits and failed-login tracking are kept in memory per API instance, so with
- * 2 instances the effective limits are up to 2x the configured values.
+ * - API: defaults to 1 fork instance for a 1-vCPU VPS (avoids CPU thrashing with PostgreSQL
+ *   and keeps sessionUserCache + in-memory rate-limit state unified). Override with API_INSTANCES=2
+ *   on 2+ vCPU servers.
+ * - Web: Next.js standalone server, 1 instance (unused when web is hosted on Vercel)
  */
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
+const apiInstances = Math.max(1, Number(process.env.API_INSTANCES) || 1);
 
 module.exports = {
   apps: [
@@ -18,8 +18,8 @@ module.exports = {
       name: 'taxbros-api',
       cwd: path.join(root, 'apps/api'),
       script: 'dist/main.js',
-      instances: 2,
-      exec_mode: 'cluster',
+      instances: apiInstances,
+      exec_mode: apiInstances > 1 ? 'cluster' : 'fork',
       env: { NODE_ENV: 'production' }, // everything else comes from apps/api/.env
       max_memory_restart: '512M',
       kill_timeout: 10000,

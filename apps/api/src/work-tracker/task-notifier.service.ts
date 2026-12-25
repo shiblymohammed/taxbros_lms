@@ -58,6 +58,73 @@ export class TaskNotifierService {
 
   // ---------------------------------------------------------------- workflow events
 
+  /**
+   * Fast path for task creation: uses already-loaded task & party data so we avoid a
+   * 7-join SELECT inside the transaction, and supports batching via createMany.
+   */
+  async onCreatedBatch(
+    tx: Tx,
+    items: Array<{
+      taskId: string;
+      title: string;
+      instructions: string;
+      priority: string;
+      dueAt: Date;
+      departmentName: string;
+      reviewerName: string | null;
+      assignerName: string | null;
+      actorUserId: string;
+      recipient: Recipient;
+      audience: Audience;
+    }>
+  ) {
+    if (items.length === 0) return;
+    const values = await this.settings.values().catch(() => null);
+    const tz = values?.timezone || 'Asia/Kolkata';
+    const institute = values?.instituteName || 'Acharya Professional Accountants';
+    const emailsOn = values ? values.workEmails !== 'off' : await this.notifications.emailsOn();
+    const fakeCtx = { tz, institute, emailsOn } as Ctx;
+
+    const entries = items
+      .filter((item) => item.recipient && item.recipient.userId !== item.actorUserId)
+      .map((item) => {
+        const link = this.path(item.audience, item.taskId);
+        const url = `${this.notifications.appUrl}${link}`;
+        const dueStr = this.date(fakeCtx, item.dueAt);
+        const { html, text } = renderEmail(
+          {
+            greeting: `Dear ${item.recipient.name ?? 'Assignee'},`,
+            intro: 'You have been assigned a new task in the Acharya Work Tracker.',
+            details: [
+              ['Task', item.title],
+              ['Department', item.departmentName],
+              ['Priority', PRIORITY[item.priority]],
+              ['Due', dueStr],
+              ['Assigned by', item.assignerName],
+              ['Reviewer', item.reviewerName],
+            ],
+            sections: [{ title: 'Instructions', text: item.instructions }],
+            action: { label: 'Open the task', url },
+          },
+          institute
+        );
+        return {
+          recipient: item.recipient,
+          msg: {
+            type: 'TASK_ASSIGNED',
+            title: `New task: ${item.title}`,
+            body: `${item.departmentName} · due ${dueStr}${item.assignerName ? ` · from ${item.assignerName}` : ''}`,
+            link,
+            taskId: item.taskId,
+            email: { subject: `New task assigned: ${item.title}`, html, text },
+          },
+        };
+      });
+
+    if (entries.length === 0) return;
+    await this.notifications.notifyMany(tx, entries, emailsOn);
+  }
+
   async onCreated(tx: Tx, taskId: string, actorUserId: string, assignerName: string | null) {
     const c = await this.ctx(tx, taskId, actorUserId);
     const t = c.task;

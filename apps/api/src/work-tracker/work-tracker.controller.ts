@@ -35,6 +35,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import {
   AddCommentDto,
   AssignSupervisorDto,
+  CreateBulkWorkTasksDto,
   CreateDepartmentDto,
   CreateWorkTaskDto,
   ListWorkTasksQueryDto,
@@ -157,6 +158,13 @@ export class WorkTrackerController {
   @HttpCode(HttpStatus.CREATED)
   createTask(@CurrentUser() user: CurrentUserPayload, @Body() dto: CreateWorkTaskDto) {
     return this.tasks.create(user, dto);
+  }
+
+  @Post('work-tasks/bulk')
+  @Roles(UserRole.STAFF)
+  @HttpCode(HttpStatus.CREATED)
+  createBulkTasks(@CurrentUser() user: CurrentUserPayload, @Body() dto: CreateBulkWorkTasksDto) {
+    return this.tasks.createBulk(user, dto);
   }
 
   @Get('work-tasks')

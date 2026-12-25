@@ -302,6 +302,22 @@ export const workTasksApi = {
     priority?: TaskPriority;
     reviewerStaffId?: string;
   }) => (await apiClient.post<TaskDetail>('/work-tasks', body)).data,
+  createBulk: async (body: {
+    title: string;
+    instructions: string;
+    departmentId: string;
+    studentIds?: string[];
+    staffIds?: string[];
+    dueAt: string;
+    priority?: TaskPriority;
+    reviewerStaffId?: string;
+  }) =>
+    (
+      await apiClient.post<{
+        created: Array<{ id: string; kind: 'STUDENT' | 'STAFF'; assigneeId: string; name: string | null }>;
+        failed: Array<{ kind: 'STUDENT' | 'STAFF'; id: string; reason: string }>;
+      }>('/work-tasks/bulk', body)
+    ).data,
   act: async (
     id: string,
     action: TaskAction,

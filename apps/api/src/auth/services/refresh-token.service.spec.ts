@@ -12,6 +12,7 @@ describe('RefreshTokenService', () => {
       delete: jest.fn(),
       deleteMany: jest.fn(),
     },
+    $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
 
   beforeEach(async () => {
@@ -70,7 +71,7 @@ describe('RefreshTokenService', () => {
       expect(result.expiresAt).toBeInstanceOf(Date);
       expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith({
         data: {
-          token: mockToken,
+          token: service.hashToken(mockToken),
           userId,
           expiresAt: expect.any(Date),
         },
@@ -122,8 +123,29 @@ describe('RefreshTokenService', () => {
 
       expect(result).toBe(userId);
       expect(mockPrismaService.refreshToken.findUnique).toHaveBeenCalledWith({
-        where: { token },
+        where: { token: service.hashToken(token) },
       });
+    });
+
+    it('should fall back to legacy plaintext token during rollout', async () => {
+      const userId = 'user-legacy';
+      const token = 'legacy-raw-token';
+      const futureDate = new Date();
+      futureDate.setDate(futureDate.getDate() + 1);
+
+      mockPrismaService.refreshToken.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'legacy-id',
+          token,
+          userId,
+          expiresAt: futureDate,
+          createdAt: new Date(),
+        });
+
+      const result = await service.validateRefreshToken(token);
+      expect(result).toBe(userId);
+      expect(mockPrismaService.refreshToken.findUnique).toHaveBeenCalledTimes(2);
     });
 
     it('should return null for non-existent token', async () => {
@@ -150,35 +172,27 @@ describe('RefreshTokenService', () => {
       const result = await service.validateRefreshToken(token);
 
       expect(result).toBeNull();
-      expect(mockPrismaService.refreshToken.delete).toHaveBeenCalledWith({
-        where: { token },
+      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'token-id' },
       });
     });
   });
 
   describe('invalidateRefreshToken', () => {
-    it('should delete token and return true', async () => {
+    it('should delete hashed or legacy token and return true', async () => {
       const token = 'token-to-invalidate';
-      mockPrismaService.refreshToken.delete.mockResolvedValue({
-        id: 'token-id',
-        token,
-        userId: 'user-123',
-        expiresAt: new Date(),
-        createdAt: new Date(),
-      });
+      mockPrismaService.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.invalidateRefreshToken(token);
 
       expect(result).toBe(true);
-      expect(mockPrismaService.refreshToken.delete).toHaveBeenCalledWith({
-        where: { token },
+      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { token: { in: [service.hashToken(token), token] } },
       });
     });
 
     it('should return false if token not found', async () => {
-      mockPrismaService.refreshToken.delete.mockRejectedValue(
-        new Error('Record not found'),
-      );
+      mockPrismaService.refreshToken.deleteMany.mockResolvedValue({ count: 0 });
 
       const result = await service.invalidateRefreshToken('non-existent-token');
 
@@ -201,23 +215,16 @@ describe('RefreshTokenService', () => {
   });
 
   describe('rotateRefreshToken', () => {
-    it('should invalidate old token and create new one', async () => {
+    it('should atomically invalidate old token and create new hashed one', async () => {
       const oldToken = 'old-token';
       const userId = 'user-123';
       const newToken = 'new-token';
 
-      mockPrismaService.refreshToken.delete.mockResolvedValue({
-        id: 'old-token-id',
-        token: oldToken,
-        userId,
-        expiresAt: new Date(),
-        createdAt: new Date(),
-      });
-
+      mockPrismaService.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
       jest.spyOn(service, 'generateSecureToken').mockReturnValue(newToken);
       mockPrismaService.refreshToken.create.mockResolvedValue({
         id: 'new-token-id',
-        token: newToken,
+        token: service.hashToken(newToken),
         userId,
         expiresAt: new Date(),
         createdAt: new Date(),
@@ -226,10 +233,17 @@ describe('RefreshTokenService', () => {
       const result = await service.rotateRefreshToken(oldToken, userId);
 
       expect(result.token).toBe(newToken);
-      expect(mockPrismaService.refreshToken.delete).toHaveBeenCalledWith({
-        where: { token: oldToken },
+      expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { token: { in: [service.hashToken(oldToken), oldToken] } },
       });
-      expect(mockPrismaService.refreshToken.create).toHaveBeenCalled();
+      expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: {
+          token: service.hashToken(newToken),
+          userId,
+          expiresAt: expect.any(Date),
+        },
+      });
     });
   });
 

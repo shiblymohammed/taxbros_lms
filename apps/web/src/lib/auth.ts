@@ -202,24 +202,22 @@ export function refreshAccessToken(): Promise<string | null> {
   return refreshInFlight;
 }
 
-/** Sign out locally right away and invalidate the refresh token on the server (bounded timeout). */
+/**
+ * Sign out locally right away and fire-and-forget server revocation with keepalive.
+ * Never blocks navigation to /login on a slow or busy API.
+ */
 export async function logout(): Promise<void> {
   const token = getAccessToken();
   clearSession();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    await fetch(`${API_BASE_URL}/auth/logout`, {
+    void fetch(`${API_BASE_URL}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
       keepalive: true,
-      signal: controller.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    });
+    }).catch(() => undefined);
   } catch {
-    // Already signed out locally even if the API is slow or unreachable
-  } finally {
-    clearTimeout(timer);
+    // Already signed out locally
   }
 }
 
