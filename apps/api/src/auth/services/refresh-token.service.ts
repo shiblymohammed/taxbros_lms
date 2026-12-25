@@ -1,10 +1,37 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
+
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // hourly
 
 @Injectable()
-export class RefreshTokenService {
+export class RefreshTokenService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RefreshTokenService.name);
+  private cleanupTimer?: NodeJS.Timeout;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    if (process.env.JEST_WORKER_ID || process.env.BACKGROUND_JOBS === 'off') return;
+    this.cleanupTimer = setInterval(() => {
+      void this.cleanupExpiredTokens().catch((err) =>
+        this.logger.warn(`Expired refresh token cleanup failed: ${(err as Error).message}`)
+      );
+    }, CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref?.();
+  }
+
+  onModuleDestroy() {
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+  }
+
+  /**
+   * Hash a high-entropy refresh token with SHA-256 before storing or querying.
+   * SHA-256 is fast (no event-loop stall) and avoids bcrypt's 72-byte truncation limit.
+   */
+  hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
 
   /**
    * Generate a secure random refresh token
@@ -26,9 +53,9 @@ export class RefreshTokenService {
   }
 
   /**
-   * Create and store a new refresh token in the database
+   * Create and store a new refresh token (hashed) in the database
    * @param userId User ID to associate with the token
-   * @returns Created refresh token object with token string and expiry date
+   * @returns Created refresh token object with raw token string (for cookie) and expiry date
    */
   async createRefreshToken(userId: string): Promise<{ token: string; expiresAt: Date }> {
     const token = this.generateSecureToken();
@@ -36,7 +63,7 @@ export class RefreshTokenService {
 
     await this.prisma.refreshToken.create({
       data: {
-        token,
+        token: this.hashToken(token),
         userId,
         expiresAt,
       },
@@ -46,14 +73,22 @@ export class RefreshTokenService {
   }
 
   /**
-   * Validate a refresh token
+   * Validate a refresh token (checks SHA-256 hash first, then legacy plaintext fallback
+   * so active sessions are not logged out during rollout).
    * @param token Token string to validate
    * @returns User ID if token is valid, null if invalid or expired
    */
   async validateRefreshToken(token: string): Promise<string | null> {
-    const refreshToken = await this.prisma.refreshToken.findUnique({
-      where: { token },
+    const hashed = this.hashToken(token);
+    let refreshToken = await this.prisma.refreshToken.findUnique({
+      where: { token: hashed },
     });
+
+    if (!refreshToken) {
+      refreshToken = await this.prisma.refreshToken.findUnique({
+        where: { token },
+      });
+    }
 
     if (!refreshToken) {
       return null;
@@ -61,9 +96,8 @@ export class RefreshTokenService {
 
     // Check if token has expired
     if (refreshToken.expiresAt < new Date()) {
-      // Delete expired token
-      await this.prisma.refreshToken.delete({
-        where: { token },
+      await this.prisma.refreshToken.deleteMany({
+        where: { id: refreshToken.id },
       });
       return null;
     }
@@ -72,20 +106,16 @@ export class RefreshTokenService {
   }
 
   /**
-   * Invalidate a refresh token (used for logout)
+   * Invalidate a refresh token (used for logout). Deletes either hashed or legacy plaintext row.
    * @param token Token string to invalidate
-   * @returns True if token was deleted, false if not found
+   * @returns True if a token was deleted, false if not found
    */
   async invalidateRefreshToken(token: string): Promise<boolean> {
-    try {
-      await this.prisma.refreshToken.delete({
-        where: { token },
-      });
-      return true;
-    } catch (error) {
-      // Token not found
-      return false;
-    }
+    const hashed = this.hashToken(token);
+    const result = await this.prisma.refreshToken.deleteMany({
+      where: { token: { in: [hashed, token] } },
+    });
+    return result.count > 0;
   }
 
   /**
@@ -101,21 +131,37 @@ export class RefreshTokenService {
   }
 
   /**
-   * Rotate refresh token - invalidate old token and create new one
+   * Atomically rotate refresh token: invalidate old token and create new one in a transaction.
    * @param oldToken Token to invalidate
    * @param userId User ID for the new token
    * @returns New refresh token object
    */
-  async rotateRefreshToken(oldToken: string, userId: string): Promise<{ token: string; expiresAt: Date }> {
-    // Delete old token
-    await this.invalidateRefreshToken(oldToken);
-    
-    // Create new token
-    return this.createRefreshToken(userId);
+  async rotateRefreshToken(
+    oldToken: string,
+    userId: string
+  ): Promise<{ token: string; expiresAt: Date }> {
+    const oldHashed = this.hashToken(oldToken);
+    const newToken = this.generateSecureToken();
+    const expiresAt = this.calculateExpiryDate();
+
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({
+        where: { token: { in: [oldHashed, oldToken] } },
+      }),
+      this.prisma.refreshToken.create({
+        data: {
+          token: this.hashToken(newToken),
+          userId,
+          expiresAt,
+        },
+      }),
+    ]);
+
+    return { token: newToken, expiresAt };
   }
 
   /**
-   * Clean up expired tokens (should be run periodically)
+   * Clean up expired tokens (runs hourly in background)
    * @returns Number of tokens deleted
    */
   async cleanupExpiredTokens(): Promise<number> {

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiBody } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AuthService } from '../services/auth.service';
 import { LoginDto } from '../dto/login.dto';
 import { ChangePasswordDto } from '../dto/change-password.dto';
@@ -213,7 +214,8 @@ export class AuthController {
    * Logout endpoint
    *
    * Invalidates refresh token and clears httpOnly cookie.
-   * Requires authentication (valid access token).
+   * Marked @Public() and @SkipThrottle() so users with an expired access token
+   * still revoke their refresh token and clear the cookie reliably.
    *
    * @param req - Express request object for reading cookies
    * @param res - Express response object for clearing cookies
@@ -221,14 +223,14 @@ export class AuthController {
    *
    * **Validates Requirements:** R2, R36
    */
-  @UseGuards(JwtAuthGuard)
+  @Public()
+  @SkipThrottle()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth()
   @ApiOperation({
     summary: 'User logout',
     description:
-      'Invalidates refresh token and clears httpOnly cookie. Requires valid access token.',
+      'Invalidates refresh token and clears httpOnly cookie. Works even if the access token has expired.',
   })
   @ApiResponse({
     status: 200,
