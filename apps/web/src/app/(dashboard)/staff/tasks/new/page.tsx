@@ -102,15 +102,32 @@ export default function NewTaskPage() {
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [workingFiles, setWorkingFiles] = useState<File[]>([]);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setTitle('');
+    setInstructions('');
+    setDepartmentId('');
+    setPicked([]);
+    setPriority('MEDIUM');
+    setDueDate(inDays(3));
+    setDueTime('18:00');
+    setReviewerId(SUPERVISOR_DEFAULT);
+    setAssigneeSearch('');
+    setAssigneeFilter('ALL');
+    setRefFiles([]);
+    setWorkingFiles([]);
+    setUploadNote(null);
+    setError(null);
+    setSaving(false);
+  };
 
   // Next.js 16 Activity cache can preserve component state across navigations away and back;
-  // always clear transient submitting state when entering or leaving the page.
+  // always reset the entire form when entering or leaving the page so every visit starts fresh.
   useEffect(() => {
-    setSaving(false);
-    setUploadNote(null);
+    resetForm();
     return () => {
-      setSaving(false);
-      setUploadNote(null);
+      resetForm();
     };
   }, []);
 
@@ -131,7 +148,6 @@ export default function NewTaskPage() {
     setter((prev) => [...prev, ...ok].slice(0, 10));
     setError(rejected.length ? `Skipped (type or size not allowed): ${rejected.join(', ')}` : null);
   };
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -333,16 +349,11 @@ export default function NewTaskPage() {
       setSaving(false);
       return;
     }
-    // Reset form and submitting state before navigating so Next.js 16 Activity cache
-    // never leaves the Assign task button disabled when opening this page again.
-    setSaving(false);
-    setTitle('');
-    setInstructions('');
-    setPicked([]);
-    setRefFiles([]);
-    setWorkingFiles([]);
-    setError(null);
+    // Reset the entire form and refresh router cache before navigating so Next.js 16
+    // Activity cache never preserves previous task details or disables the Assign button.
+    resetForm();
     router.push(created.length === 1 ? `/staff/tasks/${created[0].id}` : '/staff/tasks');
+    router.refresh?.();
   };
 
   if (role && !canAssign) {

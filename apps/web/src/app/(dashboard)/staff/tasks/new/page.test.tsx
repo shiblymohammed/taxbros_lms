@@ -202,7 +202,7 @@ describe('Assign a task', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('opens the task itself when it went to one person and re-enables the submit button', async () => {
+  it('opens the task itself when it went to one person and resets all form fields', async () => {
     await fillForm();
     fireEvent.click(screen.getByRole('option', { name: /Diya/ }));
     await act(async () => {
@@ -210,5 +210,8 @@ describe('Assign a task', () => {
     });
     await waitFor(() => expect(push).toHaveBeenCalledWith('/staff/tasks/task-s2'));
     expect(screen.getByRole('button', { name: 'Assign task' })).not.toBeDisabled();
+    expect(screen.getByLabelText('Title')).toHaveValue('');
+    expect(screen.getByLabelText('Instructions')).toHaveValue('');
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   });
 });
