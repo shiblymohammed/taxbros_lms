@@ -139,4 +139,64 @@ describe('WorkTasksService.create & createBulk', () => {
     expect(prisma.taskEvent.createMany).toHaveBeenCalledTimes(1);
     expect(notifier.onCreatedBatch).toHaveBeenCalledTimes(1);
   });
+
+  it('allows admin to assign a task immediately to a newly added student without a supervisor', async () => {
+    const { svc, prisma } = makeService();
+    prisma.student.findUnique = jest.fn().mockResolvedValue({
+      id: 'stud-new',
+      admissionId: 'TB-NEW',
+      firstName: 'New',
+      lastName: 'Student',
+      primarySupervisorId: null,
+      user: { id: 'u-stud-new', email: 'new@taxbros.edu', status: UserStatus.PENDING },
+    });
+
+    const res = await svc.create(
+      { userId: 'u-admin', role: UserRole.ADMINISTRATOR, email: 'admin@taxbros.edu' },
+      {
+        title: 'First GST Task',
+        instructions: 'Start immediately',
+        departmentId: 'dep-1',
+        studentId: 'stud-new',
+        dueAt: new Date(Date.now() + 86400_000).toISOString(),
+      }
+    );
+
+    expect(res.id).toBe('task-1');
+    expect(res.student?.id).toBe('stud-new');
+    expect(res.reviewer).toBeNull();
+  });
+
+  it('allows staff to assign a task immediately to a newly added unassigned student', async () => {
+    const { svc, prisma } = makeService();
+    prisma.student.findUnique = jest.fn().mockResolvedValue({
+      id: 'stud-new',
+      admissionId: 'TB-NEW',
+      firstName: 'New',
+      lastName: 'Student',
+      primarySupervisorId: null,
+      user: { id: 'u-stud-new', email: 'new@taxbros.edu', status: UserStatus.PENDING },
+    });
+
+    const res = await svc.create(
+      {
+        userId: 'u-st1',
+        role: UserRole.STAFF,
+        staffId: 'st-1',
+        email: 'navya@taxbros.edu',
+        staffProfile: { firstName: 'Navya', lastName: 'Rao' },
+      },
+      {
+        title: 'Onboarding Task',
+        instructions: 'Complete ledger',
+        departmentId: 'dep-1',
+        studentId: 'stud-new',
+        dueAt: new Date(Date.now() + 86400_000).toISOString(),
+      }
+    );
+
+    expect(res.id).toBe('task-1');
+    expect(res.student?.id).toBe('stud-new');
+    expect(res.reviewer?.id).toBe('st-1');
+  });
 });

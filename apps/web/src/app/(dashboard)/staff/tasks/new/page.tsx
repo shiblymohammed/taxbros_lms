@@ -219,14 +219,6 @@ export default function NewTaskPage() {
     const due = new Date(`${dueDate}T${dueTime || '18:00'}`);
     if (Number.isNaN(due.getTime())) return setError('Enter a valid due date.');
     if (due.getTime() < Date.now()) return setError('The due date is in the past.');
-    if (canPickReviewer && reviewerId === SUPERVISOR_DEFAULT && pickedStudents.length > 0) {
-      const noSupervisor = pickedStudents.filter((s) => !s.supervisorId);
-      if (noSupervisor.length > 0) {
-        return setError(
-          `No supervisor: ${noSupervisor.map((s) => s.name ?? s.code).join(', ')}. Pick a reviewer, or remove them.`
-        );
-      }
-    }
 
     setSaving(true);
     const baseBody = {

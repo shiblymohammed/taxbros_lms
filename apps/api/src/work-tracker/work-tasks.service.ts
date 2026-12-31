@@ -293,43 +293,51 @@ export class WorkTasksService {
 
     const canAssignStudent =
       isAdminRole(user.role) ||
-      (user.role === UserRole.STAFF && !!user.staffId && student.primarySupervisorId === user.staffId) ||
+      (user.role === UserRole.STAFF &&
+        !!user.staffId &&
+        (student.primarySupervisorId === null || student.primarySupervisorId === user.staffId)) ||
       (user.role === UserRole.MANAGER &&
         (student.primarySupervisorId === null || (team ?? []).includes(student.primarySupervisorId)));
     if (!canAssignStudent) {
       throw new ForbiddenException(
         user.role === UserRole.STAFF
-          ? 'You can only assign work to students you supervise'
+          ? 'You can only assign work to students you supervise or unassigned students'
           : 'You can only assign work to students in your team'
       );
     }
 
-    // Staff always review what they assign; managers and admins may choose, else the student's supervisor
+    // Staff always review what they assign; managers and admins may choose, else the student's
+    // supervisor (or null if newly added and unassigned — admins/managers can still review).
     const reviewerStaffId =
       user.role === UserRole.STAFF
-        ? user.staffId
-        : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId);
-    if (!reviewerStaffId) {
-      throw new BadRequestException(
-        'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.'
-      );
-    }
-    const reviewer = await this.prisma.staff.findUnique({
-      where: { id: reviewerStaffId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        managerId: true,
-        manager: { select: { id: true, firstName: true, lastName: true } },
-        user: { select: { role: true } },
-      },
-    });
-    if (
-      !reviewer ||
-      (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
-    ) {
-      throw new BadRequestException('The reviewer must be a staff member or manager');
+        ? (user.staffId ?? null)
+        : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId ?? null);
+    let reviewer: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      managerId: string | null;
+      manager: { id: string; firstName: string; lastName: string } | null;
+      user: { role: UserRole };
+    } | null = null;
+    if (reviewerStaffId) {
+      reviewer = await this.prisma.staff.findUnique({
+        where: { id: reviewerStaffId },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          managerId: true,
+          manager: { select: { id: true, firstName: true, lastName: true } },
+          user: { select: { role: true } },
+        },
+      });
+      if (
+        !reviewer ||
+        (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
+      ) {
+        throw new BadRequestException('The reviewer must be a staff member or manager');
+      }
     }
 
     const priority = dto.priority ?? TaskPriority.MEDIUM;
@@ -346,8 +354,8 @@ export class WorkTasksService {
           studentId: student.id,
           assigneeStaffId: null,
           assignedByUserId: user.userId,
-          reviewerStaffId: reviewer.id,
-          managerStaffId: reviewer.managerId,
+          reviewerStaffId: reviewer?.id ?? null,
+          managerStaffId: reviewer?.managerId ?? null,
           dueAt: due,
           requiresManagerApproval: department.managerApprovalRequired,
         },
@@ -370,7 +378,7 @@ export class WorkTasksService {
             priority,
             dueAt: due,
             departmentName: department.name,
-            reviewerName: fullName(reviewer) ?? fullName(reviewer.manager),
+            reviewerName: fullName(reviewer) ?? fullName(reviewer?.manager),
             assignerName,
             actorUserId: user.userId,
             audience: 'student',
@@ -396,8 +404,10 @@ export class WorkTasksService {
         lastName: student.lastName,
       },
       assigneeStaff: null,
-      reviewer: { id: reviewer.id, firstName: reviewer.firstName, lastName: reviewer.lastName },
-      manager: reviewer.manager,
+      reviewer: reviewer
+        ? { id: reviewer.id, firstName: reviewer.firstName, lastName: reviewer.lastName }
+        : null,
+      manager: reviewer?.manager ?? null,
     };
     return this.buildCreatedDetail(user, hydrated, event, assignerName);
   }
@@ -577,7 +587,9 @@ export class WorkTasksService {
       }
       const canAssign =
         isAdminRole(user.role) ||
-        (user.role === UserRole.STAFF && !!user.staffId && student.primarySupervisorId === user.staffId) ||
+        (user.role === UserRole.STAFF &&
+          !!user.staffId &&
+          (student.primarySupervisorId === null || student.primarySupervisorId === user.staffId)) ||
         (user.role === UserRole.MANAGER &&
           (student.primarySupervisorId === null || (team ?? []).includes(student.primarySupervisorId)));
       if (!canAssign) {
@@ -586,27 +598,20 @@ export class WorkTasksService {
           id: studId,
           reason:
             user.role === UserRole.STAFF
-              ? 'You can only assign work to students you supervise'
+              ? 'You can only assign work to students you supervise or unassigned students'
               : 'You can only assign work to students in your team',
         });
         continue;
       }
       const reviewerStaffId =
         user.role === UserRole.STAFF
-          ? user.staffId
-          : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId);
-      if (!reviewerStaffId) {
-        failed.push({
-          kind: 'STUDENT',
-          id: studId,
-          reason: 'This student has no supervisor yet. Assign one under Supervision, or pick a reviewer.',
-        });
-        continue;
-      }
-      const reviewer = reviewerMap.get(reviewerStaffId);
+          ? (user.staffId ?? null)
+          : (dto.reviewerStaffId ?? student.primarySupervisorId ?? user.staffId ?? null);
+      const reviewer = reviewerStaffId ? reviewerMap.get(reviewerStaffId) : null;
       if (
-        !reviewer ||
-        (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER)
+        reviewerStaffId &&
+        (!reviewer ||
+          (reviewer.user.role !== UserRole.STAFF && reviewer.user.role !== UserRole.MANAGER))
       ) {
         failed.push({ kind: 'STUDENT', id: studId, reason: 'The reviewer must be a staff member or manager' });
         continue;
@@ -622,8 +627,8 @@ export class WorkTasksService {
         studentId: student.id,
         assigneeStaffId: null,
         assignedByUserId: user.userId,
-        reviewerStaffId: reviewer.id,
-        managerStaffId: reviewer.managerId,
+        reviewerStaffId: reviewer?.id ?? null,
+        managerStaffId: reviewer?.managerId ?? null,
         dueAt: due,
         requiresManagerApproval: department.managerApprovalRequired,
       });
@@ -641,7 +646,7 @@ export class WorkTasksService {
         priority,
         dueAt: due,
         departmentName: department.name,
-        reviewerName: fullName(reviewer) ?? fullName(reviewer.manager),
+        reviewerName: fullName(reviewer) ?? fullName(reviewer?.manager),
         assignerName,
         actorUserId: user.userId,
         audience: 'student',

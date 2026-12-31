@@ -106,14 +106,48 @@ export class SupervisionService {
     }));
   }
 
-  /** Students the user may assign work to (staff: supervised students; managers: team & unassigned; admins: everyone) */
+  /** Students the user may assign work to (staff: supervised & newly added unassigned students; managers: team & unassigned; admins: everyone) */
   async assignableStudents(user: TrackerUser, search?: string) {
     if (isAdminRole(user.role)) return this.listStudents({ search });
     if (user.role === UserRole.STAFF) {
-      return this.listStudents({
-        search,
-        supervisorId: user.staffId ?? '00000000-0000-0000-0000-000000000000',
+      const trimmed = search?.trim();
+      const rows = await this.prisma.student.findMany({
+        where: {
+          user: { status: { not: UserStatus.INACTIVE } },
+          OR: [
+            { primarySupervisorId: user.staffId ?? '00000000-0000-0000-0000-000000000000' },
+            { primarySupervisorId: null },
+          ],
+          ...(trimmed && {
+            AND: [
+              {
+                OR: [
+                  { firstName: { contains: trimmed, mode: 'insensitive' } },
+                  { lastName: { contains: trimmed, mode: 'insensitive' } },
+                  { admissionId: { contains: trimmed, mode: 'insensitive' } },
+                ],
+              },
+            ],
+          }),
+        },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        take: 500,
+        select: {
+          id: true,
+          admissionId: true,
+          firstName: true,
+          lastName: true,
+          primarySupervisorId: true,
+          primarySupervisor: { select: { firstName: true, lastName: true } },
+        },
       });
+      return rows.map((s) => ({
+        id: s.id,
+        admissionId: s.admissionId,
+        name: name(s),
+        supervisorId: s.primarySupervisorId,
+        supervisorName: name(s.primarySupervisor),
+      }));
     }
     if (user.role !== UserRole.MANAGER) return [];
     const team = await this.teamStaffIds(user);
@@ -392,7 +426,8 @@ export class SupervisionService {
         where: { id: studentId },
         select: { primarySupervisorId: true },
       });
-      return s?.primarySupervisorId === user.staffId;
+      if (!s) return false;
+      return s.primarySupervisorId === null || s.primarySupervisorId === user.staffId;
     }
     if (user.role !== UserRole.MANAGER) return false;
     const team = await this.teamStaffIds(user);
