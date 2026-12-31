@@ -105,7 +105,7 @@ export default function AdminDashboard() {
         description="Overview of users, today's attendance and recent class registers"
         actions={
           <Button asChild variant="outline">
-            <Link href="/staff/attendance">
+            <Link href="/staff/attendance" prefetch={false}>
               Open class register <ArrowRight className="h-4 w-4" />
             </Link>
           </Button>

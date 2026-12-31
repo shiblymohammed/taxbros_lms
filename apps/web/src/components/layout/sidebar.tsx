@@ -121,6 +121,7 @@ export function Sidebar({
       >
         <Link
           href={nav[0]?.href ?? '/'}
+          prefetch={false}
           onClick={onNavigate}
           className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
         >
@@ -164,6 +165,7 @@ export function Sidebar({
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      prefetch={false}
                       onClick={onNavigate}
                       aria-current={isActive ? 'page' : undefined}
                       title={collapsed ? item.label : undefined}

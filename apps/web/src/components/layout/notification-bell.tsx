@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { notificationsApi, timeAgo, type AppNotification } from '@/lib/notifications';
 import { InlineWave } from '@/components/ui/wave-loader';
 
-const POLL_MS = 60_000;
+const POLL_MS = 120_000;
 
 /**
  * Bell with the unread count; opens the latest notifications. Polls every minute while the tab is

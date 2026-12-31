@@ -96,39 +96,32 @@ export function StudentPerformanceCard() {
  */
 export function AdminWorkOverview() {
   const [summary, setSummary] = useState<TaskSummary | null>(null);
-  const [report, setReport] = useState<WorkReport | null>(null);
   useEffect(() => {
-    const { from, to } = presetRange('30d');
     workTasksApi
       .summary()
       .then(setSummary)
       .catch(() => undefined);
-    workReportsApi
-      .get(from, to)
-      .then(setReport)
-      .catch(() => undefined);
   }, []);
   if (!summary) return null;
-
-  const o = report?.overview;
-  const topStaff = report?.staff
-    .filter((s) => s.score !== null)
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
-  const needsHelp = report?.students.filter((s) => s.overdue > 0 || s.returned > 1).length ?? 0;
 
   return (
     <Card className="mb-6 shadow-sm">
       <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
         <div>
           <CardTitle className="text-lg">Work tracker</CardTitle>
-          <CardDescription>Open work now, and the last 30 days</CardDescription>
+          <CardDescription>Open work and pending reviews right now</CardDescription>
         </div>
         <div className="flex shrink-0 gap-3 text-sm">
-          <Link href="/staff/approvals" className="font-medium text-brand-strong hover:underline">
+          <Link
+            href="/staff/approvals"
+            prefetch={false}
+            className="font-medium text-brand-strong hover:underline"
+          >
             Approvals
           </Link>
           <Link
             href="/staff/reports"
+            prefetch={false}
             className="inline-flex items-center gap-1 font-medium text-brand-strong hover:underline"
           >
             Reports <ArrowRight className="h-4 w-4" />
@@ -142,33 +135,6 @@ export function AdminWorkOverview() {
           <StatTile label="Awaiting approval" value={summary.awaitingApproval} tone="warn" />
           <StatTile label="Overdue" value={summary.overdue} tone="warn" />
         </div>
-        {o && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatTile label="Completed (30 days)" value={o.completed} tone="good" />
-            <StatTile label="On-time submissions" value={fmt(o.onTimeRate, '%')} />
-            <StatTile label="Average quality" value={fmt(o.avgQuality, ' / 5')} />
-            <StatTile label="Average review time" value={fmt(o.avgReviewHours, ' h')} />
-          </div>
-        )}
-        {report && (
-          <p className="text-sm text-slate-600">
-            {topStaff ? (
-              <>
-                Top staff score:{' '}
-                <span className="font-semibold text-slate-900">{topStaff.name}</span> (
-                {topStaff.score}).{' '}
-              </>
-            ) : null}
-            {needsHelp > 0 ? (
-              <>
-                <span className="font-semibold text-amber-700">{needsHelp}</span> student(s) have
-                overdue work or repeated corrections.
-              </>
-            ) : (
-              'No students with overdue work or repeated corrections.'
-            )}
-          </p>
-        )}
       </CardContent>
     </Card>
   );

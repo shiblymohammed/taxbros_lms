@@ -68,6 +68,7 @@ export function BottomNav({ nav, pathname, profileHref, onProfile }: BottomNavPr
             <li key={item.href} className="flex flex-1">
               <Link
                 href={item.href}
+                prefetch={false}
                 aria-current={isActive ? 'page' : undefined}
                 className={itemClass(isActive)}
               >
@@ -83,6 +84,7 @@ export function BottomNav({ nav, pathname, profileHref, onProfile }: BottomNavPr
           {profileHref ? (
             <Link
               href={profileHref}
+              prefetch={false}
               aria-current={profileActive ? 'page' : undefined}
               className={itemClass(profileActive)}
             >

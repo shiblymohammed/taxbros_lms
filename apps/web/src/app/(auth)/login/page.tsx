@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Clock, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { apiClient } from '@/lib/api';
 import {
   getAccessToken,
   getStoredUser,
-  safeRedirectPath,
+  homePathForRole,
   setSession,
   type SessionUser,
 } from '@/lib/auth';
@@ -34,8 +34,6 @@ function loginErrorMessage(err: any): string {
 
 function LoginForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const next = searchParams.get('next');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -60,12 +58,12 @@ function LoginForm() {
     return () => window.clearInterval(timer);
   }, [waitUntil]);
 
-  // Already signed in: go straight to the right area; otherwise ensure clean form state
+  // Already signed in: go straight to the role's dashboard; otherwise ensure clean form state
   // (Next.js App Router / Activity cache can preserve `submitting=true` across logout -> /login)
   useEffect(() => {
     const user = getStoredUser();
     if (getAccessToken() && user) {
-      router.replace(safeRedirectPath(next, user.role));
+      router.replace(homePathForRole(user.role));
       return;
     }
     setSubmitting(false);
@@ -74,7 +72,7 @@ function LoginForm() {
       setSubmitting(false);
       setPassword('');
     };
-  }, [next, router]);
+  }, [router]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -96,7 +94,9 @@ function LoginForm() {
         }
       );
       setSession(data.accessToken, data.user);
-      const destination = safeRedirectPath(next, data.user.role);
+      // Always open the user's dashboard first on sign-in rather than jumping back
+      // to a previously opened page from before logout
+      const destination = homePathForRole(data.user.role);
       // R36.3: new accounts and admin resets must set a new password first
       router.replace(
         data.user.mustChangePassword
