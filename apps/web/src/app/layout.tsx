@@ -3,6 +3,7 @@ import { Geist_Mono, Inter, Manrope } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { PwaRegister } from '@/components/shared/pwa-register';
+import { IdleAutoRefresh } from '@/components/shared/idle-auto-refresh';
 
 const inter = Inter({
   variable: '--font-inter',
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         {children}
         <Toaster />
         <PwaRegister />
+        <IdleAutoRefresh />
       </body>
     </html>
   );
