@@ -103,6 +103,17 @@ export default function NewTaskPage() {
   const [workingFiles, setWorkingFiles] = useState<File[]>([]);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
 
+  // Next.js 16 Activity cache can preserve component state across navigations away and back;
+  // always clear transient submitting state when entering or leaving the page.
+  useEffect(() => {
+    setSaving(false);
+    setUploadNote(null);
+    return () => {
+      setSaving(false);
+      setUploadNote(null);
+    };
+  }, []);
+
   const addFiles = (list: FileList | null, setter: Dispatch<SetStateAction<File[]>>) => {
     if (!list) return;
     const ok: File[] = [];
@@ -330,6 +341,15 @@ export default function NewTaskPage() {
       setSaving(false);
       return;
     }
+    // Reset form and submitting state before navigating so Next.js 16 Activity cache
+    // never leaves the Assign task button disabled when opening this page again.
+    setSaving(false);
+    setTitle('');
+    setInstructions('');
+    setPicked([]);
+    setRefFiles([]);
+    setWorkingFiles([]);
+    setError(null);
     router.push(created.length === 1 ? `/staff/tasks/${created[0].id}` : '/staff/tasks');
   };
 

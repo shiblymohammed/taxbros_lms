@@ -202,12 +202,13 @@ describe('Assign a task', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('opens the task itself when it went to one person', async () => {
+  it('opens the task itself when it went to one person and re-enables the submit button', async () => {
     await fillForm();
     fireEvent.click(screen.getByRole('option', { name: /Diya/ }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Assign task' }));
     });
     await waitFor(() => expect(push).toHaveBeenCalledWith('/staff/tasks/task-s2'));
+    expect(screen.getByRole('button', { name: 'Assign task' })).not.toBeDisabled();
   });
 });
